@@ -6,11 +6,11 @@ The final product is a native iPhone app. The Layr repo (`mrhud83/layr`) stays a
 
 ## Confirm with the owner first
 1. **Engine.** The recommendation is **Unity on the Mac now**; Xcode is needed only for deploying to the phone, and the owner is waiting on an admin update for it. Assets come from Blender. Map data goes through a small **Node tool** that turns an address into a world description file Unity reads. The alternative is staying in three.js for quick sharing, with a lower ceiling: the Layr web build was "extremely slow" on the phone.
-2. **Look target.** The owner's standing direction:
+2. **Look target** (settled 2026-12-21 as Market + Ink-Lane, see docs/DECISIONS.md). The earlier direction:
    - painted and illustrated at every distance, like a Miyazaki / Ghibli background;
    - gritty, very textured, stylised;
    - organic hand-drawn ink lines;
-   - no photo scans, no paper texture;
+   - no paper texture (photo scans now allowed: see docs/DECISIONS.md);
    - magnificent from a distance.
 
    Astra (ChatGPT, the art director) leaned toward "cinematic realism". Settle this before building.

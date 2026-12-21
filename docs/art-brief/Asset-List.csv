@@ -1,0 +1,27 @@
+phase,kit,variants,production_method,near_triangles_each,medium_triangles_each,far_triangles_each,placement_and_geometry
+1,house shell,1,parametric,1500,500,80,Per dwelling excluding fittings. Partition actual walls at openings. Preserve mapped party walls and holes
+1,entry,3,parametric,600,140,0,Open or shut timber door with lintel threshold jambs and return walls. Shell closes distant aperture
+1,window,3,parametric,260,60,0,Recess plus shutter and sill. Preserve opening depth at medium scale
+1,stone stair,3,parametric,200,36,0,One to four worn risers seated on grade
+1,wall footing,5,sculpt to GLB,350,60,0,One metre interlocking irregular stone courses. Bury tips in plaster. Only visible foreground runs
+1,balcony,2,parametric,1400,280,28,Joists braces handrail plank gaps and visible underside. Far fuse to shell
+1,terrace roof,2,parametric,440,96,24,Parapet cap scupper exposed beam ends and shallow roof slope
+1,pergola,2,parametric,580,86,0,Four posts and round reed poles casting stripes. Place only with usable roof access
+1,olive,3,sculpt to GLB,8500,1550,125,Root flare forked trunk boughs folded solid leaf clusters. Far asymmetric crown lobes with trunk
+1,grass tuft,4,procedural mesh,48,12,0,Curved tapered blades with width and fold. Cull small tufts
+1,limestone outcrop,5,scan to GLB,600,108,22,Part buried along bank or step. Reuse at bluff scale with different UV density
+1,threshold and road stones,6,sculpt to GLB,72,16,0,Beveled shallow solids embedded irregularly. No raised obstacle in walking lane
+1,storage jar,3,lathe,550,108,0,Distinct foot shoulder rim thickness interior and loop handles
+1,basket,2,lathe,420,90,0,Woven texture over shaped body with interior rim and hoop handle
+1,shade stall,2,parametric,1050,230,0,Legs timber top pegs ropes and sagging sewn canopy with hems
+1,low field wall,3,parametric,220,48,12,Per two metres of retaining wall with irregular coping
+2,gate and tower,2,parametric,3400,780,140,Square projecting tower and returned gate passage fitted to actual lane
+2,defensive wall,3,parametric,420,90,16,Per eight metre bay sloped stone batter with irregular wall walk
+2,ceremonial hall,2,parametric,11500,2400,420,Full roofed hall assembly with portico columns beams and stairs
+2,cypress,2,sculpt to GLB,1700,320,54,Tapered lobed asymmetric crown
+2,vine,3,procedural mesh,190,34,0,Twisted stem and clustered canopy following terrace contours. Merge into solid row at distance
+2,fence,3,parametric,140,30,0,Per three metre bay. Weathered rails and skewed posts
+2,boat,2,model to GLB,1900,420,64,Curved planked hull with interior gunwale mast and furled sail
+2,horse,2,model to GLB,5400,1100,0,Optional grazing poses after core pass. No people
+2,palace bay,3,parametric,2100,400,60,Reuse hall dimensions. Tapered red timber column carved stone foot lintel projecting rafters
+2,construction,2,parametric,2300,410,70,Lashed scaffold socketed to unfinished tower or tripod with suspended ashlar. No people

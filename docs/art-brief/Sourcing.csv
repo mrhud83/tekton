@@ -1,0 +1,26 @@
+class,search_terms,goal,selection_rule
+plaster,weathered lime plaster trowel chalk hand rendered wall,2,Seamless neutral diffuse no paint graffiti
+rubble,limestone rubble dry stone mortar Mediterranean,2,Appropriate stone scale for foundations
+ashlar,weathered pale limestone dressed blocks ancient,1,Use for royal precinct and gates
+terrain,dry compacted earth dusty road ochre chalk gravel,3,Blend with traffic maps
+paving,worn flagstone limestone paving buried slab,1,No regular modern grid
+cliff,coastal limestone outcrop strata rocky cliff dry,5,Check all camera angles
+gravel,pebbles pale limestone loose gravel 3D scans,12,Vary shape and chip pattern
+stones,small weathered stones dry Mediterranean,12,Ground contact and staggered scales
+chips,limestone fragments rubble,8,Can derive from authored fracture geometry
+rock,medium field rocks limestone,8,Quiet value no moss
+timber,rough hewn cedar oak sun bleached beam end grain,2,One longitudinal trim plus end grain
+roof,packed earthen roof clay straw,1,Reuse earth if appropriate
+props,ancient amphora terracotta pottery wicker basket,3 jars and 2 baskets,Revolve custom vessels if needed
+fabric,undyed linen flax coarse canvas weave,1,Use on folded mesh
+ground_litter,broken pottery shards dry leaves fallen twigs,8 shards 6 leaves 5 twigs,Actual folded meshes
+olive,gnarled Olea europaea ancient trunk olive bark,5 mature and 3 saplings,Start with three mature builds then derive variants
+plants,dry summer grass tuft Mediterranean scrub wild barley,12 tufts 8 grass 6 scrub,Mesh clusters only
+cypress,Mediterranean cypress Italian cypress,2,Closed irregular canopy
+vine,grapevine Mediterranean vintage vineyard,3,Twisted stem and geometry leaves
+lighting,clear dry summer daylight HDRI Mediterranean sun,1,Neutral lighting source only
+water,wind ripple wave seamless normal texture,1,No horizon or baked reflection
+civic,Mycenaean palace timber column ancient limestone architectural trim,1 family,Build custom from measured pieces
+construction,ancient wooden scaffold rope tripod hoist,2,Model reusable components
+boat,Bronze Age oared wooden vessel,2,Curved hull and furled sail
+pasture,grazing horse low poly realistic,2,Optional real mesh no riders

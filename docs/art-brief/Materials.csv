@@ -1,0 +1,13 @@
+material,coverage_m,base_px,normal_px,mask_px,target_final_roughness,notes
+lime_render,3x3,1024,1024,512,0.81-0.94,Off white lumpy trowel marks. Use vertex weights for exposed lower courses
+fieldstone,2.4x2.4,1024,1024,512,0.74-0.93,Uneven limestone rubble and recessed lime joints
+ashlar,3.6x3.6,1024,1024,512,0.71-0.88,Dressed blocks for gates and temples only
+dry_earth,4x4,1024,1024,512,0.87-0.98,Dust and fine aggregate. No perspective wheel ruts in base map
+worn_road,3x3,1024,1024,512,0.77-0.95,Buried pale slabs in dust. Follow lane tangent
+timber,1.5x3,1024,512,512,0.64-0.88,One trim sheet for beams shutters gallery and wood end grain
+earthen_roof,4x4,512,512,256,0.86-0.98,Reuse earth through tint on low tier
+pottery_fiber,atlas,1024,512,512,0.68-0.93,Atlas for fired clay reed basket and undyed fabric
+olive_bark,1.5x2,512,512,256,0.78-0.96,Align UV to forks. Leaves use vertex tint and geometry
+dry_scrub,6x6,512,512,256,0.85-0.98,Blend with soil based on slope and traffic
+cliff,8x8,1024,512,256,0.78-0.97,Large strata folded into geometry
+water_normals,5x5,0,512,0,shader,Two scrolling scales of a seamless tangent normal on displaced surface

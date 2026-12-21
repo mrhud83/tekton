@@ -1,0 +1,92 @@
+{
+  "purpose": "Initial tuning targets only. No device benchmarks.",
+  "query": "live=0&sunel=46&sunaz=-55&wet=0&inklines=0&mist=0",
+  "reference": "References/Market.png",
+  "medianPatchPixels": 21,
+  "displayTargets": {
+    "sky": {
+      "uvTopLeft": [
+        0.48,
+        0.115
+      ],
+      "displaySRGB": [
+        166,
+        183,
+        215
+      ]
+    },
+    "plaster": {
+      "uvTopLeft": [
+        0.755,
+        0.42
+      ],
+      "displaySRGB": [
+        216,
+        194,
+        175
+      ]
+    },
+    "road": {
+      "uvTopLeft": [
+        0.58,
+        0.85
+      ],
+      "displaySRGB": [
+        200,
+        172,
+        152
+      ]
+    },
+    "shade": {
+      "uvTopLeft": [
+        0.28,
+        0.95
+      ],
+      "displaySRGB": [
+        93,
+        87,
+        85
+      ]
+    },
+    "sea": {
+      "uvTopLeft": [
+        0.582,
+        0.605
+      ],
+      "displaySRGB": [
+        136,
+        157,
+        189
+      ]
+    },
+    "ridge": {
+      "uvTopLeft": [
+        0.55,
+        0.545
+      ],
+      "displaySRGB": [
+        176,
+        186,
+        211
+      ]
+    }
+  },
+  "phone": {
+    "renderPixels": 650000,
+    "shadowMap": 1024,
+    "frameMsP95": 33.3,
+    "sceneDraws": 85,
+    "sceneTriangles": 180000,
+    "shadowTriangles": 60000,
+    "estimatedGpuMiB": 128,
+    "initialTransferMiB": 5,
+    "activeCellMetres": 32
+  },
+  "desktop": {
+    "renderPixels": 4150000,
+    "shadowMap": 4096,
+    "frameMsP95": 16.7,
+    "sceneDraws": 180,
+    "sceneTriangles": 750000
+  }
+}

@@ -1,0 +1,19 @@
+class,id,role
+plaster,white_stucco_02,micro-grain under authored lime relief; value +20%; warm R1.20 G1.13 B1.06
+plaster,grey_plaster_03,alternate; +35% value -40% sat; paint out holes and red fleck
+rubble,stone_wall,primary fieldstone; remove joint green; value +5%
+rubble,medieval_blocks_05,alternate; -35% sat; paler mortar
+ashlar,sandstone_blocks_05,primary; hue 5deg toward yellow; -10% sat
+ashlar,white_sandstone_blocks_02,alternate; gates only
+terrain,baseball_playground,dust base; value +30% -15% sat
+terrain,rocky_trail,aggregate layer
+terrain,rocks_ground_06,verges
+cliff,rock_boulder_dry,primary; lift lichen 15%; also slab meshes
+cliff,rock_face_03,alternate; -35% sat +25% value
+timber,wood_trunk_wall,primary; value +15% -10% sat; cut single boards to trim sheet
+timber,weathered_plank_siding,alternate
+roof,mud_cracked_dry_riverbed_002,primary; value +15%
+roof,dry_ground_01,alternate
+fabric,hessian_380,primary; -35% sat; lift to ~205,190,165
+fabric,rough_linen,normal map only
+paving,rock_boulder_dry,no tiling paving: authored slab meshes textured with this

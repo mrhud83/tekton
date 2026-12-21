@@ -78,9 +78,11 @@ export function chunkScene(scene, { origin, half, chunk = 100, height = null, ro
   // pitched roofs the scene fitted (rows and simple houses); flat-roofed footprints have none
   for (const r of scene.roofs) { const [i, j] = cellOf(r.c[0], r.c[1]); get(i, j).roofs.push({ c: r.c, u: r.u, a: r.a, b: r.b, h: r.h, rise: r.r, tone: r.t, ...(r.row ? { row: `r${Math.floor(r.g / 64)}` } : {}) }); }
   // streets: cut at chunk edges so each chunk carries only its own stretch
-  let si = 0;
+  const sTaken = new Set();
   for (const l of scene.lines) {
-    const id = `s${si++}`;
+    // stable: from the line's two ends and its kind, so a rebuild keeps the id
+    const a = l.p[0], z = l.p[l.p.length - 1], [ex, ey] = a[0] + a[1] < z[0] + z[1] ? [a, z] : [z, a];
+    const id = stableId(`s${l.k[0]}`, (ex[0] * 7919 + ey[0]) % 1e5, (ex[1] * 7919 + ey[1]) % 1e5, sTaken);
     const b = bboxOf(l.p);
     for (let i = cellOf(b[0], 0)[0]; i <= cellOf(b[2], 0)[0]; i++) for (let j = cellOf(0, b[1])[1]; j <= cellOf(0, b[3])[1]; j++) {
       const c = get(i, j);
@@ -99,7 +101,9 @@ export function chunkScene(scene, { origin, half, chunk = 100, height = null, ro
   for (const p of scene.wood) place("green", { k: "wood", rings: p }, p[0]);
   for (const l of scene.lawns) place("green", { k: l.k, rings: l.p }, l.p[0]);
   for (const l of scene.lots || []) place("lots", { k: l.k, ring: l.p }, l.p);
-  for (const [x, y, s, k] of scene.trees) { const [i, j] = cellOf(x, y); get(i, j).trees.push([x, y, s, k]); }
+  // trees: [x, y, size, kind, id]; the id is stable (from the position)
+  const tTaken = new Set();
+  for (const [x, y, s, k] of scene.trees) { const [i, j] = cellOf(x, y); get(i, j).trees.push([x, y, s, k, stableId("t", x, y, tTaken)]); }
 
   // drop empty lists and empty chunks; a fixed order so the output is the same every time
   const names = [...chunks.keys()].sort((a, b) => { const [ai, aj] = a.split("_").map(Number), [bi, bj] = b.split("_").map(Number); return aj - bj || ai - bi; });
