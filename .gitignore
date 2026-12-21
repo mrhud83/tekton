@@ -1,0 +1,15 @@
+# The owner's home scene, coordinates and renders of it stay on the machine, never in this public repo.
+private/
+*.home.json
+home-*
+# Unity
+Library/
+Temp/
+Obj/
+Logs/
+UserSettings/
+*.csproj
+*.sln
+# Node
+node_modules/
+.DS_Store
