@@ -4,6 +4,14 @@
 //       writes a top-down plot and appends one JSON line of figures.
 //   dotnet run --project core/Tekton.Probe -- civic <out dir> [--seed N]
 //       builds each civic type alone on a flat test footprint to <out dir>/<type>.obj.
+//   dotnet run --project core/Tekton.Probe -- civic-sweep <world dir> [--seed N]
+//       runs Civic on every footprint of a world, alone, and checks each stays inside its outline.
+//   dotnet run --project core/Tekton.Probe -- house-sweep <world dir> [--seed N]
+//       runs House on every footprint of a world, alone, with the same checks as the survey.
+//   dotnet run --project core/Tekton.Probe -- hook <world dir> --out <dir> [--seed N] [--houses-only]
+//       the picked slice with Civic where it takes a footprint and House otherwise, for a grey render.
+//   dotnet run --project core/Tekton.Probe -- building <world dir> <building id> [--seed N]
+//       one footprint: ring, edge kinds, and where House's geometry leaves the ring.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -18,9 +26,11 @@ using Tekton.Probe;
 Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
 string Opt(string k, string d) { int i = Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : d; }
 if (args.Length >= 2 && args[0] == "civic") return CivicDemo.Run(args[1], ulong.Parse(Opt("--seed", "1")));
+if (args.Length >= 2 && args[0] == "hook") return HookPreview.Run(args[1], Opt("--out", "hook-preview"), ulong.Parse(Opt("--seed", "1")), Array.IndexOf(args, "--houses-only") >= 0);
+if (args.Length >= 2 && args[0] == "house-sweep") return HouseSweep.Run(args[1], ulong.Parse(Opt("--seed", "1")));
 if (args.Length >= 2 && args[0] == "civic-sweep") return CivicSweep.Run(args[1], ulong.Parse(Opt("--seed", "1")));
 if (args.Length >= 3 && args[0] == "building") return Inspect.Run(args[1], args[2], ulong.Parse(Opt("--seed", "1")));
-if (args.Length < 2 || args[0] != "survey") { Console.Error.WriteLine("usage: survey <world dir> [--seed N] [--name label] [--svg file] [--json file] | civic <out dir> [--seed N]"); return 2; }
+if (args.Length < 2 || args[0] != "survey") { Console.Error.WriteLine("usage: survey <world dir> [--seed N] [--name label] [--svg file] [--json file] | civic <out dir> | civic-sweep <world dir> | house-sweep <world dir> | hook <world dir> --out <dir> [--houses-only] | building <world dir> <id>"); return 2; }
 
 ulong seed = ulong.Parse(Opt("--seed", "1")); string name = Opt("--name", Path.GetFileName(args[1].TrimEnd('/')));
 var sw = Stopwatch.StartNew();
@@ -75,7 +85,7 @@ foreach (var r in reps)
         if (r.Mesh.NaN > 0) p.Add($"NaN {r.Mesh.NaN}");
         if (r.WallOut > 0.30) p.Add($"wall {r.WallOut:0.00} m outside footprint");
         if (r.AllOut > 2.3) p.Add($"parts {r.AllOut:0.00} m outside footprint");
-        if (r.RoofCover < 0.97 || r.RoofCover > 1.03) p.Add($"roof covers {r.RoofCover * 100:0}% of footprint");
+        if (!r.RoofOk) p.Add($"roof covers {r.RoofCover * 100:0}% of footprint");
         if (r.DoorDrop > 0.9) p.Add($"door sill {r.DoorDrop:0.0} m above the lane");
         if (r.Floating > 0.05) p.Add($"wall base floats {r.Floating:0.00} m");
         if (r.Buried > 3.0) p.Add($"wall base buried {r.Buried:0.0} m");
@@ -87,7 +97,7 @@ foreach (var r in reps)
     if (p.Count > 0) issues.Add($"  {r.Id} {r.Role} {r.Area:0} m2 relief {r.Relief:0.0} m: {string.Join("; ", p)}");
 }
 int C(Func<BuildingReport, bool> f) => reps.Count(f);
-Console.WriteLine($"checks: exceptions {C(r => r.Error != null)}, no geometry {C(r => r.Error == null && r.Triangles == 0)}, wall >0.3 m out {C(r => r.WallOut > 0.30)}, roof not 97-103% {C(r => r.Error == null && (r.RoofCover < 0.97 || r.RoofCover > 1.03))}, door sill >0.9 m up {C(r => r.DoorDrop > 0.9)}, base floating {C(r => r.Floating > 0.05)}, buried >3 m {C(r => r.Buried > 3)}, street >1 m inside {C(r => r.StreetIn > 1.0)}, no front and no door {C(r => r.Error == null && r.Fronts == 0 && r.Doors == 0)}");
+Console.WriteLine($"checks: exceptions {C(r => r.Error != null)}, no geometry {C(r => r.Error == null && r.Triangles == 0)}, wall >0.3 m out {C(r => r.WallOut > 0.30)}, roof not covering the footprint once {C(r => r.Error == null && !r.RoofOk)}, door sill >0.9 m up {C(r => r.DoorDrop > 0.9)}, base floating {C(r => r.Floating > 0.05)}, buried >3 m {C(r => r.Buried > 3)}, street >1 m inside {C(r => r.StreetIn > 1.0)}, no front and no door {C(r => r.Error == null && r.Fronts == 0 && r.Doors == 0)}");
 int unpaired = Checks.UnpairedParty(plan, slice.Around, out int parties);
 Console.WriteLine($"plan: party edges {parties}, one-sided {unpaired}; max wall out {reps.Select(r => r.WallOut).DefaultIfEmpty().Max():0.00} m, max any-part out {reps.Select(r => r.AllOut).DefaultIfEmpty().Max():0.00} m, max relief under one footprint {reps.Select(r => r.Relief).DefaultIfEmpty().Max():0.0} m");
 foreach (var s in issues.Take(40)) Console.WriteLine(s);
@@ -102,7 +112,7 @@ if (json != null)
         $"\"fronting\":{slice.Fronting.Count}", $"\"houseFronts\":{houseFronts}", $"\"around\":{reps.Count}", $"\"worldBuildings\":{world.Buildings.Count}",
         $"\"areaMin\":{J(Q(0))}", $"\"areaMed\":{J(Q(0.5))}", $"\"areaP90\":{J(Q(0.9))}", $"\"areaMax\":{J(areas.LastOrDefault())}", $"\"over400\":{big}", $"\"floors1\":{f1}", $"\"floors2\":{f2}",
         $"\"triangles\":{ms.Triangles}", $"\"ms\":{J(buildMs)}", $"\"nan\":{ms.NaN}", $"\"zeroArea\":{ms.ZeroArea}", $"\"flipped\":{ms.Flipped}", $"\"strays\":{strays}", $"\"crash\":{(crash != null ? "true" : "false")}",
-        $"\"exceptions\":{C(r => r.Error != null)}", $"\"wallOut\":{C(r => r.WallOut > 0.30)}", $"\"roofBad\":{C(r => r.Error == null && (r.RoofCover < 0.97 || r.RoofCover > 1.03))}", $"\"doorHigh\":{C(r => r.DoorDrop > 0.9)}",
+        $"\"exceptions\":{C(r => r.Error != null)}", $"\"wallOut\":{C(r => r.WallOut > 0.30)}", $"\"roofBad\":{C(r => r.Error == null && !r.RoofOk)}", $"\"doorHigh\":{C(r => r.DoorDrop > 0.9)}",
         $"\"floating\":{C(r => r.Floating > 0.05)}", $"\"buried\":{C(r => r.Buried > 3)}", $"\"streetIn\":{C(r => r.StreetIn > 1.0)}", $"\"noFront\":{C(r => r.Error == null && r.Fronts == 0 && r.Doors == 0)}",
         $"\"relief\":{J(relief)}", $"\"maxFootRelief\":{J(reps.Select(r => r.Relief).DefaultIfEmpty().Max())}", $"\"partyOneSided\":{unpaired}", $"\"party\":{parties}", $"\"citadelOnMap\":{(citadelOnMap ? "true" : "false")}" }) + "}\n");
 }
@@ -119,7 +129,7 @@ if (svg != null)
     foreach (var b in plan.Near(c, R * 1.5))
     {
         bool inSlice = bad.TryGetValue(b.Id, out var r); bool front = slice.Fronting.Contains(b);
-        bool flagged = inSlice && (r.Error != null || r.WallOut > 0.3 || r.RoofCover < 0.97 || r.RoofCover > 1.03 || r.StreetIn > 1 || r.DoorDrop > 0.9);
+        bool flagged = inSlice && (r.Error != null || r.WallOut > 0.3 || !r.RoofOk || r.StreetIn > 1 || r.DoorDrop > 0.9);
         string fill = !inSlice ? "#d8d2c4" : b.Role == "house" ? (front ? "#d9b98a" : "#c9b79a") : b.Role == "stoa" ? "#9fb7c9" : b.Role == "sanctuary" ? "#c9a0c4" : b.Role == "agora" ? "#a9c9a0" : "#c9c39a";
         w.Append($"<polygon points='{Pts(b.Ring)}' fill='{fill}' stroke='{(flagged ? "#d00" : "#6b5f4c")}' stroke-width='{(flagged ? 3 : 0.8)}'/>");
         if (inSlice) foreach (var e in plan.Site(b).Edges) if (e.Kind != EdgeKind.Side) w.Append($"<line x1='{X(e.A)}' y1='{Y(e.A)}' x2='{X(e.B)}' y2='{Y(e.B)}' stroke='{(e.Kind == EdgeKind.Front ? "#c0392b" : "#2b6cb0")}' stroke-width='2.5'/>");

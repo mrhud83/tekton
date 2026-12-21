@@ -53,7 +53,7 @@ namespace Tekton.Tests
         {
             // the batter pulls the roof edge in by 2.5 cm per metre of height, so cover is a little under 1
             foreach (var r in Reports())
-                Assert.True(r.RoofCover > 0.75 && r.RoofCover < 1.03, $"{r.Id} {r.Area:0} m2: roof covers {r.RoofCover * 100:0}% of the footprint");
+                Assert.True(r.RoofOk, $"{r.Id} {r.Area:0} m2: roof covers {r.RoofCover * 100:0}% of the footprint");
         }
 
         [Fact]

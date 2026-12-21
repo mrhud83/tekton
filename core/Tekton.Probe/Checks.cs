@@ -17,7 +17,9 @@ namespace Tekton.Probe
     public sealed class BuildingReport
     {
         public string Id, Role, Error;
-        public double Area, MapHeight, Relief;
+        public double Area, Perimeter, MapHeight, Relief;
+        /// The batter leans every wall in by 2.5 cm per metre of height, so a roof is smaller than its footprint by about its perimeter times 0.2-0.3 m.
+        public bool RoofOk => RoofCover <= 1.03 && RoofCover >= 1 - 0.30 * Perimeter / Math.Max(1, Area) - 0.03;
         public int Floors, Triangles, Edges, Fronts, Parties, Doors;
         public double WallOut;     // furthest a wall or roof vertex lies outside the footprint, no gallery (m)
         public double AllOut;      // furthest any vertex lies outside the footprint, with a gallery asked for (m)
@@ -109,6 +111,7 @@ namespace Tekton.Probe
         {
             build ??= (m, pl, s, sd, gal) => House.Build(m, pl, s, sd, gallery: gal);
             var rep = new BuildingReport { Id = b.Id, Role = b.Role, Area = Math.Abs(Geo.Area(b.Ring)), MapHeight = b.Height };
+            for (int i = 0; i < b.Ring.Count; i++) rep.Perimeter += (b.Ring[(i + 1) % b.Ring.Count] - b.Ring[i]).Len;
             try
             {
                 var site = plan.Site(b); var hf = plan.World.Height;
