@@ -141,11 +141,11 @@ def wall(mat):
 
     # ---- lime: the scan at two sizes so neither tiles, then age, blotches and rain streaks
     _, lime_a = g.graded("lime", uv_lime); _, lime_b = g.graded("lime", uv_fine)
-    big = g.world_noise(0.45, 3.0); mid = g.world_noise(2.3, 4.0)
+    big = g.world_noise(0.45, 3.0); mid = g.world_noise(1.2, 6.0)
     lime = g.mix((big, "Fac"), (lime_a, 0), (lime_b, 0))
     aged = g.math("MULTIPLY", (w, "Blue"), 0.6)
-    lime = g.mix((aged, 0), (lime, "Result"), (0.90, 0.84, 0.74, 1), blend="MULTIPLY")
-    blotch = _ramp(g, (mid, "Fac"), 0.4, 0.72); blotch2 = g.math("MULTIPLY", (blotch, 0), 0.55)
+    lime = g.mix((aged, 0), (lime, "Result"), (0.92, 0.87, 0.79, 1), blend="MULTIPLY")
+    blotch = _ramp(g, (mid, "Fac"), 0.38, 0.8); blotch2 = g.math("MULTIPLY", (blotch, 0), 0.4)
     lime = g.mix((blotch2, 0), (lime, "Result"), (0.80, 0.76, 0.70, 1), blend="MULTIPLY")
     streak = _obj_noise(g, 5.0, 3.0, (1, 1, 0.07)); st = _ramp(g, (streak, "Fac"), 0.5, 0.8); st2 = g.math("MULTIPLY", (st, 0), 0.4)
     lime = g.mix((st2, 0), (lime, "Result"), (0.78, 0.72, 0.64, 1), blend="MULTIPLY")
@@ -189,7 +189,7 @@ def wall(mat):
 
     # ---- ground stain: an ochre wash that climbs the wall unevenly, and darker dust at the very foot
     climb = g.world_noise(1.1, 3.0); cl0 = g.math("MULTIPLY", (climb, "Fac"), 1.3); cl = g.math("ADD", (cl0, 0), 0.35)
-    och = g.math("MULTIPLY", (w, "Green"), (cl, 0)); och2 = _ramp(g, (och, 0), 0.12, 0.95)
+    gg = g.math("POWER", (w, "Green"), 1.7); och = g.math("MULTIPLY", (gg, 0), (cl, 0)); och2 = _ramp(g, (och, 0), 0.12, 0.95)
     less = g.math("MULTIPLY", (stone_m, 0), -0.45); less2 = g.math("ADD", (less, 0), 0.85)
     och3 = g.math("MULTIPLY", (och2, 0), (less2, 0))
     stained = g.mix((och3, 0), (base, "Result"), (lin(184), lin(140), lin(90), 1))
