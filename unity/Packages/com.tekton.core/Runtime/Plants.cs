@@ -169,9 +169,9 @@ namespace Tekton
                             if (d.Y < -0.3) d = new V3(d.X, -0.3, d.Z).Norm;
                             len = 0.75 * Math.Pow(k, 0.7) * openness * r.Range(0.7, 1.25) * (1 - 0.3 * t); r0 = Math.Min(R[i] * 0.7, 0.022); rEnd = 0.0045; trop = outw * 0.06 - Up * (0.018 * droop * Clamp01((P[i].Y - at.Y - clear) / 0.8)); break;
                         case 4:
-                            len = 0.4 * r.Range(0.7, 1.3) * (1 - 0.25 * t); r0 = Math.Min(R[i] * 0.75, 0.0075); rEnd = 0.0022; trop = outw * 0.05 - Up * (0.1 * droop); break;
+                            len = 0.4 * r.Range(0.7, 1.3) * (1 - 0.25 * t); r0 = Math.Min(R[i] * 0.75, 0.0075); rEnd = 0.0022; trop = outw * 0.06 + Up * (0.05 - 0.07 * droop); break;
                         default:
-                            len = 0.22 * r.Range(0.7, 1.3); r0 = Math.Min(R[i] * 0.8, 0.0036); rEnd = 0.0012; trop = Up * (-0.12 * droop); break;
+                            len = 0.22 * r.Range(0.7, 1.3); r0 = Math.Min(R[i] * 0.8, 0.0036); rEnd = 0.0012; trop = outw * 0.04 + Up * (0.06 - 0.07 * droop); break;
                     }
                     if (child >= 4 && P[i].Y - at.Y < clear - 0.5 + 0.9 * nz.At(P[i].X * 0.9, P[i].Z * 0.9)) continue;
                     var cp = new List<V3> { P[i] }; var cr = new List<double> { r0 };
@@ -333,7 +333,7 @@ namespace Tekton
             double wa = r.Range(0, 2 * Math.PI); var wind = new V3(Math.Cos(wa), 0, Math.Sin(wa)) * r.Range(0.1, 0.45);
             double clump = r.Next();
             V3 Root(V3 p) => ground == null ? p : new V3(p.X, ground(new V2(p.X, p.Z)) + (at.Y - ground(new V2(at.X, at.Z))), p.Z);
-            int n = Math.Max(6, (int)((70 + r.Int(60)) * detail * (0.5 + h * 1.6)));
+            int n = Math.Max(6, (int)((105 + r.Int(90)) * detail * (0.5 + h * 1.6)));
             for (int b = 0; b < n; b++)
             {
                 double rho = Math.Pow(r.Next(), 0.75), th = r.Range(0, 2 * Math.PI);
@@ -341,7 +341,7 @@ namespace Tekton
                 double len = h * (0.3 + 1.0 * Math.Pow(r.Next(), 0.7)) * (1 - 0.45 * rho * rho);
                 double a = r.Range(0, 2 * Math.PI);
                 var lean = new V3(Math.Cos(a), 0, Math.Sin(a)) * (0.05 + 1.05 * Math.Pow(r.Next(), 1.6)) + wind;
-                Blade(part, basep, lean, len, r.Range(0.004, 0.0075) * (0.8 + 0.4 / Math.Sqrt(detail)), r.Next(), clump, 0);
+                Blade(part, basep, lean, len, r.Range(0.0022, 0.0042) * (0.6 + 0.4 / Math.Sqrt(detail)), r.Next(), clump, 0);
             }
             int stalks = (int)((3 + r.Int(5)) * Math.Min(1, detail * 1.5));
             for (int sI = 0; sI < stalks; sI++)

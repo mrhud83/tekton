@@ -228,7 +228,7 @@ def leaf(mat):
     silvery (chosen by which face the ray meets); a little light passes through. Weights: R per leaf,
     G age (duller, yellower), B per shoot."""
     g = G(mat); w = g.attr(); geo = g.node("ShaderNodeNewGeometry")
-    up0 = g.mix((w, "Red"), (lin(66), lin(80), lin(58), 1), (lin(98), lin(112), lin(84), 1))
+    up0 = g.mix((w, "Red"), (lin(70), lin(82), lin(64), 1), (lin(102), lin(114), lin(92), 1))
     shoot = g.math("MULTIPLY", (w, "Blue"), 0.35)
     up1 = g.mix((shoot, 0), (up0, "Result"), (lin(112), lin(122), lin(92), 1))
     age = g.math("MULTIPLY", (w, "Green"), 0.4)
