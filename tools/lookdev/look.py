@@ -135,15 +135,15 @@ def wall(mat):
     a mortar bed); here each of the three surfaces gets its own colour and relief, chosen by the vertex
     weight R (0 lime, 0.5 mortar, 1 stone). G is the ground stain, B the house tone or the stone tint."""
     _key("masonry", "rock_boulder_dry", (158, 143, 120))
-    g = G(mat); w = g.attr()
-    stone_m = g.math("GREATER_THAN", (w, "Red"), 0.75); bed_m = g.math("GREATER_THAN", (w, "Red"), 0.2)
+    g = G(mat); w = _weights(g)
+    stone_m = g.math("GREATER_THAN", (w, "Red"), 0.75); bed_m = g.math("GREATER_THAN", (w, "Red"), 0.25)
     uv_lime = g.uv(3.0); uv_fine = g.uv(1.1, 0.6, (0.37, 0.11)); uv_st = g.uv(0.9)
 
     # ---- lime: the scan at two sizes so neither tiles, then age, blotches and rain streaks
     _, lime_a = g.graded("lime", uv_lime); _, lime_b = g.graded("lime", uv_fine)
     big = g.world_noise(0.45, 3.0); mid = g.world_noise(2.3, 4.0)
     lime = g.mix((big, "Fac"), (lime_a, 0), (lime_b, 0))
-    aged = g.math("MULTIPLY", (w, "Blue"), 0.55)
+    aged = g.math("MULTIPLY", (w, "Blue"), 0.6)
     lime = g.mix((aged, 0), (lime, "Result"), (0.90, 0.84, 0.74, 1), blend="MULTIPLY")
     blotch = _ramp(g, (mid, "Fac"), 0.4, 0.72); blotch2 = g.math("MULTIPLY", (blotch, 0), 0.55)
     lime = g.mix((blotch2, 0), (lime, "Result"), (0.80, 0.76, 0.70, 1), blend="MULTIPLY")
@@ -158,13 +158,27 @@ def wall(mat):
     chalk = _ramp(g, (big, "Fac"), 0.55, 0.8); chalk2 = g.math("MULTIPLY", (chalk, 0), 0.25)
     lime = g.mix((chalk2, 0), (lime, "Result"), (lin(226), lin(217), lin(202), 1))
 
+    # the last thin skim has come away in places, showing a browner undercoat with a crisp little edge
+    sk_n = g.world_noise(0.9, 5.0); skim = _ramp(g, (sk_n, "Fac"), 0.56, 0.585)
+    under = g.mix((skim, 0), (lime, "Result"), (0.86, 0.79, 0.68, 1), blend="MULTIPLY")
+    lime = under
+    # hairline cracks, only here and there
+    tcc = g.node("ShaderNodeTexCoord"); cw = g.world_noise(1.3, 3.0)
+    cwv = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(cw, "Color", cwv, 0); cwv.inputs["Scale"].default_value = 0.5
+    cadd = g.node("ShaderNodeVectorMath", operation="ADD"); g.link(tcc, "Object", cadd, 0); g.link(cwv, 0, cadd, 1)
+    cr = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", in_Scale=1.1); g.link(cadd, 0, cr, "Vector")
+    crl = _ramp(g, (cr, "Distance"), 0.012, 0.0); where = _ramp(g, (big, "Fac"), 0.5, 0.62)
+    crack = g.math("MULTIPLY", (crl, "Result"), (where, "Result"))
+    ck = g.math("MULTIPLY", (crack, 0), 0.6)
+    lime = g.mix((ck, 0), (lime, "Result"), (0.45, 0.4, 0.34, 1), blend="MULTIPLY")
+
     # ---- mortar bed: earthy lime mud, pitted
     grit = g.world_noise(23.0, 4.0)
     bed = g.mix((grit, "Fac"), (lin(112), lin(96), lin(76), 1), (lin(156), lin(138), lin(112), 1))
 
     # ---- stones: one rock scan, each stone with its own value and warmth
     _, rock = g.graded("masonry", uv_st)
-    val = g.math("MULTIPLY", (w, "Blue"), 0.62); val2 = g.math("ADD", (val, 0), 0.7)
+    val = g.math("MULTIPLY", (w, "Blue"), 0.5); val2 = g.math("ADD", (val, 0), 0.72)
     rock_v = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(rock, 0, rock_v, 0); g.link(val2, 0, rock_v, "Scale")
     warm = g.math("FRACT", g_out(g.math("MULTIPLY", (w, "Blue"), 7.31)))
     rock_c = g.mix((warm, 0), (1.08, 1.0, 0.88, 1), (0.94, 0.97, 1.0, 1))
@@ -174,10 +188,11 @@ def wall(mat):
     base = g.mix((stone_m, 0), (base, "Result"), (rock2, "Result"))
 
     # ---- ground stain: an ochre wash that climbs the wall unevenly, and darker dust at the very foot
-    climb = g.world_noise(1.1, 3.0); cl = g.math("MULTIPLY", (climb, "Fac"), 1.5)
-    och = g.math("MULTIPLY", (w, "Green"), (cl, 0)); och2 = _ramp(g, (och, 0), 0.1, 0.85)
-    och3 = g.math("MULTIPLY", (och2, 0), 0.66)
-    stained = g.mix((och3, 0), (base, "Result"), (lin(198), lin(158), lin(108), 1))
+    climb = g.world_noise(1.1, 3.0); cl0 = g.math("MULTIPLY", (climb, "Fac"), 1.3); cl = g.math("ADD", (cl0, 0), 0.35)
+    och = g.math("MULTIPLY", (w, "Green"), (cl, 0)); och2 = _ramp(g, (och, 0), 0.12, 0.95)
+    less = g.math("MULTIPLY", (stone_m, 0), -0.45); less2 = g.math("ADD", (less, 0), 0.85)
+    och3 = g.math("MULTIPLY", (och2, 0), (less2, 0))
+    stained = g.mix((och3, 0), (base, "Result"), (lin(184), lin(140), lin(90), 1))
     foot = _ramp(g, (w, "Green"), 0.8, 1.0); foot2 = g.math("MULTIPLY", (foot, 0), 0.3)
     stained = g.mix((foot2, 0), (stained, "Result"), (0.74, 0.66, 0.56, 1), blend="MULTIPLY")
     col = macro(g, (stained, "Result"), 0.05)
@@ -191,14 +206,16 @@ def wall(mat):
     lumps = g.world_noise(1.6, 4.0); drag = _obj_noise(g, 9.0, 3.0, (1, 1, 0.45), 0.6)
     # trowel strokes: overlapping pats the size of a hand, pressed in at their rims
     tc = g.node("ShaderNodeTexCoord"); warp = g.world_noise(3.0, 2.0)
-    wv = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(warp, "Color", wv, 0); wv.inputs["Scale"].default_value = 0.12
+    wv = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(warp, "Color", wv, 0); wv.inputs["Scale"].default_value = 0.3
     wadd = g.node("ShaderNodeVectorMath", operation="ADD"); g.link(tc, "Object", wadd, 0); g.link(wv, 0, wadd, 1)
-    pats = g.node("ShaderNodeTexVoronoi", feature="SMOOTH_F1", in_Scale=7.5); pats.inputs["Smoothness"].default_value = 0.6
+    pats = g.node("ShaderNodeTexVoronoi", feature="SMOOTH_F1", in_Scale=5.5); pats.inputs["Smoothness"].default_value = 0.8
     g.link(wadd, 0, pats, "Vector")
-    b1 = g.node("ShaderNodeBump", in_Strength=0.8, in_Distance=0.1); g.link(lumps, "Fac", b1, "Height"); g.link(nm, 0, b1, "Normal")
+    b1 = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.16); g.link(lumps, "Fac", b1, "Height"); g.link(nm, 0, b1, "Normal")
     b1b = g.node("ShaderNodeBump", in_Distance=0.03, invert=True); g.link(pats, "Distance", b1b, "Height"); g.link(b1, 0, b1b, "Normal")
     pvar = _ramp(g, (mid, "Fac"), 0.3, 0.7); pv2 = g.math("MULTIPLY", (pvar, 0), 0.75); pv3 = g.math("ADD", (pv2, 0), 0.15); g.link(pv3, 0, b1b, "Strength")
-    b2 = g.node("ShaderNodeBump", in_Strength=0.4, in_Distance=0.015); g.link(drag, "Fac", b2, "Height"); g.link(b1b, 0, b2, "Normal")
+    b2a = g.node("ShaderNodeBump", in_Strength=0.4, in_Distance=0.015); g.link(drag, "Fac", b2a, "Height"); g.link(b1b, 0, b2a, "Normal")
+    relief = g.math("SUBTRACT", (skim, "Result"), (crack, 0))
+    b2 = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.004, invert=True); g.link(relief, 0, b2, "Height"); g.link(b2a, 0, b2, "Normal")
     rock_n = g.image(SRC["masonry"], "nor_gl", uv_st, data=True); rnm = g.normal_map(rock_n, 1.4)
     b3 = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=0.01); g.link(grit, "Fac", b3, "Height"); g.link(rnm, 0, b3, "Normal")
     nmix = g.node("ShaderNodeMix", data_type="VECTOR")   # sockets by index: 0 factor, 4 and 5 the vectors, output 1
@@ -207,32 +224,40 @@ def wall(mat):
 
 def g_out(m): return (m, 0)
 
+def _weights(g):
+    """The generator's vertex weights as written (the OBJ importer reads vertex colours as sRGB and
+    hands them over linear, so they are turned back here)."""
+    a = g.node("ShaderNodeAttribute", attribute_name="Color"); gm = g.node("ShaderNodeGamma"); gm.inputs["Gamma"].default_value = 1 / 2.2
+    g.link(a, "Color", gm, "Color"); sep = g.node("ShaderNodeSeparateColor"); g.link(gm, "Color", sep, "Color"); return sep
+
 def timber(mat, key="timber", scale=1.5):
     """Weathered structural timber: the scan along the grain, silvered where the sun has had it, dark
     checked end grain where the generator marks it (weight B = 1), dust low down."""
-    g = G(mat); w = g.attr(); uv = g.uv(scale, 1.5708)
+    g = G(mat); w = _weights(g); uv = g.uv(scale, 1.5708)
     _, col = g.graded(key, uv)
     silver = g.world_noise(1.7, 3.0); sv = _ramp(g, (silver, "Fac"), 0.35, 0.8); sv2 = g.math("MULTIPLY", (sv, 0), 0.45)
     c = g.mix((sv2, 0), (col, 0), (lin(118), lin(106), lin(94), 1))
+    grain = _obj_noise(g, 30.0, 5.0, (1, 1, 1), 0.7)
     end = g.math("GREATER_THAN", (w, "Blue"), 0.9)
     rings = g.world_noise(38.0, 2.0); rg = g.mix((rings, "Fac"), (0.30, 0.27, 0.24, 1), (0.62, 0.56, 0.5, 1))
     endc = g.mix(1.0, (c, "Result"), (rg, "Result"), blend="MULTIPLY")
     c2 = g.mix((end, 0), (c, "Result"), (endc, "Result"))
+    checks = _ramp(g, (grain, "Fac"), 0.5, 0.62); ck = g.math("MULTIPLY", (checks, 0), 0.35)
+    c2 = g.mix((ck, 0), (c2, "Result"), (0.5, 0.46, 0.42, 1), blend="MULTIPLY")
     dust = g.math("MULTIPLY", (w, "Green"), 0.3)
     c3 = g.mix((dust, 0), (c2, "Result"), (lin(170), lin(150), lin(124), 1))
     cm = macro(g, (c3, "Result"), 0.08)
     g.link(cm, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.86
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.2
-    n = g.image(SRC[key], "nor_gl", uv, data=True); nm = g.normal_map(n, 1.2)
-    grain = _obj_noise(g, 30.0, 3.0, (1, 1, 1), 0.6)
-    b = g.node("ShaderNodeBump", in_Strength=0.3, in_Distance=0.006); g.link(grain, "Fac", b, "Height"); g.link(nm, 0, b, "Normal")
+    n = g.image(SRC[key], "nor_gl", uv, data=True); nm = g.normal_map(n, 1.6)
+    b = g.node("ShaderNodeBump", in_Strength=0.6, in_Distance=0.012); g.link(grain, "Fac", b, "Height"); g.link(nm, 0, b, "Normal")
     g.link(b, 0, g.bsdf, "Normal")
 
 def stone(mat):
     """Steps, slabs and copings: the rock scan with the ground's dust in its lower faces."""
     g = simple_scan(mat, "stone", 1.2, 0.86, 1.2, macro_amt=0.08)
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.2
-    src = g.bsdf.inputs["Base Color"].links[0].from_socket; w = g.attr()
+    src = g.bsdf.inputs["Base Color"].links[0].from_socket; w = _weights(g)
     dust = g.math("MULTIPLY", (w, "Green"), 0.45)
     m = g.node("ShaderNodeMix", data_type="RGBA"); g.link(dust, 0, m, "Factor"); g.l.new(src, m.inputs["A"]); m.inputs["B"].default_value = (lin(186), lin(164), lin(134), 1)
     g.link(m, "Result", g.bsdf, "Base Color")
