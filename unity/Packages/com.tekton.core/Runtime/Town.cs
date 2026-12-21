@@ -3,8 +3,8 @@
 // and the world seed, so it reproduces at any address:
 //  - houses for every footprint in range (House.cs), a heavy gallery on the fronting house nearest
 //    the view, others at 15% chance;
-//  - the carriageway cut 0.15-0.25 m with a crown, a worn 3-4 m track and ruts, the rest rocky verge
-//    ramping up to the wall bases;
+//  - the worn ground (Ground.cs): the carriageway cut a little, a 3-4 m track with wheel paths and a
+//    stony crown, the rest rocky verge ramping up to the wall bases;
 //  - clusters of large flush flags at thresholds and junctions, outcrops on the verges;
 //  - an olive on the open side near the start of the stretch, a stall at its edge, olives where the
 //    map has trees, dry grass along wall bases and verges;
@@ -58,57 +58,103 @@ namespace Tekton
             // ---- ground and landscape ----
             var land = new Landscape(plan, slice, seed, groundRadius, sideSign);
             res.SeaLevel = land.Sea;
-            Ground(mb, plan, slice, groundRadius, seed, land);
+            var gf = new GroundField(plan, slice, seed, groundRadius, land);
+            gf.Build(mb);
             land.Build(mb);
             land.Citadel(mb);
+            double hw = w / 2;
+            V3 OnGround(V2 p, double lift = 0) => new V3(p.X, gf.Height(p) + lift, p.Y);
 
-            // ---- flags at thresholds and junctions, outcrops on verges ----
+            // ---- rock in the ground: flags at thresholds and junctions, bedrock breaking through beside the track ----
             var rf = Rng.For(st.Id, seed, Purpose.Wear, 3);
-            foreach (var d in doors) if ((new V2(d.at.X, d.at.Z) - c).Len < 45) FlagCluster(mb, hf, new V2(d.at.X, d.at.Z) + new V2(d.outward.X, d.outward.Z) * 1.6, new V2(d.outward.X, d.outward.Z).Perp, rf, slice);
+            var flags = new List<(V2 p, double r)>();
+            foreach (var d in doors) if ((new V2(d.at.X, d.at.Z) - c).Len < 45) FlagCluster(mb, gf, new V2(d.at.X, d.at.Z) + new V2(d.outward.X, d.outward.Z) * 1.7, new V2(d.outward.X, d.outward.Z).Perp, 3 + rf.Int(4), 1.3, rf, slice, flags);
             foreach (var other in plan.World.Streets)
             {
                 if (other == st) continue;
                 foreach (var end in new[] { other.Line[0], other.Line[other.Line.Count - 1] })
-                    if ((end - c).Len < 60 && Geo.LineDist(end, st.Line, out _, out _) < w) FlagCluster(mb, hf, end, slice.Dir, rf, slice);
+                    if ((end - c).Len < 60 && Geo.LineDist(end, st.Line, out _, out _) < w) FlagCluster(mb, gf, end, slice.Dir, 4 + rf.Int(4), 1.5, rf, slice, flags);
             }
-            for (int k = 0; k < 14; k++)
+            for (double s = slice.S0 - 12 + rf.Range(0, 4); s < slice.S1 + 14; s += rf.Range(3.5, 8))
             {
-                var p = OnLine(rf.Range(slice.S0 - 20, slice.S1 + 20), (rf.Chance(0.5) ? 1 : -1) * (w / 2 - rf.Range(0.2, 1.0)));
-                if (Free(slice, p, 0.8)) Props.Stone(mb, new V3(p.X, hf.At(p) + 0.05, p.Y), rf.Range(0.3, 0.75), rf);
+                double off = gf.TrackOffset(st, s), sgn = rf.Chance(0.5) ? 1 : -1;
+                bool crown = rf.Chance(0.25);
+                var p = OnLine(s, crown ? off + rf.Range(-0.25, 0.25) : off + sgn * rf.Range(1.3, 2.6));
+                FlagCluster(mb, gf, p, (slice.Dir + slice.Dir.Perp * rf.Range(-0.5, 0.5)).Norm, crown ? 1 + rf.Int(2) : 2 + rf.Int(4), crown ? 0.8 : 1.2, rf, slice, flags);
             }
-            LooseStones(mb, plan, slice, seed);
+
+            // ---- loose rock, graded: boulders on the verges, cobbles at the track's edge and the wall bases, gravel ----
+            var boulders = new List<V2>();
+            for (int k = 0; k < 44; k++)
+            {
+                var p = OnLine(rf.Range(slice.S0 - 20, slice.S1 + 20), (rf.Chance(0.5) ? 1 : -1) * (hw + rf.Range(0.2, 4.5)));
+                if (!Free(slice, p, 0.9) || gf.At(p).Track > 0.05) continue;
+                double size = rf.Range(0.3, 0.7) * (rf.Chance(0.25) ? 1.7 : 1);
+                Props.Rock(mb, OnGround(p), size, rf, 11, 6, 0.4, rf.Range(0.4, 0.65)); boulders.Add(p);
+                int nn = 2 + rf.Int(5);
+                for (int q = 0; q < nn; q++)
+                {
+                    double a = rf.Range(0, 6.28), rr = size * rf.Range(0.8, 1.9); var p2 = p + new V2(Math.Cos(a), Math.Sin(a)) * rr;
+                    if (Free(slice, p2, 0.1) && gf.At(p2).Track < 0.4) Props.Rock(mb, OnGround(p2), rf.Range(0.07, 0.24), rf, 7, 4);
+                }
+            }
+            LooseStones(mb, plan, slice, seed, gf);
 
             // ---- planting and the stall ----
             var rv = Rng.For(st.Id, seed, Purpose.Vegetation);
-            V2 olive = OnLine(slice.S0 + 8, -sideSign * (w / 2 + 1.0));
+            V2 olive = OnLine(slice.S0 + 8, -sideSign * (hw + 1.0));
             for (int t = 0; t < 12 && !Free(slice, olive, 2.0); t++) olive = olive + slice.Dir.Perp * (-sideSign * 0.8);
-            Plants.Olive(mb, new V3(olive.X, hf.At(olive), olive.Y), rv.Range(5.5, 6.8), rv);
+            Plants.Olive(mb, new V3(olive.X, gf.Height(olive), olive.Y), rv.Range(5.5, 6.8), rv);
             foreach (var tr in slice.Trees)
             {
-                if ((tr.At - olive).Len < 5 || !Free(slice, tr.At, 1.5) || Geo.LineDist(tr.At, st.Line, out _, out _) < w / 2 + 0.5) continue;
+                if ((tr.At - olive).Len < 5 || !Free(slice, tr.At, 1.5) || Geo.LineDist(tr.At, st.Line, out _, out _) < hw + 0.5) continue;
                 var rt = Rng.For(tr.Id ?? $"{tr.At.X:0.0},{tr.At.Y:0.0}", seed, Purpose.Vegetation);
-                Plants.Olive(mb, new V3(tr.At.X, hf.At(tr.At), tr.At.Y), Math.Max(3.5, Math.Min(6.5, tr.Size * 0.75)), rt);
+                Plants.Olive(mb, new V3(tr.At.X, gf.Height(tr.At), tr.At.Y), Math.Max(3.5, Math.Min(6.5, tr.Size * 0.75)), rt);
             }
-            var stallAt = olive + slice.Dir * 4.2 + slice.Dir.Perp * (sideSign * 0.4);
+            // the stall stands beyond the olive, wholly off the carriageway, facing the lane
+            Geo.LineDist(olive, st.Line, out int oseg, out double ot);
+            double olat = Math.Max(hw + 0.5 + Props.StallDepth / 2, Geo.LineDist(olive, st.Line, out _, out _) - 0.2);
+            double os = 0; for (int i = 0; i < oseg; i++) os += (st.Line[i + 1] - st.Line[i]).Len; os += ot * (st.Line[oseg + 1] - st.Line[oseg]).Len;
+            var stallAt = OnLine(os + 5.5, -sideSign * olat);
             for (int t = 0; t < 8 && !Free(slice, stallAt, 2.0); t++) stallAt = stallAt + slice.Dir.Perp * (-sideSign * 0.6);
-            Props.Stall(mb, new V3(stallAt.X, hf.At(stallAt), stallAt.Y), slice.Dir.Perp * sideSign, hf, Rng.For("stall:" + st.Id, seed, Purpose.Props));
-            Grass(mb, plan, slice, seed, olive);
+            Props.Stall(mb, stallAt, slice.Dir.Perp * sideSign, gf.Height, Rng.For("stall:" + st.Id, seed, Purpose.Props));
+            Grass(mb, plan, slice, seed, olive, gf, boulders, stallAt);
 
-            // ---- props at doors ----
+            // ---- props at doors: a jar on its own flat stone, a basket ----
+            V2 jarAt = c; double jarBest = 1e9;
             foreach (var d in doors)
             {
                 if ((Geo.Centroid(d.b.Ring) - c).Len > 40) continue;
                 var r = Rng.For(d.b.Id, seed, Purpose.Props, 1); var side = V3.Cross(new V3(0, 1, 0), d.outward).Norm;
-                if (r.Chance(0.5)) { var at = d.at + d.outward * r.Range(0.5, 0.8) + side * ((d.width / 2 + r.Range(1.0, 1.4)) * (r.Chance(0.5) ? 1 : -1)); Props.Jar(mb, new V3(at.X, hf.At(new V2(at.X, at.Z)) - 0.05, at.Z), r.Range(0.85, 1.15), r); }
-                if (r.Chance(0.25)) { var at = d.at + d.outward * r.Range(0.6, 0.9) + side * ((d.width / 2 + r.Range(1.5, 2.0)) * (r.Chance(0.5) ? 1 : -1)); Props.Basket(mb, new V3(at.X, hf.At(new V2(at.X, at.Z)), at.Z), r.Range(0.9, 1.1), r); }
+                var side2 = new V2(side.X, side.Z); var out2 = new V2(d.outward.X, d.outward.Z); var door2 = new V2(d.at.X, d.at.Z);
+                if (r.Chance(0.6))
+                {
+                    var at = door2 + out2 * r.Range(0.45, 0.7) + side2 * ((d.width / 2 + r.Range(1.25, 1.6)) * (r.Chance(0.5) ? 1 : -1));
+                    if (gf.At(at).Track < 0.2)
+                    {
+                        double top = Props.Flag(mb, gf, at, side2, r.Range(0.7, 0.95), r.Range(0.55, 0.75), r, r.Range(0.04, 0.09));
+                        Props.Jar(mb, new V3(at.X, top - 0.004, at.Y), r.Range(0.9, 1.15), r);
+                        double dj = (at - OnLine(slice.S0 + 6, 0)).Len; if (dj < jarBest) { jarBest = dj; jarAt = at; }
+                    }
+                }
+                if (r.Chance(0.3))
+                {
+                    var at = door2 + out2 * r.Range(0.5, 0.8) + side2 * ((d.width / 2 + r.Range(0.5, 0.9)) * (r.Chance(0.5) ? 1 : -1));
+                    if (gf.At(at).Track < 0.2) Props.Basket(mb, OnGround(at), r.Range(0.9, 1.1), r, r.Chance(0.6));
+                }
             }
 
             // ---- sun and cameras ----
             double az = Math.Atan2(slice.Dir.Y, slice.Dir.X) + (-55.0) * Math.PI / 180;
             res.SunPlanDir = new V2(-Math.Cos(az), -Math.Sin(az));
-            V3 Cam(double s, double side, double h) { var q = OnLine(s, side); return new V3(q.X, hf.At(q) + h, q.Y); }
+            V3 Cam(double s, double side, double h) { var q = OnLine(s, side); return new V3(q.X, gf.Height(q) + h, q.Y); }
             double eye = 1.62;
-            res.Cameras.Add(new Camera { Name = "street", At = Cam(slice.S0 - 2, -sideSign * w * 0.12, eye), Look = Cam(slice.S1, sideSign * w * 0.35, 1.4), Fov = 50 });
+            res.Cameras.Add(new Camera { Name = "street", At = Cam(slice.S0 + 2.5, -sideSign * w * 0.2, eye), Look = Cam(slice.S1, sideSign * w * 0.35, 1.4), Fov = 50 });
+            // close frames for the surfaces: the lane underfoot, the stall, the jar by the nearest door
+            res.Cameras.Add(new Camera { Name = "ground", At = Cam(slice.S0 + 3, sideSign * w * 0.05, eye), Look = Cam(slice.S0 + 9, -sideSign * w * 0.1, 0), Fov = 50 });
+            V3 Eye(V2 p, double h) => new V3(p.X, gf.Height(p) + h, p.Y);
+            res.Cameras.Add(new Camera { Name = "stall", At = Eye(stallAt + slice.Dir.Perp * (sideSign * 4.6) - slice.Dir * 3.2, eye), Look = Eye(stallAt, 1.0), Fov = 50 });
+            if (jarBest < 1e8) { var jo = (OnLine(slice.S0 + 6, 0) - jarAt).Norm; res.Cameras.Add(new Camera { Name = "jar", At = Eye(jarAt + jo * 3.2 - slice.Dir * 1.6, eye), Look = Eye(jarAt, 0.55), Fov = 45 }); }
             res.Cameras.Add(new Camera { Name = "reverse", At = Cam(slice.S1 + 1, sideSign * w * 0.3, eye), Look = Cam(slice.S0 - 6, sideSign * w * 0.15, 2.2), Fov = 50 });
             res.Cameras.Add(new Camera { Name = "side", At = Cam(slice.S0 + 10, -sideSign * w * 0.45, eye), Look = Cam(slice.S0 + 10, sideSign * (w / 2 + 3), 2.6), Fov = 55 });
             res.Cameras.Add(new Camera { Name = "roof", At = Cam((slice.S0 + slice.S1) / 2 - 4, sideSign * (w / 2 + 4), 9.5), Look = Cam(slice.S1 + 60, -sideSign * 20, 4), Fov = 55 });
@@ -128,70 +174,75 @@ namespace Tekton
             return true;
         }
 
-        /// Terrain on a 1 m grid over the slice disc. Weights: x track (packed, worn), y verge, z ruts.
-        static void Ground(MeshBuilder mb, Plan plan, Slice slice, double R, ulong seed, Landscape land)
+        /// A patch of flat stones set flush in the ground, fitted loosely (no two overlap).
+        static void FlagCluster(MeshBuilder mb, GroundField gf, V2 at, V2 along, int n, double spread, Rng r, Slice slice, List<(V2 p, double r)> placed)
         {
-            var hf = plan.World.Height; var c = slice.Centre; double cell = 1.0; int n = (int)(2 * R / cell);
-            var streets = new List<Street>();
-            foreach (var st in plan.World.Streets) if (Geo.LineDist(c, st.Line, out _, out _) < R + 60) streets.Add(st);
-            var nz = new ValueNoise(seed ^ 0x51ED);
-            var part = mb.Of(Mat.Ground); int i0 = part.P.Count;
-            for (int j = 0; j <= n; j++) for (int i = 0; i <= n; i++)
+            for (int k = 0; k < n * 3 && n > 0; k++)
+            {
+                var p = at + along * r.Range(-spread, spread) + along.Perp * r.Range(-spread * 0.7, spread * 0.7);
+                double len = r.Range(0.5, 1.5) * (k == 0 ? 1.2 : 1), wid = len * r.Range(0.55, 0.85);
+                if (!Free(slice, p, 0.3)) continue;
+                bool clash = false; foreach (var q in placed) if ((q.p - p).Len < (q.r + len / 2) * 0.92) { clash = true; break; }
+                if (clash) continue;
+                var dir = (along + along.Perp * r.Range(-0.6, 0.6)).Norm;
+                Props.Flag(mb, gf, p, dir, len, wid, r); placed.Add((p, len / 2)); n--;
+            }
+        }
+
+        /// Cobbles where the track's edge pushes them and along the wall bases; gravel in drifts on the
+        /// crown and the shoulders, thin on the wheel paths.
+        static void LooseStones(MeshBuilder mb, Plan plan, Slice slice, ulong seed, GroundField gf)
+        {
+            var r = Rng.For("stones:" + slice.Street.Id, seed, Purpose.Wear); var st = slice.Street; double hw = st.Width / 2; var c = slice.Centre;
+            var nz = new ValueNoise(seed ^ 0x57A1);
+            V3 G(V2 p, double sink) => new V3(p.X, gf.Height(p) - sink, p.Y);
+            for (int k = 0; k < 260; k++)
+            {
+                double s = r.Range(slice.S0 - 15, slice.S1 + 15); var p = Geo.At(st.Line, s, out var dir);
+                var q = p + dir.Perp * (gf.TrackOffset(st, s) + (r.Chance(0.5) ? 1 : -1) * r.Range(1.6, hw + 2.5));
+                if (!Free(slice, q, 0.08) || gf.At(q).Track > 0.75) continue;
+                Props.Rock(mb, G(q, 0.01), r.Range(0.05, 0.2), r, 7, 4);
+            }
+            foreach (var b in slice.Around)
+            {
+                if ((Geo.Centroid(b.Ring) - c).Len > 45) continue;
+                foreach (var e in plan.Site(b).Edges)
                 {
-                    var p = new V2(c.X - R + i * cell, c.Y - R + j * cell);
-                    double track = 0, rut = 0, cut = 0, crown = 0;
-                    foreach (var st in streets)
+                    if (e.Kind == EdgeKind.Party) continue;
+                    // fallen rubble lies in runs along the wall foot, the bigger stones nearest the wall
+                    for (double u = r.Range(0, 0.6); u < e.Length; u += r.Range(0.12, 0.7))
                     {
-                        var d = Geo.LineDist(p, st.Line, out _, out _); double hw = st.Width / 2; if (st.Kind == "trail") hw *= 0.8;
-                        double wob = (nz.At(p.X * 0.21, p.Y * 0.21) - 0.5) * 1.2;
-                        double tw = Math.Min(hw, st.Kind == "trail" ? 0.8 : 1.8);
-                        track = Math.Max(track, Clamp01((tw + 0.5 + wob - d) / 1.0));
-                        rut = Math.Max(rut, Clamp01(1 - Math.Abs(d - tw * 0.45) / 0.25));
-                        double k = Clamp01((hw + 0.8 - d) / 1.6);
-                        if (k > cut) { cut = k; crown = Clamp01(1 - d / Math.Max(0.5, hw)) * 0.06; }
+                        if (nz.At(u * 0.45 + e.A.X, e.A.Y) < 0.38) continue;
+                        double off = r.Range(0.06, 0.55); var q = e.A + e.Dir * u + e.Out * off;
+                        if (Free(slice, q, 0.03)) Props.Rock(mb, G(q, 0.01), r.Range(0.05, 0.26) * (1 - off * 0.8), r, 7, 4);
                     }
-                    double edge = Math.Sqrt((p.X - c.X) * (p.X - c.X) + (p.Y - c.Y) * (p.Y - c.Y));
-                    double h = hf.At(p) - cut * 0.2 + crown - rut * track * 0.035 + (nz.At(p.X * 0.6, p.Y * 0.6) - 0.5) * 0.08 * (1 - track);
-                    // blend into the landscape towards the disc edge
-                    double fade = Clamp01((edge - (R - 12)) / 12); h = h * (1 - fade) + land.Height(p) * fade;
-                    part.P.Add(new V3(p.X, h, p.Y)); part.N.Add(new V3(0, 1, 0)); part.UV.Add(new V2(p.X, p.Y)); part.W.Add(new V3(track, 1 - track, rut * track));
                 }
-            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
-                {
-                    int q = i0 + j * (n + 1) + i;
-                    part.Tri.Add(q); part.Tri.Add(q + n + 2); part.Tri.Add(q + 1); part.Tri.Add(q); part.Tri.Add(q + n + 1); part.Tri.Add(q + n + 2);
-                }
-        }
-
-        /// 3-8 large flush flags, 0.8-1.8 m, in an irregular patch.
-        static void FlagCluster(MeshBuilder mb, HeightField hf, V2 at, V2 along, Rng r, Slice slice)
-        {
-            int n = 3 + r.Int(6);
-            for (int k = 0; k < n; k++)
+            }
+            for (int k = 0; k < 5200; k++)
             {
-                var p = at + along * r.Range(-1.4, 1.4) + along.Perp * r.Range(-0.9, 0.9);
-                if (!Free(slice, p, 0.25)) continue;
-                var dir = (along + along.Perp * r.Range(-0.4, 0.4)).Norm;
-                Props.Slab(mb, new V3(p.X, hf.At(p) - 0.16, p.Y), dir, r.Range(0.8, 1.8), r.Range(0.6, 1.1), r);
+                double s = r.Range(slice.S0 - 10, slice.S1 + 10); var p = Geo.At(st.Line, s, out var dir);
+                var q = p + dir.Perp * r.Range(-hw - 2.2, hw + 2.2);
+                double size = r.Range(0.015, 0.06), keep = r.Next();
+                if (nz.At(q.X * 0.45, q.Y * 0.45) * nz.At(q.X * 1.7 + 3, q.Y * 1.7) < 0.2) continue;
+                var g = gf.At(q);
+                if (keep < g.Rut * 0.9 || !Free(slice, q, 0.03)) continue;
+                Props.Rock(mb, new V3(q.X, g.H + size * 0.1, q.Y), size, r, 5, 3, 0.2, 0.7);
             }
         }
 
-        static void LooseStones(MeshBuilder mb, Plan plan, Slice slice, ulong seed)
+        /// Dry grass along wall bases and verges and round the boulders, never on the worn track.
+        static void Grass(MeshBuilder mb, Plan plan, Slice slice, ulong seed, V2 olive, GroundField gf, List<V2> boulders, V2 stall)
         {
-            var hf = plan.World.Height; var r = Rng.For("stones:" + slice.Street.Id, seed, Purpose.Wear); var st = slice.Street;
-            for (int k = 0; k < 60; k++)
+            var r = Rng.For("grass:" + slice.Street.Id, seed, Purpose.Vegetation); var c = slice.Centre; var st = slice.Street;
+            var nz = new ValueNoise(seed ^ 0x6A55);
+            bool Ok(V2 p) => gf.At(p).Track < 0.12 && Free(slice, p, 0.05) && (p - stall).Len > 1.2;
+            void One(V2 p, double h) { if (Ok(p)) Plants.Tuft(mb, new V3(p.X, gf.Height(p) - 0.02, p.Y), h, r); }
+            // a clump: several tufts crowded together, the tallest in the middle
+            void Tuft(V2 p, double h)
             {
-                var p = Geo.At(st.Line, r.Range(slice.S0 - 15, slice.S1 + 15), out var dir);
-                var q = p + dir.Perp * ((st.Width / 2 * r.Range(0.45, 1.2)) * (r.Chance(0.5) ? 1 : -1));
-                if (Free(slice, q, 0.1)) Props.Stone(mb, new V3(q.X, hf.At(q) - 0.04, q.Y), r.Range(0.05, 0.22), r);
+                One(p, h); int n = 1 + r.Int(3);
+                for (int q = 0; q < n; q++) { double a = r.Range(0, 6.28), d = r.Range(0.05, 0.28); One(p + new V2(Math.Cos(a), Math.Sin(a)) * d, h * r.Range(0.55, 0.95)); }
             }
-        }
-
-        /// Dry grass along wall bases and verges, never on the worn track.
-        static void Grass(MeshBuilder mb, Plan plan, Slice slice, ulong seed, V2 olive)
-        {
-            var hf = plan.World.Height; var r = Rng.For("grass:" + slice.Street.Id, seed, Purpose.Vegetation); var c = slice.Centre; var st = slice.Street;
-            bool Ok(V2 p) => Geo.LineDist(p, st.Line, out _, out _) > 2.2 && Free(slice, p, 0.05);
             foreach (var b in slice.Around)
             {
                 if ((Geo.Centroid(b.Ring) - c).Len > 45) continue;
@@ -201,19 +252,21 @@ namespace Tekton
                     if (e.Kind == EdgeKind.Party) continue;
                     for (double u = 0.2; u < e.Length; u += r.Range(0.25, 0.9))
                     {
-                        if (r.Chance(0.35)) continue;
-                        var p = e.A + e.Dir * u + e.Out * r.Range(0.12, 0.45);
-                        if (Ok(p)) Plants.Tuft(mb, new V3(p.X, hf.At(p) - 0.02, p.Y), r.Range(0.2, 0.5), r);
+                        if (r.Chance(0.35) || nz.At(u * 0.5, e.A.X) < 0.35) continue;
+                        Tuft(e.A + e.Dir * u + e.Out * r.Range(0.12, 0.45), r.Range(0.2, 0.5));
                     }
                 }
             }
-            for (int k = 0; k < 700; k++)
+            for (int k = 0; k < 1500; k++)
             {
                 var p = Geo.At(st.Line, r.Range(slice.S0 - 25, slice.S1 + 25), out var dir);
-                var q = p + dir.Perp * ((st.Width / 2 * r.Range(0.4, 1.6)) * (r.Chance(0.5) ? 1 : -1));
-                if (Ok(q)) Plants.Tuft(mb, new V3(q.X, hf.At(q) - 0.02, q.Y), r.Range(0.15, 0.55), r);
+                var q = p + dir.Perp * ((st.Width / 2 * r.Range(0.4, 1.8)) * (r.Chance(0.5) ? 1 : -1));
+                // in clumps and drifts, not evenly
+                if (nz.At(q.X * 0.3, q.Y * 0.3) + 0.5 * nz.At(q.X * 1.3, q.Y * 1.3 + 9) < r.Range(0.6, 0.95)) continue;
+                Tuft(q, r.Range(0.15, 0.55));
             }
-            for (int k = 0; k < 60; k++) { var q = olive + new V2(r.Range(-3.5, 3.5), r.Range(-3.5, 3.5)); if (Ok(q)) Plants.Tuft(mb, new V3(q.X, hf.At(q) - 0.02, q.Y), r.Range(0.2, 0.5), r); }
+            foreach (var b in boulders) { int n = 3 + r.Int(6); for (int k = 0; k < n; k++) { double a = r.Range(0, 6.28), d = r.Range(0.35, 1.0); Tuft(b + new V2(Math.Cos(a), Math.Sin(a)) * d, r.Range(0.25, 0.6)); } }
+            for (int k = 0; k < 60; k++) Tuft(olive + new V2(r.Range(-3.5, 3.5), r.Range(-3.5, 3.5)), r.Range(0.2, 0.5));
         }
 
         /// Beyond the hero ground: each mapped street as a packed-earth ribbon laid on the real ground.
