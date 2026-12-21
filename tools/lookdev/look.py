@@ -246,7 +246,7 @@ def bark(mat):
     round, v along, in metres). Hollows and creases go dark (weight R), the foot takes ground dust (G),
     and young twigs are smooth and pale grey-green (B)."""
     asset = BARK_SCAN if os.path.isdir(os.path.join(CACHE, BARK_SCAN, RES)) else SRC["bark"]
-    SRC["olivebark"] = asset; ANCHOR["olivebark"] = (142, 128, 110)
+    SRC["olivebark"] = asset; ANCHOR["olivebark"] = (150, 134, 114)
     g = G(mat); w = g.attr(); uv = g.uv(0.7)
     t, col = g.graded("olivebark", uv)
     # lichen and sun-bleach in metre-wide patches, so limbs do not share one tone

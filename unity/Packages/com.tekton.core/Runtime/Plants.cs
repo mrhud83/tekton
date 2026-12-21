@@ -25,7 +25,8 @@ namespace Tekton
 
         // ------------------------------------------------------------------ olive
 
-        /// An olive whose crown spans about `span` metres. About 140k triangles at span 6, detail 1.
+        /// An olive whose crown spans about `span` metres. About 150k triangles at span 6, detail 1
+        /// (some 105k leaves, one triangle each, the rest wood).
         public static void Olive(MeshBuilder mb, V3 at, double span, Rng r, double detail = 1.0)
         {
             new OliveBuilder(mb, at, span, r, Math.Max(0.08, detail)).Build();
@@ -75,7 +76,7 @@ namespace Tekton
                 // the bole, running on as the leading bough
                 {
                     var P = new List<V3>(); var R = new List<double>();
-                    double step = 0.07;
+                    double step = 0.085;
                     for (double h = -0.4; h < forkH; h += step) { P.Add(Axis(h)); R.Add(R0 * (1 - 0.14 * Math.Max(0, h) / forkH)); }
                     int trunkEnd = P.Count;
                     var d = BoughDir(az0, r.Range(0.55, 1.0));
@@ -97,7 +98,7 @@ namespace Tekton
                         // a secondary stem: starts beside the bole, half buried in it, and peels away higher up
                         double off = R0 * r.Range(0.5, 0.8), top = forkH * r.Range(0.45, 0.8);
                         rb = R0 * r.Range(0.42, 0.6);
-                        for (double h = -0.4; h < top; h += 0.07) { double t = Math.Max(0, h) / top; P.Add(Axis(h) + outd * (off * (1 + 0.5 * t * t))); R.Add(rb * (1 - 0.1 * t)); }
+                        for (double h = -0.4; h < top; h += 0.085) { double t = Math.Max(0, h) / top; P.Add(Axis(h) + outd * (off * (1 + 0.5 * t * t))); R.Add(rb * (1 - 0.1 * t)); }
                         d0 = (P[P.Count - 1] - P[P.Count - 3]).Norm; from = P.Count + 2;
                     }
                     else
@@ -138,7 +139,7 @@ namespace Tekton
             // per level: 1 bough, 2 branch, 3 sub-branch, 4 spray (leafy), 5 twig (leafy)
             static readonly double[] Kink = { 0, 0.15, 0.2, 0.22, 0.2, 0.15 };
             static readonly double[] Step = { 0, 0.11, 0.14, 0.18, 0.2, 0.11 };
-            static readonly double[] T0 = { 0, 0.2, 0.18, 0.12, 0.1, 0 };
+            static readonly double[] T0 = { 0, 0.3, 0.2, 0.12, 0.1, 0 };
 
             void Children(List<V3> P, List<double> R, int level, int from)
             {
@@ -155,7 +156,7 @@ namespace Tekton
                     var pd = (P[Math.Min(i + 1, P.Count - 1)] - P[Math.Max(i - 1, 0)]).Norm;
                     Frame(pd, out var u, out var v);
                     phi += 2.39996 + r.Range(-0.5, 0.5);
-                    double th = tip ? r.Range(0, 0.25) : child == 2 ? r.Range(0.6, 1.15) : child == 3 ? r.Range(0.55, 1.1) : r.Range(0.45, 1.0);
+                    double th = tip ? r.Range(0, 0.25) : child == 2 ? r.Range(0.7, 1.25) : child == 3 ? r.Range(0.55, 1.1) : r.Range(0.45, 1.0);
                     var d = (pd * Math.Cos(th) + (u * Math.Cos(phi) + v * Math.Sin(phi)) * Math.Sin(th)).Norm;
                     double len, r0, rEnd; V3 trop;
                     var outw = P[i] - crownC; outw = new V3(outw.X, outw.Y * 0.5, outw.Z).Norm;
@@ -163,7 +164,7 @@ namespace Tekton
                     {
                         case 2:
                             if (d.Y < 0.05) d = new V3(d.X, 0.05 + Math.Abs(d.Y) * 0.4, d.Z).Norm;
-                            len = 1.55 * k * openness * r.Range(0.7, 1.25) * (1 - 0.35 * t); r0 = Math.Min(R[i] * 0.7, 0.06 * k); rEnd = 0.009; trop = Up * 0.035 + outw * 0.03; break;
+                            len = 1.8 * k * openness * r.Range(0.7, 1.25) * (1 - 0.35 * t); r0 = Math.Min(R[i] * 0.7, 0.06 * k); rEnd = 0.009; trop = Up * 0.03 + outw * 0.05; break;
                         case 3:
                             if (d.Y < -0.3) d = new V3(d.X, -0.3, d.Z).Norm;
                             len = 0.75 * Math.Pow(k, 0.7) * openness * r.Range(0.7, 1.25) * (1 - 0.3 * t); r0 = Math.Min(R[i] * 0.7, 0.022); rEnd = 0.0045; trop = outw * 0.06 - Up * (0.018 * droop * Clamp01((P[i].Y - at.Y - clear) / 0.8)); break;
@@ -172,7 +173,7 @@ namespace Tekton
                         default:
                             len = 0.22 * r.Range(0.7, 1.3); r0 = Math.Min(R[i] * 0.8, 0.0036); rEnd = 0.0012; trop = Up * (-0.12 * droop); break;
                     }
-                    if (child >= 4 && P[i].Y - at.Y < clear) continue;
+                    if (child >= 4 && P[i].Y - at.Y < clear - 0.5 + 0.9 * nz.At(P[i].X * 0.9, P[i].Z * 0.9)) continue;
                     var cp = new List<V3> { P[i] }; var cr = new List<double> { r0 };
                     Grow(cp, cr, d, d, len, r0, r0 * 0.9, rEnd, Step[child], Kink[child], trop, 0.0);
                     Wood(cp, cr, child, false);
@@ -192,7 +193,7 @@ namespace Tekton
             void Wood(List<V3> P, List<double> R, int level, bool bole)
             {
                 double rMax = R[0];
-                int seg = level == 0 ? (int)Math.Round((14 + rMax * 100) * Math.Sqrt(detail)) : level == 1 ? 0 : level == 2 ? 6 : 3;
+                int seg = level == 0 ? (int)Math.Round((14 + rMax * 100) * Math.Sqrt(detail)) : level == 1 ? 0 : level == 2 ? 5 : 3;
                 if (level == 1) seg = Math.Max(7, (int)Math.Round((8 + rMax * 90) * Math.Sqrt(detail)));
                 if (level == 0) seg = Math.Max(10, seg);
                 if (level >= 4 && detail < 0.5) return;            // far LODs: leaves carry the twigs
@@ -256,9 +257,9 @@ namespace Tekton
                 double total = 0;
                 foreach (var s in shoots) total += Length(s.path) * (1 - s.from);
                 if (total <= 0) return;
-                double target = Math.Min(62000, 56000 * k * k) * detail - 2 * shoots.Count;
-                double perM = Math.Max(4, Math.Min(110, target / total));
-                double scale = Math.Max(1.45, Math.Min(4.5, 1.45 * Math.Sqrt(80 / perM)));
+                double target = Math.Min(112000, 104000 * k * k) * detail - 2 * shoots.Count;
+                double perM = Math.Max(4, Math.Min(135, target / total));
+                double scale = Math.Max(1.3, Math.Min(4.5, 1.3 * Math.Sqrt(125 / perM)));
                 double gap = 2 / perM;
                 foreach (var s in shoots)
                 {
@@ -266,7 +267,7 @@ namespace Tekton
                     for (double d = len * s.from + r.Range(0, gap); d <= len; d += gap * r.Range(0.75, 1.25), pair++)
                     {
                         var p = Sample(P, d, out var dir); Frame(dir, out var u, out var v);
-                        if (p.Y - at.Y < clear - 0.25 + 0.3 * nz.At(p.X * 1.3, p.Z * 1.3)) continue;
+                        if (p.Y - at.Y < clear - 0.7 + 1.1 * nz.At(p.X * 0.9, p.Z * 0.9)) continue;
                         double a = phase + pair * (Math.PI / 2) + r.Range(-0.4, 0.4);
                         for (int sd = 0; sd < 2; sd++)
                         {
@@ -283,21 +284,25 @@ namespace Tekton
                 }
             }
 
-            /// One lance-shaped blade: four vertices, keeled along the midrib, upper face toward the twig tip.
+            /// One narrow blade as a single triangle (base, the widest point a little before the middle, tip),
+            /// upper face toward the twig tip. At 5 m a leaf is under two pixels wide, so one triangle each
+            /// buys twice the leaves of a keeled quad, and the count is what makes the crown read as olive.
             void Leaf(V3 b, V3 d, V3 twig, double len, double shootRnd)
             {
                 var n = twig - d * V3.Dot(twig, d); if (n.Len < 1e-3) n = V3.Cross(d, new V3(0.3, 1, 0.2));
                 n = n.Norm; var s = V3.Cross(d, n).Norm;
-                double roll = r.Range(-0.7, 0.7); double cr = Math.Cos(roll), sr = Math.Sin(roll);
+                double roll = r.Range(-0.8, 0.8); double cr = Math.Cos(roll), sr = Math.Sin(roll);
                 var n2 = n * cr + s * sr; var s2 = s * cr - n * sr;
-                double w = len * r.Range(0.1, 0.135);
-                var mid = b + d * (len * 0.46);
+                double w = len * r.Range(0.22, 0.3); bool flip = r.Chance(0.5);
+                var tip = b + d * len - n2 * (len * r.Range(0.0, 0.16));
+                var sidep = b + d * (len * 0.42) + s2 * (flip ? -w : w) * 0.62 + n2 * (len * 0.03);
+                var b2 = b - s2 * ((flip ? -w : w) * 0.38 * 0.3);
                 int i = leaf.P.Count; double rnd = r.Next(), age = r.Next();
-                leaf.P.Add(b); leaf.P.Add(mid + s2 * w - n2 * (w * 0.3)); leaf.P.Add(b + d * len - n2 * (len * r.Range(0.0, 0.14))); leaf.P.Add(mid - s2 * w - n2 * (w * 0.3));
-                leaf.UV.Add(new V2(0.5, 0)); leaf.UV.Add(new V2(1, 0.46)); leaf.UV.Add(new V2(0.5, 1)); leaf.UV.Add(new V2(0, 0.46));
+                leaf.P.Add(b2); leaf.P.Add(sidep); leaf.P.Add(tip);
+                leaf.UV.Add(new V2(0.5, 0)); leaf.UV.Add(new V2(flip ? 0 : 1, 0.42)); leaf.UV.Add(new V2(0.5, 1));
                 var wv = new V3(rnd, age * age, shootRnd);
-                for (int q = 0; q < 4; q++) { leaf.N.Add(n2); leaf.W.Add(wv); }
-                leaf.Tri.Add(i); leaf.Tri.Add(i + 1); leaf.Tri.Add(i + 2); leaf.Tri.Add(i); leaf.Tri.Add(i + 2); leaf.Tri.Add(i + 3);
+                for (int q = 0; q < 3; q++) { leaf.N.Add(n2); leaf.W.Add(wv); }
+                leaf.Tri.Add(i); if (flip) { leaf.Tri.Add(i + 2); leaf.Tri.Add(i + 1); } else { leaf.Tri.Add(i + 1); leaf.Tri.Add(i + 2); }
             }
         }
 
@@ -317,8 +322,9 @@ namespace Tekton
         // ------------------------------------------------------------------ dry grass
 
         /// A clump of dry grass about `h` high: a dense, elongated patch of bent blades with a few taller
-        /// seed stalks, all leaning one way. Clumps placed 0.3-0.9 m apart merge into a drift.
-        public static void Tuft(MeshBuilder mb, V3 at, double h, Rng r, double detail = 1.0)
+        /// seed stalks, all leaning one way. Clumps placed 0.3-0.9 m apart merge into a drift. On sloping
+        /// ground pass `ground` (plan x, z -> height) so each blade roots on the surface, not at the clump's height.
+        public static void Tuft(MeshBuilder mb, V3 at, double h, Rng r, double detail = 1.0, Func<V2, double> ground = null)
         {
             var part = mb.Of(Mat.Grass);
             double da = r.Range(0, Math.PI), ca = Math.Cos(da), sa = Math.Sin(da);
@@ -326,12 +332,13 @@ namespace Tekton
             double ra = h * r.Range(1.0, 1.9) + 0.08, rb = h * r.Range(0.55, 1.0) + 0.06;
             double wa = r.Range(0, 2 * Math.PI); var wind = new V3(Math.Cos(wa), 0, Math.Sin(wa)) * r.Range(0.1, 0.45);
             double clump = r.Next();
+            V3 Root(V3 p) => ground == null ? p : new V3(p.X, ground(new V2(p.X, p.Z)) + (at.Y - ground(new V2(at.X, at.Z))), p.Z);
             int n = Math.Max(6, (int)((70 + r.Int(60)) * detail * (0.5 + h * 1.6)));
             for (int b = 0; b < n; b++)
             {
                 double rho = Math.Pow(r.Next(), 0.75), th = r.Range(0, 2 * Math.PI);
-                var basep = at + ax * (ra * rho * Math.Cos(th)) + az * (rb * rho * Math.Sin(th));
-                double len = h * r.Range(0.45, 1.2) * (1 - 0.45 * rho * rho);
+                var basep = Root(at + ax * (ra * rho * Math.Cos(th)) + az * (rb * rho * Math.Sin(th)));
+                double len = h * (0.3 + 1.0 * Math.Pow(r.Next(), 0.7)) * (1 - 0.45 * rho * rho);
                 double a = r.Range(0, 2 * Math.PI);
                 var lean = new V3(Math.Cos(a), 0, Math.Sin(a)) * (0.05 + 1.05 * Math.Pow(r.Next(), 1.6)) + wind;
                 Blade(part, basep, lean, len, r.Range(0.004, 0.0075) * (0.8 + 0.4 / Math.Sqrt(detail)), r.Next(), clump, 0);
@@ -340,7 +347,7 @@ namespace Tekton
             for (int sI = 0; sI < stalks; sI++)
             {
                 double rho = r.Next(), th = r.Range(0, 2 * Math.PI);
-                var basep = at + ax * (ra * 0.8 * rho * Math.Cos(th)) + az * (rb * 0.8 * rho * Math.Sin(th));
+                var basep = Root(at + ax * (ra * 0.8 * rho * Math.Cos(th)) + az * (rb * 0.8 * rho * Math.Sin(th)));
                 double a = r.Range(0, 2 * Math.PI), len = h * r.Range(1.2, 1.9) + 0.05;
                 var lean = new V3(Math.Cos(a), 0, Math.Sin(a)) * r.Range(0.02, 0.3) + wind * 0.8;
                 var tip = Blade(part, basep, lean, len, 0.0022, r.Next(), clump, 0, out var tdir);
