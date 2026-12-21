@@ -28,7 +28,7 @@ namespace Tekton
         /// top is bare rock with some dust (weight z). Returns the height of the top at the centre.
         public static double Flag(MeshBuilder mb, GroundField gf, V2 at, V2 along, double len, double wid, Rng r, double rise = double.NaN)
         {
-            if (double.IsNaN(rise)) rise = r.Range(0.006, 0.045);
+            if (double.IsNaN(rise)) rise = r.Range(0.015, 0.06);
             var part = mb.Of(Mat.Ground); var perp = along.Perp;
             int n = 10 + r.Int(4);
             double h0 = gf.Height(at);
@@ -50,7 +50,7 @@ namespace Tekton
                     double u = ca[i] * len / 2 * rad[i] * fr[k], v = sa[i] * wid / 2 * rad[i] * fr[k];
                     var p = at + along * u + perp * v; double y; V3 w; V3 nn = Up;
                     if (k == 0) { y = Top(u, v) + r.Range(-0.004, 0.006); w = new V3(0, 0, r.Range(0, 0.4)); }
-                    else if (k == 1) { y = Top(u, v) - r.Range(0.003, 0.012); w = new V3(0, 0, r.Range(0.1, 0.7)); }
+                    else if (k == 1) { y = Top(u, v) - r.Range(0.003, 0.012); w = new V3(0, 0, r.Range(0.0, 0.45)); }
                     else { var g = gf.At(p); y = Math.Min(Top(u, v), g.H) - 0.035; w = g.W; nn = (V3.Plan(along * ca[i] + perp * sa[i], 0.6)).Norm; }
                     ring[k, i] = Vtx(part, new V3(p.X, y, p.Y), nn, w);
                 }

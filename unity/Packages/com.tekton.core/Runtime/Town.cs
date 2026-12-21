@@ -75,22 +75,22 @@ namespace Tekton
                 foreach (var end in new[] { other.Line[0], other.Line[other.Line.Count - 1] })
                     if ((end - c).Len < 60 && Geo.LineDist(end, st.Line, out _, out _) < w) FlagCluster(mb, gf, end, slice.Dir, 4 + rf.Int(4), 1.5, rf, slice, flags);
             }
-            for (double s = slice.S0 - 12 + rf.Range(0, 4); s < slice.S1 + 14; s += rf.Range(3.5, 8))
+            for (double s = slice.S0 - 12 + rf.Range(0, 4); s < slice.S1 + 14; s += rf.Range(4, 8))
             {
                 double off = gf.TrackOffset(st, s), sgn = rf.Chance(0.5) ? 1 : -1;
                 bool crown = rf.Chance(0.25);
                 var p = OnLine(s, crown ? off + rf.Range(-0.25, 0.25) : off + sgn * rf.Range(1.3, 2.6));
-                FlagCluster(mb, gf, p, (slice.Dir + slice.Dir.Perp * rf.Range(-0.5, 0.5)).Norm, crown ? 1 + rf.Int(2) : 2 + rf.Int(4), crown ? 0.8 : 1.2, rf, slice, flags);
+                FlagCluster(mb, gf, p, (slice.Dir + slice.Dir.Perp * rf.Range(-0.5, 0.5)).Norm, crown ? 1 + rf.Int(2) : 2 + rf.Int(4), crown ? 0.9 : 1.6, rf, slice, flags);
             }
 
             // ---- loose rock, graded: boulders on the verges, cobbles at the track's edge and the wall bases, gravel ----
             var boulders = new List<V2>();
-            for (int k = 0; k < 44; k++)
+            for (int k = 0; k < 64; k++)
             {
                 var p = OnLine(rf.Range(slice.S0 - 20, slice.S1 + 20), (rf.Chance(0.5) ? 1 : -1) * (hw + rf.Range(0.2, 4.5)));
                 if (!Free(slice, p, 0.9) || gf.At(p).Track > 0.05) continue;
-                double size = rf.Range(0.3, 0.7) * (rf.Chance(0.25) ? 1.7 : 1);
-                Props.Rock(mb, OnGround(p), size, rf, 11, 6, 0.4, rf.Range(0.4, 0.65)); boulders.Add(p);
+                double size = rf.Range(0.35, 0.8) * (rf.Chance(0.35) ? 1.8 : 1);
+                Props.Rock(mb, OnGround(p), size, rf, 11, 6, 0.3, rf.Range(0.55, 0.9)); boulders.Add(p);
                 int nn = 2 + rf.Int(5);
                 for (int q = 0; q < nn; q++)
                 {
@@ -180,7 +180,7 @@ namespace Tekton
             for (int k = 0; k < n * 3 && n > 0; k++)
             {
                 var p = at + along * r.Range(-spread, spread) + along.Perp * r.Range(-spread * 0.7, spread * 0.7);
-                double len = r.Range(0.5, 1.5) * (k == 0 ? 1.2 : 1), wid = len * r.Range(0.55, 0.85);
+                double len = r.Range(0.7, 1.9) * (k == 0 ? 1.25 : 1), wid = len * r.Range(0.55, 0.85);
                 if (!Free(slice, p, 0.3)) continue;
                 bool clash = false; foreach (var q in placed) if ((q.p - p).Len < (q.r + len / 2) * 0.92) { clash = true; break; }
                 if (clash) continue;

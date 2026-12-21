@@ -158,6 +158,13 @@ def simple_scan(mat, key, scale, rough=0.85, normal=0.8, rot=0.0, macro_amt=0.05
     n = g.image(SRC[key], "nor_gl", uv, data=True); nm = g.normal_map(n, normal); g.link(nm, 0, g.bsdf, "Normal")
     return g
 
+def _gain_tint(self, key, bw):
+    """A grey value as the anchor's colour at that brightness (inside ground() only)."""
+    a = [lin(c) for c in ANCHOR[key]]; lum = 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]
+    v = self.node("ShaderNodeVectorMath", operation="SCALE"); v.inputs[0].default_value = [c / max(lum, 1e-4) for c in a]
+    self.link(bw, "Val", v, "Scale"); return v
+G.gain_tint = _gain_tint
+
 def ground(mat):
     """The walked ground, blended by the generator's weights (R track, G verge, B wheel paths; rock
     set in the ground has R = G = 0 and B is the dust lying on it) and by the scans' own heights.
@@ -166,11 +173,17 @@ def ground(mat):
     rotations and offsets mixed by a world noise, all relief comes from the blended heights (so a
     rotated sample still lights correctly), and value and warmth drift at 3, 14 and 40 m.
     """
-    ANCHOR.setdefault("slab", (186, 174, 154)); SRC.setdefault("slab", "rock_boulder_dry")
-    ANCHOR.setdefault("scree", (156, 134, 106)); SRC.setdefault("scree", "rocky_trail")
-    ANCHOR.setdefault("verge2", (150, 128, 98)); SRC.setdefault("verge2", "rocks_ground_06")
-    ANCHOR.setdefault("lane", (190, 164, 134)); SRC.setdefault("lane", "baseball_playground")
-    g = G(mat); w = g.attr(); R, Gn, B = (w, "Red"), (w, "Green"), (w, "Blue")
+    ANCHOR.setdefault("slab", (184, 171, 150)); SRC.setdefault("slab", "rock_boulder_dry")
+    ANCHOR.setdefault("earth", (160, 138, 112)); SRC.setdefault("earth", "baseball_playground")
+    ANCHOR.setdefault("verge2", (150, 132, 110)); SRC.setdefault("verge2", "rocks_ground_06")
+    ANCHOR.setdefault("gravel", (174, 152, 128)); SRC.setdefault("gravel", "rocky_trail")
+    ANCHOR.setdefault("lane", (188, 165, 140)); SRC.setdefault("lane", "baseball_playground")
+    g = G(mat); w = g.attr()
+    def weight(ch):
+        """The OBJ importer reads vertex colours as sRGB and hands them over linear: undo that, so
+        the weights are the generator's own numbers (and 1 - R - G is 0 on plain dirt)."""
+        p = g.math("POWER", (w, ch), 1 / 2.4); m = g.math("MULTIPLY", (p, 0), 1.055); return (g.math("SUBTRACT", (m, 0), 0.055, clamp=True), 0)
+    R, Gn, B = weight("Red"), weight("Green"), weight("Blue")
     def sm(x, lo, hi):
         a = g.math("SUBTRACT", x, lo); return (g.math("MULTIPLY", (a, 0), 1.0 / (hi - lo), clamp=True), 0)
     def nz(scale, detail=2.0, seed=0.0):
@@ -184,41 +197,50 @@ def ground(mat):
         for x in xs[1:]: r = (g.math("ADD", r, x), 0)
         return r
     def mul(a, b): return (g.math("MULTIPLY", a, b), 0)
-    def layer(key, scale, depth, k):
+    def layer(key, scale, depth, k, desat=0.0):
         """Colour and height (metres) of one scan, two samples mixed in 5-10 m patches."""
         uv1 = g.uv(scale, 0.35 * k, (0.13 * k, 0.29 * k)); uv2 = g.uv(scale * 1.37, 2.2 + 0.5 * k, (0.37, 0.61 + 0.2 * k))
         m = sm(nz(0.13 + 0.02 * k, 3.0, k + 1.0), 0.42, 0.58)
         _, c1 = g.graded(key, uv1); _, c2 = g.graded(key, uv2)
         col = g.mix(m, (c1, 0), (c2, 0))
+        if desat:
+            bw = g.node("ShaderNodeRGBToBW"); g.link(col, "Result", bw, "Color"); gk = g.gain_tint(key, bw)
+            col = g.mix(desat, (col, "Result"), (gk, 0))
         h1 = g.image(SRC[key], "disp", uv1, data=True); h2 = g.image(SRC[key], "disp", uv2, data=True)
         h = fmix(m, (h1, "Color"), (h2, "Color"))
         return (col, "Result"), h, mul((g.math("SUBTRACT", h, 0.5), 0), depth)
     dust, dust_h, dust_m = layer("lane", 3.2, 0.012, 0)
-    agg, agg_h, agg_m = layer("aggregate", 2.6, 0.04, 1)
+    agg, agg_h, agg_m = layer("gravel", 2.6, 0.04, 1, desat=0.35)
     verge, verge_h, verge_m = layer("verge2", 3.0, 0.05, 2)
-    scree, scree_h, scree_m = layer("scree", 3.4, 0.04, 3)
+    scree, scree_h, scree_m = layer("earth", 4.1, 0.015, 3)
     slab, slab_h, slab_m = layer("slab", 1.7, 0.03, 4)
 
     # the lane: packed dust, stones showing on the crown and the track's edges, paler wheel paths
     crown = mul(R, (g.math("SUBTRACT", 1.0, mul(B, 0.85)), 0))
-    stony = sm(add(mul(crown, 0.3), nz(0.55, 3.0, 5.0), mul(agg_h, 0.25)), 0.84, 0.96)
-    road = g.mix(stony, dust, agg); road_m = fmix(stony, dust_m, agg_m)
+    stony = sm(add(mul(crown, 0.3), nz(0.55, 3.0, 5.0), mul(agg_h, 0.25)), 0.9, 1.08)
+    # grit through the dust everywhere, loose stones where the mask opens
+    grit = (g.math("MAXIMUM", stony, 0.3), 0)
+    road = g.mix(grit, dust, agg); road_m = fmix(grit, dust_m, agg_m)
     paths = mul(B, 0.55)
     road = g.mix(paths, (road, "Result"), (lin(206), lin(186), lin(158), 1))
     # the verges: stony dry ground in two kinds, coming in over the lane's edge by height
-    vkind = sm(nz(0.2, 3.0, 6.0), 0.4, 0.6)
+    vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.52, 0.66)
     vcol = g.mix(vkind, verge, scree); v_m = fmix(vkind, verge_m, scree_m); v_h = fmix(vkind, verge_h, scree_h)
-    vmask = sm(add(Gn, mul((g.math("SUBTRACT", nz(0.9, 3.0, 7.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", v_h, 0.5), 0), 0.6)), 0.4, 0.62)
+    vmask = sm(add(Gn, mul((g.math("SUBTRACT", nz(0.9, 3.0, 7.0), 0.5), 0), 0.9)), 0.4, 0.62)
     base = g.mix(vmask, (road, "Result"), (vcol, "Result")); base_m = fmix(vmask, road_m, v_m)
     # rock set in the ground, the dust drifted over its low parts and its rim
     rock = (g.math("SUBTRACT", (g.math("SUBTRACT", 1.0, R), 0), Gn, clamp=True), 0)
     rmask = sm(add(rock, mul((g.math("SUBTRACT", nz(2.5, 3.0, 8.0), 0.5), 0), 0.3)), 0.4, 0.55)
-    drift = sm(add(B, mul((g.math("SUBTRACT", nz(3.0, 4.0, 9.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, slab_h), 0), 0.9)), 0.5, 0.68)
+    drift = sm(add(B, mul((g.math("SUBTRACT", nz(3.0, 4.0, 9.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, slab_h), 0), 0.9)), 0.56, 0.72)
     rcol = g.mix(drift, slab, dust); r_m = fmix(drift, slab_m, dust_m)
     col = g.mix(rmask, (base, "Result"), (rcol, "Result")); h_m = fmix(rmask, base_m, r_m)
+    # a dark seam of damp dirt where the stone meets the ground
+    seam = mul(mul(rmask, (g.math("SUBTRACT", 1.0, rmask), 0)), 2.4)
+    col = g.mix(seam, (col, "Result"), (lin(120), lin(100), lin(80), 1))
     # value and warmth drift at three scales
     v1 = g.math("SUBTRACT", nz(0.3, 2.0, 10.0), 0.5); v2 = g.math("SUBTRACT", nz(0.07, 1.0, 11.0), 0.5); v3 = g.math("SUBTRACT", nz(0.025, 1.0, 12.0), 0.5)
-    val = add(1.0, mul((v1, 0), 0.16), mul((v2, 0), 0.2))
+    v0 = g.math("SUBTRACT", nz(1.1, 3.0, 13.0), 0.5)
+    val = add(1.0, mul((v0, 0), 0.14), mul((v1, 0), 0.26), mul((v2, 0), 0.2))
     sc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(col, "Result", sc, 0); g.link(val[0], val[1], sc, "Scale")
     warm = g.mix(sm((v3, 0), -0.12, 0.12), (1.05, 1.0, 0.93, 1), (0.96, 1.0, 1.06, 1))
     out = g.mix(1.0, (sc, 0), (warm, "Result"), blend="MULTIPLY")
@@ -238,8 +260,8 @@ def pottery(mat):
     """Low-fired coarse ware, long in use: mottled red-buff body, pale bloom in patches, faint
     throwing ridges, and dust and splash up from the foot (weight G)."""
     g = G(mat); w = g.attr(); tc = g.node("ShaderNodeTexCoord")
-    mott = g.world_noise(7.0, 4.0); blot = g.world_noise(2.2, 3.0); fine = g.world_noise(60.0, 3.0)
-    body = g.mix((mott, "Fac"), (lin(138), lin(92), lin(66), 1), (lin(176), lin(128), lin(98), 1))
+    mott = g.world_noise(4.5, 6.0); blot = g.world_noise(2.2, 3.0); fine = g.world_noise(60.0, 3.0)
+    body = g.mix((mott, "Fac"), (lin(112), lin(76), lin(56), 1), (lin(176), lin(130), lin(100), 1))
     bm = g.math("SUBTRACT", (blot, "Fac"), 0.5); bm2 = g.math("MULTIPLY", (bm, 0), 5.0, clamp=True); bm3 = g.math("MULTIPLY", (bm2, 0), 0.7)
     bloom = g.mix((bm3, 0), (body, "Result"), (lin(192), lin(170), lin(146), 1))
     dn = g.math("MULTIPLY", (mott, "Fac"), 0.8); d1 = g.math("ADD", (w, "Green"), (dn, 0)); d2 = g.math("SUBTRACT", (d1, 0), 0.5); d3 = g.math("MULTIPLY", (d2, 0), 2.2, clamp=True); d4 = g.math("MULTIPLY", (d3, 0), 0.85)
