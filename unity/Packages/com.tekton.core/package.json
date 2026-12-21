@@ -1,0 +1,7 @@
+{
+  "name": "com.tekton.core",
+  "version": "0.1.0",
+  "displayName": "Tekton Core",
+  "description": "World reading, planning, seeds and mesh generation for Tekton. Plain C#: no UnityEngine dependency, so it is also built and tested with dotnet.",
+  "unity": "6000.3"
+}

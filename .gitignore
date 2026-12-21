@@ -13,3 +13,8 @@ UserSettings/
 # Node
 node_modules/
 .DS_Store
+# .NET core library and tools (outside Unity)
+!core/**/*.csproj
+bin/
+obj/
+__pycache__/

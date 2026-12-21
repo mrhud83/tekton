@@ -1,0 +1,54 @@
+// Command line for the core, outside Unity:
+//   dotnet run --project core/Tekton.Cli -- slice <world dir> [--seed N] [--street id] [--out dir]
+using System;
+using System.Globalization;
+using System.IO;
+using System.Threading;
+using Tekton;
+
+Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
+if (args.Length < 2 || args[0] != "slice") { Console.Error.WriteLine("usage: slice <world dir> [--seed N] [--street id] [--out dir]"); return 2; }
+string Opt(string k, string d) { int i = Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : d; }
+var world = World.Load(args[1]);
+var plan = new Plan(world);
+var slice = Slice.Pick(plan, streetId: Opt("--street", null));
+if (slice == null) { Console.Error.WriteLine("no slice found"); return 1; }
+Console.WriteLine($"street {slice.Street.Id} ({slice.Street.Kind}{(slice.Street.Tag != null ? " " + slice.Street.Tag : "")}) s {slice.S0:0}-{slice.S1:0} m, centre {slice.Centre}, heading {slice.Dir}, score {slice.Score:0.00}");
+Console.WriteLine($"fronting {slice.Fronting.Count}: {string.Join(" ", slice.Fronting.ConvertAll(b => b.Id + ":" + b.Role))}");
+Console.WriteLine($"around {slice.Around.Count} buildings, {slice.Lots.Count} lots, {slice.Trees.Count} trees");
+var outDir = Opt("--out", null);
+ulong seed = ulong.Parse(Opt("--seed", "1"));
+if (outDir != null)
+{
+    Directory.CreateDirectory(outDir);
+    var t0 = DateTime.Now;
+    var town = Town.BuildSlice(plan, slice, seed);
+    town.Mesh.WriteObj(Path.Combine(outDir, "slice.obj"), town.Origin);
+    var ci = CultureInfo.InvariantCulture; var o = town.Origin;
+    string P3(V3 v) => string.Format(ci, "[{0:0.###},{1:0.###},{2:0.###}]", v.X - o.X, v.Y - o.Y, -(v.Z - o.Z));
+    var cams = string.Join(",\n  ", town.Cameras.ConvertAll(cm => $"{{\"name\":\"{cm.Name}\",\"at\":{P3(cm.At)},\"look\":{P3(cm.Look)},\"fov\":{cm.Fov.ToString(ci)}}}"));
+    var sun = string.Format(ci, "[{0:0.####},{1:0.####}]", town.SunPlanDir.X, -town.SunPlanDir.Y);
+    File.WriteAllText(Path.Combine(outDir, "frames.json"), $"{{\n \"note\": \"file axes: x east, y up, z south (OBJ). sun: plan direction light travels, elevation 46 deg\",\n \"seed\": {seed},\n \"street\": \"{slice.Street.Id}\",\n \"sunDir\": {sun},\n \"sunElevation\": 46,\n \"cameras\": [\n  {cams}\n ]\n}}\n");
+    Console.WriteLine($"slice: {town.Houses} buildings, {town.Mesh.Triangles} triangles, materials {string.Join(",", town.Mesh.Parts.Keys)} ({(DateTime.Now - t0).TotalMilliseconds:0} ms) -> {outDir}");
+}
+var svg = Opt("--svg", null);
+if (svg != null)
+{
+    double S = 6, R = slice.Radius; var c = slice.Centre;
+    string X(V2 p) => ((p.X - c.X + R) * S).ToString("0.#");
+    string Y_(V2 p) => ((c.Y - p.Y + R) * S).ToString("0.#");
+    var w = new System.Text.StringBuilder($"<svg xmlns='http://www.w3.org/2000/svg' width='{2 * R * S}' height='{2 * R * S}'><rect width='100%' height='100%' fill='#efe6d2'/>");
+    foreach (var l in slice.Lots) w.Append($"<polygon points='{string.Join(" ", l.Ring.ConvertAll(p => X(p) + "," + Y_(p)))}' fill='#cdd3a0'/>");
+    foreach (var st in world.Streets) w.Append($"<polyline points='{string.Join(" ", st.Line.ConvertAll(p => X(p) + "," + Y_(p)))}' stroke='{(st == slice.Street ? "#b08850" : "#cbbd9f")}' stroke-width='{st.Width * S}' fill='none' stroke-linecap='round'/>");
+    foreach (var b in slice.Around)
+    {
+        var site = plan.Site(b);
+        w.Append($"<polygon points='{string.Join(" ", b.Ring.ConvertAll(p => X(p) + "," + Y_(p)))}' fill='{(slice.Fronting.Contains(b) ? "#d9c3a0" : "#c9b79a")}'/>");
+        foreach (var e in site.Edges) w.Append($"<line x1='{X(e.A)}' y1='{Y_(e.A)}' x2='{X(e.B)}' y2='{Y_(e.B)}' stroke='{(e.Kind == EdgeKind.Front ? "#c0392b" : e.Kind == EdgeKind.Party ? "#2b6cb0" : "#555")}' stroke-width='{(e.Kind == EdgeKind.Side ? 1.5 : 4)}'/>");
+    }
+    foreach (var t in slice.Trees) w.Append($"<circle cx='{X(t.At)}' cy='{Y_(t.At)}' r='{t.Size * 0.4 * S}' fill='#5f734488'/>");
+    var a = Geo.At(slice.Street.Line, slice.S0, out _); var z = Geo.At(slice.Street.Line, slice.S1, out _);
+    w.Append($"<line x1='{X(a)}' y1='{Y_(a)}' x2='{X(z)}' y2='{Y_(z)}' stroke='#000' stroke-width='2' stroke-dasharray='6 4'/></svg>");
+    File.WriteAllText(svg, w.ToString());
+}
+return 0;
