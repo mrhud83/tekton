@@ -8,9 +8,9 @@ allow redistribution of source files).
 
 Surfaces (a Textures/ folder with *_B, *_N, *_ORM): written as 4K JPG base colour, normal, and
 roughness and AO split from ORM, plus the scan size in metres.
-3D scans (*.fbx with *_BaseColor/_Normal/_Roughness/_AO): the mesh is centred in plan, its base put
-on z=0, decimated to three levels (40k, 8k, 1.5k triangles) keeping UVs, and saved as .glb without
-textures; the textures are written beside it as 4K JPG.
+3D scans (*.fbx with *_BaseColor/_Normal/_Roughness/_AO): every mesh (a pack may hold many
+variants) is centred in plan, its base put on z=0, decimated to up to three levels (40k, 8k, 1.5k
+triangles) keeping UVs, and saved as .glb without textures; the textures are written beside it as 4K JPG.
 A manifest.json lists every item with kind, size in metres, mean base colour (linear) and files.
 """
 import bpy, sys, os, glob, json
@@ -75,30 +75,42 @@ for folder in sorted(glob.glob(os.path.join(SRC, "*"))):
         fbx = glob.glob(os.path.join(folder, "*.fbx"))
         if not fbx: continue
         files = {}
-        for key, out in (("BaseColor", "base.jpg"), ("Normal", "normal.jpg"), ("Roughness", "rough.jpg"), ("AO", "ao.jpg")):
-            src = glob.glob(os.path.join(folder, f"*_{key}.*"))
+        for key, out in (("BaseColor", "base.jpg"), ("Normal", "normal.jpg"), ("Roughness", "rough.jpg"), ("AO", "ao.jpg"), ("Opacity", "opacity.jpg"), ("Translucency", "translucency.jpg")):
+            src = [f for f in glob.glob(os.path.join(folder, f"*_{key}.*")) if "Billboard" not in f]
             if src:
                 im = Image.open(src[0]); save(im, os.path.join(dst, out)); files[key.lower()] = out
                 if key == "BaseColor": item["mean_linear"] = mean_linear(im, mask_black=True)
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        bpy.ops.import_scene.fbx(filepath=fbx[0])
-        obj = [o for o in bpy.context.scene.objects if o.type == "MESH"][0]
-        bpy.context.view_layer.objects.active = obj; obj.select_set(True)
-        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        vs = [v.co for v in obj.data.vertices]
-        lo = [min(v[i] for v in vs) for i in range(3)]; hi = [max(v[i] for v in vs) for i in range(3)]
-        off = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2])
-        for v in obj.data.vertices: v.co.x -= off[0]; v.co.y -= off[1]; v.co.z -= off[2]
-        obj.data.materials.clear()
-        tris = sum(len(p.vertices) - 2 for p in obj.data.polygons); lods = {}
-        for label, target in (("lod0", 40000), ("lod1", 8000), ("lod2", 1500)):
-            mod = obj.modifiers.new("dec", "DECIMATE"); mod.ratio = min(1.0, target / tris)
-            bpy.ops.object.modifier_apply(modifier=mod.name)
-            tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
-            path = os.path.join(dst, f"{label}.glb")
-            bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_materials="NONE", export_yup=True)
-            lods[label] = {"file": f"{label}.glb", "triangles": tris}
-        item.update(kind="scan", size_m=[round(hi[i] - lo[i], 3) for i in range(3)], lods=lods, files=files)
+        # packs with several meshes (plant variations, scatter stones): every mesh of every FBX is a variant
+        variants = {}; size = None
+        for path_fbx in sorted(fbx):
+            if "_LOD" in path_fbx and "_LOD0" not in path_fbx: continue      # keep the pack's own top level only
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            bpy.ops.import_scene.fbx(filepath=path_fbx)
+            meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+            for k, obj in enumerate(meshes):
+                bpy.ops.object.select_all(action="DESELECT")
+                bpy.context.view_layer.objects.active = obj; obj.select_set(True)
+                bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+                vs = [v.co for v in obj.data.vertices]
+                if not vs: continue
+                lo = [min(v[i] for v in vs) for i in range(3)]; hi = [max(v[i] for v in vs) for i in range(3)]
+                off = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2])
+                for v in obj.data.vertices: v.co.x -= off[0]; v.co.y -= off[1]; v.co.z -= off[2]
+                obj.data.materials.clear()
+                tris = sum(len(p.vertices) - 2 for p in obj.data.polygons); lods = {}
+                vname = f"v{len(variants):02d}"
+                for label, target in (("lod0", 40000), ("lod1", 8000), ("lod2", 1500)):
+                    if tris > target:
+                        mod = obj.modifiers.new("dec", "DECIMATE"); mod.ratio = target / tris
+                        bpy.ops.object.modifier_apply(modifier=mod.name)
+                        tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+                    elif lods: continue
+                    out_file = f"{vname}_{label}.glb"
+                    bpy.ops.export_scene.gltf(filepath=os.path.join(dst, out_file), use_selection=True, export_materials="NONE", export_yup=True)
+                    lods[label] = {"file": out_file, "triangles": tris}
+                variants[vname] = {"size_m": [round(hi[i] - lo[i], 3) for i in range(3)], "lods": lods}
+                size = size or variants[vname]["size_m"]
+        item.update(kind="scan", size_m=size, variants=variants, files=files)
     manifest.append(item); print("prepared", name, item.get("kind"), item.get("size_m"))
 json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w"), indent=1)
 print("wrote", len(manifest), "items to", OUT)
