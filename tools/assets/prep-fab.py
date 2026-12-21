@@ -60,7 +60,12 @@ for folder in sorted(glob.glob(os.path.join(SRC, "*"))):
     if not os.path.isdir(folder) or os.path.basename(folder) == "zips": continue
     # "cob_wall_tkokecnya_8k_ue_raw" -> "cob_wall": drop the pack suffix, then the listing's id token
     name = "_".join(os.path.basename(folder).split("_8k")[0].replace("_raw", "").split("_")[:-1])
+    # two listings can share a title: keep them apart by the id token
+    if any(x["name"] == name for x in manifest): name += "_" + os.path.basename(folder).split("_8k")[0].replace("_raw", "").split("_")[-1]
     dst = os.path.join(OUT, name); os.makedirs(dst, exist_ok=True)
+    done = os.path.join(dst, "item.json")
+    if os.path.exists(done):      # prepared on an earlier run
+        manifest.append(json.load(open(done))); continue
     m = meta(folder); item = {"name": name, "id": m.get("id"), "source": os.path.basename(folder), "licence": "Fab Standard License (private, not redistributable)"}
     tex = os.path.join(folder, "Textures")
     if os.path.isdir(tex):
@@ -73,7 +78,7 @@ for folder in sorted(glob.glob(os.path.join(SRC, "*"))):
                     files={"base": "base.jpg", "normal": "normal.jpg", "rough": "rough.jpg", "ao": "ao.jpg"})
     else:
         fbx = glob.glob(os.path.join(folder, "*.fbx"))
-        if not fbx: continue
+        if not fbx: print("skipped (no surface textures or FBX)", name); continue
         files = {}
         for key, out in (("BaseColor", "base.jpg"), ("Normal", "normal.jpg"), ("Roughness", "rough.jpg"), ("AO", "ao.jpg"), ("Opacity", "opacity.jpg"), ("Translucency", "translucency.jpg")):
             src = [f for f in glob.glob(os.path.join(folder, f"*_{key}.*")) if "Billboard" not in f]
@@ -114,6 +119,7 @@ for folder in sorted(glob.glob(os.path.join(SRC, "*"))):
                 variants[vname] = {"size_m": [round(hi[i] - lo[i], 3) for i in range(3)], "lods": lods}
                 size = size or variants[vname]["size_m"]
         item.update(kind="scan", size_m=size, variants=variants, files=files)
+    json.dump(item, open(os.path.join(dst, "item.json"), "w"), indent=1)
     manifest.append(item); print("prepared", name, item.get("kind"), item.get("size_m"))
 json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w"), indent=1)
 print("wrote", len(manifest), "items to", OUT)
