@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Reproducibility probe: surveys a slice of any world (stats, mesh checks, plot) and builds each
+       civic type alone. Read-only towards the core: it changes no generator behaviour. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Tekton.Core.csproj" /></ItemGroup>
+</Project>
