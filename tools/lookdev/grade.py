@@ -1,0 +1,51 @@
+"""The fixed light and display grade for look-development frames (the Unity lighting spec, docs/LIGHTING.md).
+
+Light is given in display-linear units: with exposure 1.0 a surface radiance of 1.0 is display white,
+so the sky colours below are the colours the sky shows on screen. The grade is plain arithmetic:
+
+    x = linear * exposure
+    x = x                                    for x <= knee
+        knee + (1 - knee) * (1 - exp(-(x - knee) / (1 - knee)))   above (a soft shoulder, never clips)
+    out = sRGB OETF(x), 8 bit
+
+No film curve and no hue or saturation change below the knee, so the calibration patches
+(docs/art-brief/Daylight.json) can be solved by linear algebra (calibrate.py).
+"""
+import math
+
+def srgb8(c):  # sRGB 0-255 -> linear
+    c = c / 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+LIGHT = {
+    "sun_color": (1.0, 0.867, 0.779),
+    "sun_strength": 4.217,                       # Blender sun strength = irradiance on a facing surface
+    "sky_horizon": tuple(srgb8(c) for c in (186, 195, 216)),
+    "sky_zenith": tuple(srgb8(c) for c in (104, 144, 206)),
+    "sky_ground": tuple(srgb8(c) for c in (150, 135, 115)),
+    "sky_power": 1.2,
+    "sky_strength": 1.0,
+    "ambient_tint": (0.853, 0.727, 0.62),           # the sky as a light = the sky's colour times this
+    "exposure": 1.0,
+    "knee": 0.8,
+}
+
+def grade(lin, L=LIGHT):
+    """lin: numpy float array (..., 3) scene-linear -> uint8 sRGB."""
+    import numpy as np
+    x = np.maximum(lin * L["exposure"], 0.0); k = L["knee"]
+    x = np.where(x <= k, x, k + (1 - k) * (1 - np.exp(-(x - k) / (1 - k))))
+    s = np.where(x <= 0.0031308, x * 12.92, 1.055 * np.power(np.maximum(x, 1e-9), 1 / 2.4) - 0.055)
+    return (np.clip(s, 0, 1) * 255 + 0.5).astype("uint8")
+
+def load_exr(path):
+    """Linear float pixels (h, w, 3), top row first."""
+    import bpy, numpy as np
+    im = bpy.data.images.load(path); w, h = im.size
+    a = np.empty(w * h * 4, dtype="float32"); im.pixels.foreach_get(a)
+    bpy.data.images.remove(im)
+    return a.reshape(h, w, 4)[::-1, :, :3]
+
+def exr_to_png(exr, png, L=LIGHT):
+    from PIL import Image
+    Image.fromarray(grade(load_exr(exr), L)).save(png)
