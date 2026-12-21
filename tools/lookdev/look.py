@@ -211,10 +211,10 @@ def grass(mat):
     foot, seed heads a little browner. Weights: R per blade, G per clump, B seed head. UV v = base to tip."""
     g = G(mat); w = g.attr()
     tc = g.node("ShaderNodeTexCoord"); sep = g.node("ShaderNodeSeparateXYZ"); g.link(tc, "UV", sep, "Vector")
-    blade = g.mix((w, "Red"), (lin(214), lin(190), lin(132), 1), (lin(178), lin(150), lin(98), 1))
+    blade = g.mix((w, "Red"), (lin(226), lin(208), lin(160), 1), (lin(192), lin(170), lin(122), 1))
     drift = g.world_noise(0.5, 2.0)
     k = g.math("MULTIPLY", (w, "Green"), (drift, "Fac")); k2 = g.math("MULTIPLY", (k, 0), 1.1, clamp=True)
-    c = g.mix((k2, 0), (blade, "Result"), (lin(160), lin(152), lin(104), 1))
+    c = g.mix((k2, 0), (blade, "Result"), (lin(176), lin(170), lin(128), 1))
     head = g.math("MULTIPLY", (w, "Blue"), 0.6)
     c2 = g.mix((head, 0), (c, "Result"), (lin(150), lin(112), lin(70), 1))
     foot = g.math("MULTIPLY", (sep, "Y"), 2.2, clamp=True); f2 = g.math("MULTIPLY", (foot, 0), 0.5); f3 = g.math("ADD", (f2, 0), 0.5)
@@ -228,17 +228,17 @@ def leaf(mat):
     silvery (chosen by which face the ray meets); a little light passes through. Weights: R per leaf,
     G age (duller, yellower), B per shoot."""
     g = G(mat); w = g.attr(); geo = g.node("ShaderNodeNewGeometry")
-    up0 = g.mix((w, "Red"), (lin(56), lin(68), lin(50), 1), (lin(86), lin(98), lin(74), 1))
+    up0 = g.mix((w, "Red"), (lin(66), lin(80), lin(58), 1), (lin(98), lin(112), lin(84), 1))
     shoot = g.math("MULTIPLY", (w, "Blue"), 0.35)
-    up1 = g.mix((shoot, 0), (up0, "Result"), (lin(98), lin(108), lin(80), 1))
+    up1 = g.mix((shoot, 0), (up0, "Result"), (lin(112), lin(122), lin(92), 1))
     age = g.math("MULTIPLY", (w, "Green"), 0.4)
     up2 = g.mix((age, 0), (up1, "Result"), (lin(120), lin(112), lin(62), 1))
-    lo = g.mix((w, "Red"), (lin(150), lin(158), lin(136), 1), (lin(178), lin(182), lin(158), 1))
+    lo = g.mix((w, "Red"), (lin(164), lin(172), lin(150), 1), (lin(192), lin(196), lin(172), 1))
     col = g.mix((geo, "Backfacing"), (up2, "Result"), (lo, "Result"))
     g.link(col, "Result", g.bsdf, "Base Color")
     rough = g.mix((geo, "Backfacing"), (0.36, 0.36, 0.36, 1), (0.7, 0.7, 0.7, 1)); g.link(rough, "Result", g.bsdf, "Roughness")
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.5
-    _translucent(g, (lin(120), lin(134), lin(84), 1), 0.18)
+    _translucent(g, (lin(140), lin(154), lin(100), 1), 0.26)
 
 BARK_SCAN = "bark_willow"
 def bark(mat):

@@ -41,7 +41,7 @@ namespace Tekton
             readonly List<(double a, double h, double da, double dh, double depth)> marks = new List<(double, double, double, double, double)>();
             double rootPhase; int roots;
             // crown character, per tree
-            double droop, openness, countK;
+            double droop, openness, countK, clear;
 
             public OliveBuilder(MeshBuilder mb, V3 at, double span, Rng r, double detail)
             {
@@ -58,6 +58,7 @@ namespace Tekton
                 double p1 = r.Range(0, 6.28), p2 = r.Range(0, 6.28), wob = r.Range(0.05, 0.12) * k;
                 roots = 4 + r.Int(4); rootPhase = r.Range(0, 6.28); golden = r.Range(0, 6.28);
                 droop = r.Range(0.6, 1.4); openness = r.Range(0.85, 1.2); countK = Math.Pow(k, 0.66);
+                clear = forkH * r.Range(0.85, 1.1) + 0.15;   // the browse line: nothing leafy hangs below it
                 int hollows = 1 + r.Int(3);
                 for (int i = 0; i < hollows; i++) marks.Add((r.Range(0, 6.28), r.Range(0.15, 0.8) * forkH, r.Range(0.35, 0.7), r.Range(0.25, 0.6) * forkH * 0.6, r.Range(0.45, 0.7)));
                 int burls = 2 + r.Int(4);
@@ -165,12 +166,13 @@ namespace Tekton
                             len = 1.55 * k * openness * r.Range(0.7, 1.25) * (1 - 0.35 * t); r0 = Math.Min(R[i] * 0.7, 0.06 * k); rEnd = 0.009; trop = Up * 0.035 + outw * 0.03; break;
                         case 3:
                             if (d.Y < -0.3) d = new V3(d.X, -0.3, d.Z).Norm;
-                            len = 0.75 * Math.Pow(k, 0.7) * openness * r.Range(0.7, 1.25) * (1 - 0.3 * t); r0 = Math.Min(R[i] * 0.7, 0.022); rEnd = 0.0045; trop = outw * 0.06 - Up * (0.025 * droop); break;
+                            len = 0.75 * Math.Pow(k, 0.7) * openness * r.Range(0.7, 1.25) * (1 - 0.3 * t); r0 = Math.Min(R[i] * 0.7, 0.022); rEnd = 0.0045; trop = outw * 0.06 - Up * (0.018 * droop * Clamp01((P[i].Y - at.Y - clear) / 0.8)); break;
                         case 4:
                             len = 0.4 * r.Range(0.7, 1.3) * (1 - 0.25 * t); r0 = Math.Min(R[i] * 0.75, 0.0075); rEnd = 0.0022; trop = outw * 0.05 - Up * (0.1 * droop); break;
                         default:
                             len = 0.22 * r.Range(0.7, 1.3); r0 = Math.Min(R[i] * 0.8, 0.0036); rEnd = 0.0012; trop = Up * (-0.12 * droop); break;
                     }
+                    if (child >= 4 && P[i].Y - at.Y < clear) continue;
                     var cp = new List<V3> { P[i] }; var cr = new List<double> { r0 };
                     Grow(cp, cr, d, d, len, r0, r0 * 0.9, rEnd, Step[child], Kink[child], trop, 0.0);
                     Wood(cp, cr, child, false);
@@ -264,6 +266,7 @@ namespace Tekton
                     for (double d = len * s.from + r.Range(0, gap); d <= len; d += gap * r.Range(0.75, 1.25), pair++)
                     {
                         var p = Sample(P, d, out var dir); Frame(dir, out var u, out var v);
+                        if (p.Y - at.Y < clear - 0.25 + 0.3 * nz.At(p.X * 1.3, p.Z * 1.3)) continue;
                         double a = phase + pair * (Math.PI / 2) + r.Range(-0.4, 0.4);
                         for (int sd = 0; sd < 2; sd++)
                         {
@@ -330,10 +333,10 @@ namespace Tekton
                 var basep = at + ax * (ra * rho * Math.Cos(th)) + az * (rb * rho * Math.Sin(th));
                 double len = h * r.Range(0.45, 1.2) * (1 - 0.45 * rho * rho);
                 double a = r.Range(0, 2 * Math.PI);
-                var lean = new V3(Math.Cos(a), 0, Math.Sin(a)) * r.Range(0.05, 0.75) + wind;
-                Blade(part, basep, lean, len, r.Range(0.0035, 0.0065) * (0.8 + 0.4 / Math.Sqrt(detail)), r.Next(), clump, 0);
+                var lean = new V3(Math.Cos(a), 0, Math.Sin(a)) * (0.05 + 1.05 * Math.Pow(r.Next(), 1.6)) + wind;
+                Blade(part, basep, lean, len, r.Range(0.004, 0.0075) * (0.8 + 0.4 / Math.Sqrt(detail)), r.Next(), clump, 0);
             }
-            int stalks = (int)((4 + r.Int(7)) * Math.Min(1, detail * 1.5));
+            int stalks = (int)((3 + r.Int(5)) * Math.Min(1, detail * 1.5));
             for (int sI = 0; sI < stalks; sI++)
             {
                 double rho = r.Next(), th = r.Range(0, 2 * Math.PI);
@@ -342,7 +345,7 @@ namespace Tekton
                 var lean = new V3(Math.Cos(a), 0, Math.Sin(a)) * r.Range(0.02, 0.3) + wind * 0.8;
                 var tip = Blade(part, basep, lean, len, 0.0022, r.Next(), clump, 0, out var tdir);
                 // the seed head: a few short spikelets up the last tenth
-                int sp = 3 + r.Int(3);
+                int sp = 2 + r.Int(3);
                 for (int e = 0; e < sp; e++)
                 {
                     var p = tip - tdir * (len * 0.14 * e / sp); double ea = r.Range(0, 2 * Math.PI);
@@ -354,31 +357,27 @@ namespace Tekton
 
         static V3 Blade(Part part, V3 basep, V3 lean, double len, double w, double rnd, double clump, double head) => Blade(part, basep, lean, len, w, rnd, clump, head, out _);
 
-        /// A tapered ribbon of three segments that bends over in the direction of `lean`; returns its tip.
+        /// A tapered ribbon of two segments that bends over in the direction of `lean`; returns its tip.
         static V3 Blade(Part part, V3 basep, V3 lean, double len, double w, double rnd, double clump, double head, out V3 tipDir, V3? axis = null)
         {
             var up = axis ?? Up; double bend = lean.Len; var outd = bend > 1e-6 ? lean * (1 / bend) : new V3(1, 0, 0);
             var side = V3.Cross(up, outd).Norm;
             int i0 = part.P.Count; var wv = new V3(rnd, clump, head); V3 prev = basep, m = basep;
-            for (int s = 0; s <= 3; s++)
+            for (int s = 0; s <= 2; s++)
             {
-                double t = s / 3.0; prev = m;
+                double t = s == 0 ? 0 : s == 1 ? 0.45 : 1; prev = m;
                 m = basep + up * (len * t * (1 - 0.3 * bend * t)) + outd * (len * bend * t * t * 0.85);
-                if (s < 3)
+                if (s < 2)
                 {
-                    double ww = w * (1 - t * 0.55);
+                    double ww = w * (1 - t * 0.4);
                     part.P.Add(m - side * ww); part.P.Add(m + side * ww);
                     part.UV.Add(new V2(0, t)); part.UV.Add(new V2(1, t));
                     for (int q = 0; q < 2; q++) { part.N.Add(outd); part.W.Add(wv); }
                 }
                 else { part.P.Add(m); part.UV.Add(new V2(0.5, 1)); part.N.Add(outd); part.W.Add(wv); }
             }
-            for (int s = 0; s < 2; s++)
-            {
-                int q = i0 + s * 2;
-                part.Tri.Add(q); part.Tri.Add(q + 1); part.Tri.Add(q + 3); part.Tri.Add(q); part.Tri.Add(q + 3); part.Tri.Add(q + 2);
-            }
-            part.Tri.Add(i0 + 4); part.Tri.Add(i0 + 5); part.Tri.Add(i0 + 6);
+            part.Tri.Add(i0); part.Tri.Add(i0 + 1); part.Tri.Add(i0 + 3); part.Tri.Add(i0); part.Tri.Add(i0 + 3); part.Tri.Add(i0 + 2);
+            part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 3); part.Tri.Add(i0 + 4);
             tipDir = (m - prev).Norm;
             return m;
         }
