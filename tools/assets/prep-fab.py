@@ -93,6 +93,9 @@ for folder in sorted(glob.glob(os.path.join(SRC, "*"))):
                 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
                 vs = [v.co for v in obj.data.vertices]
                 if not vs: continue
+                # some packs are authored in centimetres: nothing here is 50 m across
+                if max(max(v[i] for v in vs) - min(v[i] for v in vs) for i in range(3)) > 50:
+                    for v in obj.data.vertices: v.co *= 0.01
                 lo = [min(v[i] for v in vs) for i in range(3)]; hi = [max(v[i] for v in vs) for i in range(3)]
                 off = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2])
                 for v in obj.data.vertices: v.co.x -= off[0]; v.co.y -= off[1]; v.co.z -= off[2]
