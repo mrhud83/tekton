@@ -1,0 +1,1547 @@
+{
+ "format": "tekton-world",
+ "v": 1,
+ "origin": {
+  "lat": 38.8048,
+  "lng": -77.0469
+ },
+ "half": 400,
+ "chunk": 100,
+ "grid": 8,
+ "axes": "metres from the origin: x east, y north; Unity (x, up, y)",
+ "credit": "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap",
+ "height": {
+  "file": "height.json",
+  "n": 101,
+  "step": 8,
+  "min": 3.9,
+  "q": 0.1
+ },
+ "roles": {
+  "house": 1202,
+  "stoa": 114,
+  "agora": 4,
+  "sanctuary": 11,
+  "asclepeion": 1
+ },
+ "regions": [
+  {
+   "kind": "lots",
+   "k": "pasture",
+   "ring": [
+    [
+     -47.5,
+     -156
+    ],
+    [
+     -48.5,
+     -155
+    ],
+    [
+     -59.5,
+     -154
+    ],
+    [
+     -60.5,
+     -153
+    ],
+    [
+     -83.5,
+     -150
+    ],
+    [
+     -88.5,
+     -147
+    ],
+    [
+     -92.5,
+     -149
+    ],
+    [
+     -100.5,
+     -149
+    ],
+    [
+     -101.5,
+     -148
+    ],
+    [
+     -112.5,
+     -147
+    ],
+    [
+     -113.5,
+     -146
+    ],
+    [
+     -132.5,
+     -144
+    ],
+    [
+     -132,
+     -136.5
+    ],
+    [
+     -135.5,
+     -136
+    ],
+    [
+     -136,
+     -134.5
+    ],
+    [
+     -131.5,
+     -135
+    ],
+    [
+     -130,
+     -128.5
+    ],
+    [
+     -127.5,
+     -128
+    ],
+    [
+     -126.5,
+     -129
+    ],
+    [
+     -123.5,
+     -129
+    ],
+    [
+     -120.5,
+     -135
+    ],
+    [
+     -115.5,
+     -135
+    ],
+    [
+     -114.5,
+     -136
+    ],
+    [
+     -107.5,
+     -132
+    ],
+    [
+     -101.5,
+     -132
+    ],
+    [
+     -100.5,
+     -133
+    ],
+    [
+     -95.5,
+     -133
+    ],
+    [
+     -89.5,
+     -136
+    ],
+    [
+     -87.5,
+     -136
+    ],
+    [
+     -84.5,
+     -134
+    ],
+    [
+     -78.5,
+     -134
+    ],
+    [
+     -77.5,
+     -135
+    ],
+    [
+     -66.5,
+     -136
+    ],
+    [
+     -65.5,
+     -137
+    ],
+    [
+     -42.5,
+     -140
+    ],
+    [
+     -42,
+     -144.5
+    ],
+    [
+     -43,
+     -147.5
+    ],
+    [
+     -37.5,
+     -148
+    ],
+    [
+     -35,
+     -149.5
+    ],
+    [
+     -40.5,
+     -150
+    ],
+    [
+     -42.5,
+     -149
+    ],
+    [
+     -44,
+     -151.5
+    ],
+    [
+     -44,
+     -155.5
+    ]
+   ]
+  },
+  {
+   "kind": "lots",
+   "k": "pasture",
+   "ring": [
+    [
+     -2.5,
+     287
+    ],
+    [
+     -3,
+     290.5
+    ],
+    [
+     -2,
+     292.5
+    ],
+    [
+     -8.5,
+     294
+    ],
+    [
+     -9,
+     297.5
+    ],
+    [
+     -8,
+     298.5
+    ],
+    [
+     -7,
+     309.5
+    ],
+    [
+     -6,
+     310.5
+    ],
+    [
+     -5,
+     321.5
+    ],
+    [
+     -3,
+     327.5
+    ],
+    [
+     -3,
+     333.5
+    ],
+    [
+     -2,
+     334.5
+    ],
+    [
+     -1,
+     345.5
+    ],
+    [
+     0,
+     346.5
+    ],
+    [
+     0,
+     351.5
+    ],
+    [
+     1,
+     352.5
+    ],
+    [
+     -0.5,
+     354
+    ],
+    [
+     -8.5,
+     355
+    ],
+    [
+     -9.5,
+     356
+    ],
+    [
+     -15.5,
+     356
+    ],
+    [
+     -16.5,
+     357
+    ],
+    [
+     -27.5,
+     358
+    ],
+    [
+     -28.5,
+     359
+    ],
+    [
+     -33.5,
+     359
+    ],
+    [
+     -34.5,
+     360
+    ],
+    [
+     -45.5,
+     361
+    ],
+    [
+     -48,
+     362.5
+    ],
+    [
+     -47,
+     368.5
+    ],
+    [
+     -50.5,
+     369
+    ],
+    [
+     -51,
+     370.5
+    ],
+    [
+     -48.5,
+     371
+    ],
+    [
+     -47.5,
+     370
+    ],
+    [
+     -46,
+     371.5
+    ],
+    [
+     -45.5,
+     377
+    ],
+    [
+     -41.5,
+     377
+    ],
+    [
+     -36.5,
+     374
+    ],
+    [
+     -29.5,
+     374
+    ],
+    [
+     -28.5,
+     373
+    ],
+    [
+     -19.5,
+     372
+    ],
+    [
+     -18,
+     375.5
+    ],
+    [
+     -18,
+     381.5
+    ],
+    [
+     -17,
+     382.5
+    ],
+    [
+     -16,
+     391.5
+    ],
+    [
+     -15,
+     392.5
+    ],
+    [
+     -15,
+     395.5
+    ],
+    [
+     -19,
+     397.5
+    ],
+    [
+     -18.5,
+     400
+    ],
+    [
+     14.5,
+     400
+    ],
+    [
+     14,
+     396.5
+    ],
+    [
+     16.5,
+     396
+    ],
+    [
+     17,
+     394.5
+    ],
+    [
+     13.5,
+     394
+    ],
+    [
+     12,
+     392.5
+    ],
+    [
+     9.5,
+     386
+    ],
+    [
+     5.5,
+     387
+    ],
+    [
+     4,
+     385.5
+    ],
+    [
+     3,
+     373.5
+    ],
+    [
+     6.5,
+     373
+    ],
+    [
+     7,
+     370.5
+    ],
+    [
+     2,
+     362.5
+    ],
+    [
+     4.5,
+     362
+    ],
+    [
+     5.5,
+     360
+    ],
+    [
+     8,
+     363.5
+    ],
+    [
+     10.5,
+     365
+    ],
+    [
+     13.5,
+     362
+    ],
+    [
+     16.5,
+     361
+    ],
+    [
+     21.5,
+     361
+    ],
+    [
+     27.5,
+     359
+    ],
+    [
+     37.5,
+     358
+    ],
+    [
+     41,
+     356.5
+    ],
+    [
+     41,
+     351.5
+    ],
+    [
+     40,
+     350.5
+    ],
+    [
+     43.5,
+     349
+    ],
+    [
+     47.5,
+     349
+    ],
+    [
+     48,
+     347.5
+    ],
+    [
+     40.5,
+     348
+    ],
+    [
+     38.5,
+     341
+    ],
+    [
+     37.5,
+     342
+    ],
+    [
+     33.5,
+     342
+    ],
+    [
+     32,
+     343.5
+    ],
+    [
+     31.5,
+     349
+    ],
+    [
+     22.5,
+     350
+    ],
+    [
+     21.5,
+     351
+    ],
+    [
+     15,
+     350.5
+    ],
+    [
+     13,
+     335.5
+    ],
+    [
+     11,
+     329.5
+    ],
+    [
+     11,
+     324.5
+    ],
+    [
+     10,
+     323.5
+    ],
+    [
+     10,
+     318.5
+    ],
+    [
+     9,
+     317.5
+    ],
+    [
+     9,
+     312.5
+    ],
+    [
+     8,
+     311.5
+    ],
+    [
+     7,
+     301.5
+    ],
+    [
+     6,
+     300.5
+    ],
+    [
+     7,
+     293.5
+    ],
+    [
+     5.5,
+     292
+    ],
+    [
+     0.5,
+     292
+    ],
+    [
+     -0.5,
+     293
+    ],
+    [
+     -1,
+     288.5
+    ]
+   ]
+  },
+  {
+   "kind": "lots",
+   "k": "pasture",
+   "ring": [
+    [
+     133.5,
+     297
+    ],
+    [
+     132,
+     298.5
+    ],
+    [
+     132.5,
+     303
+    ],
+    [
+     124.5,
+     304
+    ],
+    [
+     123.5,
+     305
+    ],
+    [
+     121.5,
+     305
+    ],
+    [
+     118.5,
+     300
+    ],
+    [
+     113.5,
+     300
+    ],
+    [
+     112.5,
+     301
+    ],
+    [
+     94.5,
+     303
+    ],
+    [
+     94,
+     305.5
+    ],
+    [
+     91.5,
+     307
+    ],
+    [
+     81.5,
+     307
+    ],
+    [
+     80.5,
+     305
+    ],
+    [
+     79.5,
+     306
+    ],
+    [
+     73.5,
+     306
+    ],
+    [
+     73.5,
+     311
+    ],
+    [
+     66.5,
+     312
+    ],
+    [
+     65.5,
+     314
+    ],
+    [
+     58.5,
+     315
+    ],
+    [
+     57.5,
+     316
+    ],
+    [
+     56,
+     314.5
+    ],
+    [
+     54.5,
+     309
+    ],
+    [
+     48.5,
+     310
+    ],
+    [
+     49,
+     316.5
+    ],
+    [
+     46.5,
+     318
+    ],
+    [
+     42.5,
+     318
+    ],
+    [
+     42,
+     319.5
+    ],
+    [
+     49.5,
+     319
+    ],
+    [
+     50,
+     323.5
+    ],
+    [
+     51.5,
+     326
+    ],
+    [
+     52.5,
+     325
+    ],
+    [
+     65.5,
+     324
+    ],
+    [
+     66.5,
+     323
+    ],
+    [
+     85.5,
+     321
+    ],
+    [
+     92.5,
+     319
+    ],
+    [
+     105.5,
+     318
+    ],
+    [
+     112.5,
+     316
+    ],
+    [
+     138.5,
+     313
+    ],
+    [
+     138,
+     305.5
+    ],
+    [
+     143,
+     304.5
+    ],
+    [
+     141.5,
+     303
+    ],
+    [
+     140.5,
+     304
+    ],
+    [
+     137.5,
+     304
+    ],
+    [
+     136,
+     297.5
+    ]
+   ]
+  }
+ ],
+ "chunks": [
+  {
+   "i": 0,
+   "j": 0,
+   "file": "chunks/0_0.json",
+   "count": {
+    "streets": 11,
+    "lots": 1,
+    "trees": 5
+   }
+  },
+  {
+   "i": 1,
+   "j": 0,
+   "file": "chunks/1_0.json",
+   "count": {
+    "buildings": 14,
+    "roofs": 14,
+    "streets": 16,
+    "lots": 2,
+    "trees": 6
+   }
+  },
+  {
+   "i": 2,
+   "j": 0,
+   "file": "chunks/2_0.json",
+   "count": {
+    "buildings": 19,
+    "roofs": 19,
+    "streets": 11,
+    "pools": 1,
+    "lots": 3,
+    "trees": 8
+   }
+  },
+  {
+   "i": 3,
+   "j": 0,
+   "file": "chunks/3_0.json",
+   "count": {
+    "buildings": 17,
+    "roofs": 16,
+    "streets": 16,
+    "lots": 2,
+    "trees": 7
+   }
+  },
+  {
+   "i": 4,
+   "j": 0,
+   "file": "chunks/4_0.json",
+   "count": {
+    "buildings": 15,
+    "roofs": 10,
+    "streets": 8,
+    "pools": 1,
+    "trees": 9
+   }
+  },
+  {
+   "i": 5,
+   "j": 0,
+   "file": "chunks/5_0.json",
+   "count": {
+    "buildings": 21,
+    "roofs": 11,
+    "streets": 9,
+    "lots": 1,
+    "trees": 9
+   }
+  },
+  {
+   "i": 6,
+   "j": 0,
+   "file": "chunks/6_0.json",
+   "count": {
+    "buildings": 19,
+    "roofs": 17,
+    "streets": 13,
+    "lots": 1,
+    "trees": 6
+   }
+  },
+  {
+   "i": 7,
+   "j": 0,
+   "file": "chunks/7_0.json",
+   "count": {
+    "buildings": 31,
+    "roofs": 29,
+    "streets": 11,
+    "lots": 1,
+    "trees": 15
+   }
+  },
+  {
+   "i": 0,
+   "j": 1,
+   "file": "chunks/0_1.json",
+   "count": {
+    "buildings": 8,
+    "roofs": 3,
+    "streets": 16,
+    "trees": 2
+   }
+  },
+  {
+   "i": 1,
+   "j": 1,
+   "file": "chunks/1_1.json",
+   "count": {
+    "buildings": 28,
+    "roofs": 27,
+    "streets": 10,
+    "lots": 2,
+    "trees": 8
+   }
+  },
+  {
+   "i": 2,
+   "j": 1,
+   "file": "chunks/2_1.json",
+   "count": {
+    "buildings": 17,
+    "roofs": 16,
+    "streets": 14,
+    "lots": 4,
+    "trees": 13
+   }
+  },
+  {
+   "i": 3,
+   "j": 1,
+   "file": "chunks/3_1.json",
+   "count": {
+    "buildings": 12,
+    "roofs": 10,
+    "streets": 19,
+    "lots": 4,
+    "trees": 2
+   }
+  },
+  {
+   "i": 4,
+   "j": 1,
+   "file": "chunks/4_1.json",
+   "count": {
+    "buildings": 19,
+    "roofs": 18,
+    "streets": 11,
+    "trees": 4
+   }
+  },
+  {
+   "i": 5,
+   "j": 1,
+   "file": "chunks/5_1.json",
+   "count": {
+    "buildings": 21,
+    "roofs": 20,
+    "streets": 11,
+    "pools": 1,
+    "trees": 4
+   }
+  },
+  {
+   "i": 6,
+   "j": 1,
+   "file": "chunks/6_1.json",
+   "count": {
+    "buildings": 24,
+    "roofs": 20,
+    "streets": 11,
+    "pools": 2,
+    "trees": 6
+   }
+  },
+  {
+   "i": 7,
+   "j": 1,
+   "file": "chunks/7_1.json",
+   "count": {
+    "buildings": 18,
+    "roofs": 14,
+    "streets": 10,
+    "trees": 13
+   }
+  },
+  {
+   "i": 0,
+   "j": 2,
+   "file": "chunks/0_2.json",
+   "count": {
+    "buildings": 20,
+    "roofs": 14,
+    "streets": 13,
+    "trees": 7
+   }
+  },
+  {
+   "i": 1,
+   "j": 2,
+   "file": "chunks/1_2.json",
+   "count": {
+    "buildings": 35,
+    "roofs": 35,
+    "streets": 11,
+    "trees": 4
+   }
+  },
+  {
+   "i": 2,
+   "j": 2,
+   "file": "chunks/2_2.json",
+   "count": {
+    "buildings": 15,
+    "roofs": 11,
+    "streets": 8,
+    "trees": 12
+   }
+  },
+  {
+   "i": 3,
+   "j": 2,
+   "file": "chunks/3_2.json",
+   "count": {
+    "buildings": 5,
+    "streets": 10,
+    "trees": 5
+   }
+  },
+  {
+   "i": 4,
+   "j": 2,
+   "file": "chunks/4_2.json",
+   "count": {
+    "buildings": 11,
+    "roofs": 4,
+    "streets": 11,
+    "pools": 1,
+    "lots": 1,
+    "trees": 10
+   }
+  },
+  {
+   "i": 5,
+   "j": 2,
+   "file": "chunks/5_2.json",
+   "count": {
+    "buildings": 24,
+    "roofs": 22,
+    "streets": 7,
+    "trees": 6
+   }
+  },
+  {
+   "i": 6,
+   "j": 2,
+   "file": "chunks/6_2.json",
+   "count": {
+    "buildings": 25,
+    "roofs": 23,
+    "streets": 7,
+    "green": 1,
+    "lots": 1,
+    "trees": 3
+   }
+  },
+  {
+   "i": 7,
+   "j": 2,
+   "file": "chunks/7_2.json",
+   "count": {
+    "buildings": 34,
+    "roofs": 18,
+    "streets": 9
+   }
+  },
+  {
+   "i": 0,
+   "j": 3,
+   "file": "chunks/0_3.json",
+   "count": {
+    "buildings": 18,
+    "roofs": 14,
+    "streets": 11,
+    "lots": 1,
+    "trees": 4
+   }
+  },
+  {
+   "i": 1,
+   "j": 3,
+   "file": "chunks/1_3.json",
+   "count": {
+    "buildings": 21,
+    "roofs": 22,
+    "streets": 14,
+    "trees": 1
+   }
+  },
+  {
+   "i": 2,
+   "j": 3,
+   "file": "chunks/2_3.json",
+   "count": {
+    "buildings": 19,
+    "roofs": 15,
+    "streets": 11,
+    "trees": 7
+   }
+  },
+  {
+   "i": 3,
+   "j": 3,
+   "file": "chunks/3_3.json",
+   "count": {
+    "buildings": 11,
+    "roofs": 8,
+    "streets": 16,
+    "green": 1,
+    "trees": 5
+   }
+  },
+  {
+   "i": 4,
+   "j": 3,
+   "file": "chunks/4_3.json",
+   "count": {
+    "buildings": 19,
+    "roofs": 3,
+    "streets": 7,
+    "trees": 4
+   }
+  },
+  {
+   "i": 5,
+   "j": 3,
+   "file": "chunks/5_3.json",
+   "count": {
+    "buildings": 8,
+    "roofs": 4,
+    "streets": 7,
+    "trees": 4
+   }
+  },
+  {
+   "i": 6,
+   "j": 3,
+   "file": "chunks/6_3.json",
+   "count": {
+    "buildings": 13,
+    "roofs": 5,
+    "streets": 14,
+    "trees": 4
+   }
+  },
+  {
+   "i": 7,
+   "j": 3,
+   "file": "chunks/7_3.json",
+   "count": {
+    "buildings": 9,
+    "roofs": 2,
+    "streets": 26,
+    "green": 3,
+    "lots": 1,
+    "trees": 12
+   }
+  },
+  {
+   "i": 0,
+   "j": 4,
+   "file": "chunks/0_4.json",
+   "count": {
+    "buildings": 24,
+    "roofs": 21,
+    "streets": 20,
+    "lots": 1,
+    "trees": 5
+   }
+  },
+  {
+   "i": 1,
+   "j": 4,
+   "file": "chunks/1_4.json",
+   "count": {
+    "buildings": 25,
+    "roofs": 10,
+    "streets": 20,
+    "lots": 3,
+    "trees": 2
+   }
+  },
+  {
+   "i": 2,
+   "j": 4,
+   "file": "chunks/2_4.json",
+   "count": {
+    "buildings": 30,
+    "roofs": 8,
+    "streets": 18,
+    "trees": 2
+   }
+  },
+  {
+   "i": 3,
+   "j": 4,
+   "file": "chunks/3_4.json",
+   "count": {
+    "buildings": 27,
+    "roofs": 12,
+    "streets": 14,
+    "trees": 1
+   }
+  },
+  {
+   "i": 4,
+   "j": 4,
+   "file": "chunks/4_4.json",
+   "count": {
+    "buildings": 21,
+    "roofs": 3,
+    "streets": 13,
+    "trees": 1
+   }
+  },
+  {
+   "i": 5,
+   "j": 4,
+   "file": "chunks/5_4.json",
+   "count": {
+    "buildings": 4,
+    "roofs": 1,
+    "streets": 16,
+    "trees": 3
+   }
+  },
+  {
+   "i": 6,
+   "j": 4,
+   "file": "chunks/6_4.json",
+   "count": {
+    "buildings": 4,
+    "roofs": 2,
+    "streets": 12,
+    "trees": 6
+   }
+  },
+  {
+   "i": 7,
+   "j": 4,
+   "file": "chunks/7_4.json",
+   "count": {
+    "buildings": 4,
+    "roofs": 2,
+    "streets": 34,
+    "water": 1,
+    "green": 8,
+    "lots": 1,
+    "trees": 8
+   }
+  },
+  {
+   "i": 0,
+   "j": 5,
+   "file": "chunks/0_5.json",
+   "count": {
+    "buildings": 28,
+    "roofs": 17,
+    "streets": 14,
+    "lots": 1,
+    "trees": 7
+   }
+  },
+  {
+   "i": 1,
+   "j": 5,
+   "file": "chunks/1_5.json",
+   "count": {
+    "buildings": 19,
+    "roofs": 19,
+    "streets": 15,
+    "lots": 1,
+    "trees": 5
+   }
+  },
+  {
+   "i": 2,
+   "j": 5,
+   "file": "chunks/2_5.json",
+   "count": {
+    "buildings": 28,
+    "roofs": 16,
+    "streets": 13,
+    "lots": 1,
+    "trees": 3
+   }
+  },
+  {
+   "i": 3,
+   "j": 5,
+   "file": "chunks/3_5.json",
+   "count": {
+    "buildings": 7,
+    "roofs": 4,
+    "streets": 17,
+    "green": 1,
+    "lots": 1,
+    "trees": 4
+   }
+  },
+  {
+   "i": 4,
+   "j": 5,
+   "file": "chunks/4_5.json",
+   "count": {
+    "buildings": 12,
+    "roofs": 4,
+    "streets": 22,
+    "lots": 1,
+    "trees": 3
+   }
+  },
+  {
+   "i": 5,
+   "j": 5,
+   "file": "chunks/5_5.json",
+   "count": {
+    "buildings": 19,
+    "roofs": 16,
+    "streets": 13,
+    "lots": 1,
+    "trees": 8
+   }
+  },
+  {
+   "i": 6,
+   "j": 5,
+   "file": "chunks/6_5.json",
+   "count": {
+    "buildings": 33,
+    "roofs": 33,
+    "streets": 12,
+    "pools": 1,
+    "green": 1,
+    "trees": 3
+   }
+  },
+  {
+   "i": 7,
+   "j": 5,
+   "file": "chunks/7_5.json",
+   "count": {
+    "buildings": 31,
+    "roofs": 18,
+    "streets": 13,
+    "trees": 6
+   }
+  },
+  {
+   "i": 0,
+   "j": 6,
+   "file": "chunks/0_6.json",
+   "count": {
+    "buildings": 6,
+    "roofs": 3,
+    "streets": 10,
+    "lots": 2,
+    "trees": 9
+   }
+  },
+  {
+   "i": 1,
+   "j": 6,
+   "file": "chunks/1_6.json",
+   "count": {
+    "buildings": 20,
+    "roofs": 18,
+    "streets": 6,
+    "trees": 9
+   }
+  },
+  {
+   "i": 2,
+   "j": 6,
+   "file": "chunks/2_6.json",
+   "count": {
+    "buildings": 17,
+    "roofs": 13,
+    "streets": 10,
+    "lots": 2,
+    "trees": 7
+   }
+  },
+  {
+   "i": 3,
+   "j": 6,
+   "file": "chunks/3_6.json",
+   "count": {
+    "buildings": 18,
+    "roofs": 18,
+    "streets": 14,
+    "pools": 1,
+    "green": 1,
+    "lots": 2,
+    "trees": 11
+   }
+  },
+  {
+   "i": 4,
+   "j": 6,
+   "file": "chunks/4_6.json",
+   "count": {
+    "buildings": 26,
+    "roofs": 25,
+    "streets": 13,
+    "lots": 1,
+    "trees": 7
+   }
+  },
+  {
+   "i": 5,
+   "j": 6,
+   "file": "chunks/5_6.json",
+   "count": {
+    "buildings": 34,
+    "roofs": 29,
+    "streets": 8,
+    "trees": 7
+   }
+  },
+  {
+   "i": 6,
+   "j": 6,
+   "file": "chunks/6_6.json",
+   "count": {
+    "buildings": 46,
+    "roofs": 45,
+    "streets": 9,
+    "pools": 1,
+    "trees": 12
+   }
+  },
+  {
+   "i": 7,
+   "j": 6,
+   "file": "chunks/7_6.json",
+   "count": {
+    "buildings": 36,
+    "roofs": 37,
+    "streets": 8,
+    "pools": 1,
+    "lots": 1,
+    "trees": 4
+   }
+  },
+  {
+   "i": 0,
+   "j": 7,
+   "file": "chunks/0_7.json",
+   "count": {
+    "buildings": 22,
+    "roofs": 21,
+    "streets": 16,
+    "lots": 2,
+    "trees": 2
+   }
+  },
+  {
+   "i": 1,
+   "j": 7,
+   "file": "chunks/1_7.json",
+   "count": {
+    "buildings": 33,
+    "roofs": 32,
+    "streets": 10,
+    "trees": 3
+   }
+  },
+  {
+   "i": 2,
+   "j": 7,
+   "file": "chunks/2_7.json",
+   "count": {
+    "buildings": 35,
+    "roofs": 34,
+    "streets": 11,
+    "lots": 1,
+    "trees": 4
+   }
+  },
+  {
+   "i": 3,
+   "j": 7,
+   "file": "chunks/3_7.json",
+   "count": {
+    "buildings": 19,
+    "roofs": 18,
+    "streets": 13,
+    "lots": 2,
+    "trees": 10
+   }
+  },
+  {
+   "i": 4,
+   "j": 7,
+   "file": "chunks/4_7.json",
+   "count": {
+    "buildings": 22,
+    "roofs": 21,
+    "streets": 15,
+    "lots": 1,
+    "trees": 2
+   }
+  },
+  {
+   "i": 5,
+   "j": 7,
+   "file": "chunks/5_7.json",
+   "count": {
+    "buildings": 41,
+    "roofs": 41,
+    "streets": 8,
+    "pools": 1,
+    "trees": 7
+   }
+  },
+  {
+   "i": 6,
+   "j": 7,
+   "file": "chunks/6_7.json",
+   "count": {
+    "buildings": 39,
+    "roofs": 39,
+    "streets": 11,
+    "trees": 7
+   }
+  },
+  {
+   "i": 7,
+   "j": 7,
+   "file": "chunks/7_7.json",
+   "count": {
+    "buildings": 32,
+    "roofs": 32,
+    "streets": 12,
+    "trees": 9
+   }
+  }
+ ]
+}

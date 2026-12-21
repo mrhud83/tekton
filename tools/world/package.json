@@ -1,0 +1,16 @@
+{
+  "name": "tekton-world",
+  "private": true,
+  "type": "module",
+  "description": "Turns a point on the map into the chunked world description the Tekton app builds from.",
+  "engines": { "node": ">=22" },
+  "bin": { "tekton-world": "cli.mjs" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "sample": "node cli.mjs --at 38.8048,-77.0469 --name old-town --out ../../samples"
+  },
+  "dependencies": {
+    "@mapbox/vector-tile": "^2.0.3",
+    "pbf": "^4.0.1"
+  }
+}
