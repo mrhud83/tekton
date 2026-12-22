@@ -357,3 +357,8 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 
 - "the sky view should have a lot more detail and power and mythic quality". It comes from scale, weather, light and old half-lost things, never from glow effects.
 - "the neighborhood still an unnatural square". The village is long and bent along shore and mountain foot, thinned house by house, with no block or street grid to be read from above.
+
+## Zoomed all the way out (owner, 2026-12-22)
+
+- On a computer the whole map is in view. On a phone the title is centred at the top, with as much of the map as fits.
+- The home isle need not be in the middle: near the top the map slides, barely felt, to its own full resting place. No tilt on the map: straight up and square to the screen.
