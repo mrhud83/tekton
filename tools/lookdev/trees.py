@@ -116,7 +116,9 @@ def load(scene, slice_dir, finish=None):
     path = os.path.join(slice_dir, "trees.json")
     if not os.path.exists(path) or not os.path.exists(BLEND): return 0
     idx = json.load(open(INDEX)); todo = []
+    reach = float(os.environ.get("TEKTON_TREE_REACH", "1e9")); eye = json.load(open(os.path.join(slice_dir, "frames.json")))["cameras"][0]["at"]      # a small machine draws the near ones only
     for t in json.load(open(path)):
+        if math.hypot(t["at"][0] - eye[0], t["at"][2] - eye[2]) > reach and not t["great"]: continue
         if t["kind"] == "cypress" and _u(round(t["at"][0] * 20), round(t["at"][2] * 20), 21) > 0.35: continue      # few trees (owner): thin the rows
         name, h = choose(t)
         if name not in idx: name = min(idx, key=lambda k: abs(idx[k]["height"] - h) + (0 if idx[k]["height"] > 2.4 else 50))      # a library with fewer trees still works
