@@ -32,3 +32,18 @@ temples. make sure to design them epically".
 - They stand only where the map has a building, inside its real outline. Ordinary streets keep their
   humble houses, which is what makes the grand buildings read as grand.
 - `Civic.cs` decides the kind by role, size and shape, and must do so anywhere on the map.
+
+## Ancient Greece, not Troy (owner, 2026-12-22)
+
+The owner: "we don't need to think of this as troy. this is ancient greece".
+
+- The setting is ancient Greece broadly, still seen through Homer. It is not one city and not only
+  the Bronze Age.
+- Temples may have fluted colonnades, pediments, tiled roofs, marble and painted detail; stoas may be
+  stone. Older terraced palaces with tapering painted columns stay in the mix.
+- Ordinary streets stay as in Market: rubble, lime, timber and earth.
+
+## Organic, nothing out of place (owner, 2026-12-22)
+
+The owner: "if anything looks too digital or straight or awkward you need to adjust and make it feel
+organic, natural. nothing out of place". Every frame is checked for this before it counts as done.

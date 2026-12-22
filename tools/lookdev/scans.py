@@ -64,13 +64,16 @@ def _material(lib, item, kind, finish):
             keep = SATURATION.get(kind, 0.4)
             hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = keep; nt.links.new(out, hs.inputs["Color"])
             lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-            anchor = [lin(v) for v in GRADE[kind]]; k = min(5.0, lum(anchor) / max(lum(item["mean_linear"]), 1e-3))
+            anchor = [lin(v) for v in GRADE[kind]]; k = min(1.6 if item.get("files", {}).get("opacity") else 5.0, lum(anchor) / max(lum(item["mean_linear"]), 1e-3))
             tint = [1 + (a_ / lum(anchor) - 1) * (1 - keep) for a_ in anchor]
             g = nt.nodes.new("ShaderNodeMix"); g.data_type = "RGBA"; g.blend_type = "MULTIPLY"; g.inputs["Factor"].default_value = 1.0
             # a Mix node has float, vector and colour sockets under the same names: take the colour ones
             ca = [i for i in g.inputs if i.name == "A" and i.type == "RGBA"][0]; cb = [i for i in g.inputs if i.name == "B" and i.type == "RGBA"][0]
             cb.default_value = (k * tint[0], k * tint[1], k * tint[2], 1); nt.links.new(hs.outputs["Color"], ca)
             out = [o for o in g.outputs if o.type == "RGBA"][0]
+            # a lifted scan's palest texels would pass white and render as glowing orange: hold them to a real albedo
+            cl = nt.nodes.new("ShaderNodeVectorMath"); cl.operation = "MINIMUM"; cl.inputs[1].default_value = (0.62, 0.56, 0.44) if item.get("files", {}).get("opacity") else (0.72, 0.70, 0.66)
+            nt.links.new(out, cl.inputs[0]); out = cl.outputs[0]
         nt.links.new(out, bsdf.inputs["Base Color"])
     rough = tex("roughness", True) or tex("rough", True)
     if rough and not item.get("files", {}).get("opacity"): nt.links.new(rough.outputs["Color"], bsdf.inputs["Roughness"])
