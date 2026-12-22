@@ -180,6 +180,7 @@ namespace Tekton
             for (int t = 0; t < 8 && !Free(slice, stallAt, 2.0); t++) stallAt = stallAt + slice.Dir.Perp * (-sideSign * 0.6);
             Props.Stall(mb, stallAt, slice.Dir.Perp * sideSign, gf.Height, Rng.For("stall:" + st.Id, seed, Purpose.Props));
             res.KeepOut.Add((olive, 1.1)); res.KeepOut.Add((stallAt, 2.4)); foreach (var q in boulders) res.KeepOut.Add((q, 0.45));
+            Overgrowth.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);   // trees, climbers, undergrowth (Overgrowth.cs)
             Growth(mb, plan, slice, seed, gf, res, density);
 
             // ---- props at doors: a jar on its own flat stone, a basket ----
