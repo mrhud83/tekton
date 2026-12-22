@@ -55,7 +55,7 @@ namespace Tekton
             foreach (var b in slice.Around)
             {
                 // stoas, sanctuaries, agoras and large footprints are their own kinds of building, not big houses
-                var civic = Civic.Make(mb, plan, plan.Site(b), seed);
+                var civic = b.Id == slice.HomeId ? null : Civic.Make(mb, plan, plan.Site(b), seed);   // the player's home is always a house
                 if (civic != null)
                 {
                     res.Houses++;

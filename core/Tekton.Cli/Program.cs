@@ -1,5 +1,6 @@
 // Command line for the core, outside Unity:
-//   dotnet run --project core/Tekton.Cli -- slice <world dir> [--seed N] [--street id] [--out dir] [--density x]
+//   dotnet run --project core/Tekton.Cli -- slice <world dir> [--seed N] [--street id] [--at x,y] [--home [--home-reach m]] [--out dir] [--density x]
+//   dotnet run --project core/Tekton.Cli -- picks <world dir> [--at x,y]     the ten best streets and why
 //   dotnet run --project core/Tekton.Cli -- scatter <world dir> [--seed N] [--street id] [--density x] [--plot file.json] [--check-scatter]
 // `scatter` places the scanned objects only (no mesh): --plot writes the plan and every instance for
 // tools/scatter/plot.py, --check-scatter tests the placement rules and exits 1 if one is broken.
@@ -10,12 +11,24 @@ using System.Threading;
 using Tekton;
 
 Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
-if (args.Length < 2 || (args[0] != "slice" && args[0] != "scatter")) { Console.Error.WriteLine("usage: slice|scatter <world dir> [--seed N] [--street id] [--out dir] [--density x] [--plot file.json] [--check-scatter]"); return 2; }
+if (args.Length < 2 || (args[0] != "slice" && args[0] != "scatter" && args[0] != "picks")) { Console.Error.WriteLine("usage: slice|scatter|picks <world dir> [--seed N] [--street id] [--at x,y] [--out dir] [--density x] [--plot file.json] [--check-scatter]"); return 2; }
 string Opt(string k, string d) { int i = Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : d; }
 var world = World.Load(args[1]);
 var plan = new Plan(world);
-var slice = Slice.Pick(plan, streetId: Opt("--street", null));
-if (slice == null) { Console.Error.WriteLine("no slice found"); return 1; }
+V2? near = null;   // plan metres from the world's origin: pulls the pick towards a player's own door
+if (Opt("--at", null) is string at) { var q = at.Split(','); near = new V2(double.Parse(q[0]), double.Parse(q[1])); }
+if (args[0] == "picks")
+{
+    var ranked = Slice.Rank(plan, near: near); foreach (var s in ranked.GetRange(0, Math.Min(10, ranked.Count))) Console.WriteLine($"{s.Score,6:0.00} {s.Street.Id} {s.Street.Kind} {s.Street.Tag} {s.Street.Width:0.0} of {s.Street.MapWidth:0.0} m, at {s.Centre}, fronting {s.Fronting.Count}: {s.Parts}");
+    return ranked.Count > 0 ? 0 : 1;
+}
+// --home: the slice round the player's own building, at the world's origin. --home-reach and --at only
+// help with test worlds, whose origin is a landmark: how far to look for a house, and from where.
+bool homeMode = Array.IndexOf(args, "--home") >= 0;
+var slice = homeMode ? Slicer.Home(plan, ulong.Parse(Opt("--seed", "1")), reach: double.Parse(Opt("--home-reach", "40")), at: near) : Slice.Pick(plan, streetId: Opt("--street", null), near: near);
+if (slice == null && homeMode) { Console.Error.WriteLine("no home found: no house-sized building within reach of the world's origin, or no street on the map"); return 1; }
+if (slice == null) { Console.Error.WriteLine(world.Buildings.Count == 0 ? "no slice found: the map has no buildings here" : "no slice found: no street of 44 m or more has a building facing it"); return 1; }
+Console.WriteLine(homeMode ? $"home {slice.HomeId}, front {slice.HomeFront} facing {slice.HomeOut}" : $"why: {slice.Parts}");
 Console.WriteLine($"street {slice.Street.Id} ({slice.Street.Kind}{(slice.Street.Tag != null ? " " + slice.Street.Tag : "")}) s {slice.S0:0}-{slice.S1:0} m, centre {slice.Centre}, heading {slice.Dir}, score {slice.Score:0.00}");
 Console.WriteLine($"fronting {slice.Fronting.Count}: {string.Join(" ", slice.Fronting.ConvertAll(b => b.Id + ":" + b.Role))}");
 Console.WriteLine($"around {slice.Around.Count} buildings, {slice.Lots.Count} lots, {slice.Trees.Count} trees");
@@ -29,12 +42,14 @@ if (outDir != null)
     var t0 = DateTime.Now;
     Landscape.FallbackBoats = Environment.GetEnvironmentVariable("TEKTON_FAB") == null;   // the scanned boats stand in for the built hulls
     var town = Town.BuildSlice(plan, slice, seed, density: density);
+    if (slice.HomeId != null) Views.Home(town, plan, slice);
+    Views.Clear(town, slice);
     town.Mesh.WriteObj(Path.Combine(outDir, "slice.obj"), town.Origin);
     var ci = CultureInfo.InvariantCulture; var o = town.Origin;
     string P3(V3 v) => string.Format(ci, "[{0:0.###},{1:0.###},{2:0.###}]", v.X - o.X, v.Y - o.Y, -(v.Z - o.Z));
     var cams = string.Join(",\n  ", town.Cameras.ConvertAll(cm => $"{{\"name\":\"{cm.Name}\",\"at\":{P3(cm.At)},\"look\":{P3(cm.Look)},\"fov\":{cm.Fov.ToString(ci)}}}"));
     var sun = string.Format(ci, "[{0:0.####},{1:0.####}]", town.SunPlanDir.X, -town.SunPlanDir.Y);
-    File.WriteAllText(Path.Combine(outDir, "frames.json"), $"{{\n \"note\": \"file axes: x east, y up, z south (OBJ). sun: plan direction light travels, elevation 46 deg\",\n \"seed\": {seed},\n \"street\": \"{slice.Street.Id}\",\n \"sunDir\": {sun},\n \"sunElevation\": 46,\n \"cameras\": [\n  {cams}\n ]\n}}\n");
+    File.WriteAllText(Path.Combine(outDir, "frames.json"), $"{{\n \"note\": \"file axes: x east, y up, z south (OBJ). sun: plan direction light travels, elevation 46 deg\",\n \"seed\": {seed},\n \"street\": \"{slice.Street.Id}\",\n {(slice.HomeId != null ? $"\"home\": \"{slice.HomeId}\",\n " : "")}\"sunDir\": {sun},\n \"sunElevation\": 46,\n \"cameras\": [\n  {cams}\n ]\n}}\n");
     // where the scanned objects go (the renderer supplies their meshes from the private library)
     var placed = town.Placed;
     File.WriteAllText(Path.Combine(outDir, "instances.json"), Scatter.ToJson(placed, town.Origin));

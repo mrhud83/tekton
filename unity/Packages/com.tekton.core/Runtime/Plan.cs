@@ -15,6 +15,8 @@ namespace Tekton
         public EdgeKind Kind;
         public Street Street;      // the street a front faces
         public double StreetGap;   // metres from the wall to the street's edge
+        /// True for the one wall given the door of a building that no street reaches: a front in every other way.
+        public bool DoorSide;
         public double PartyFrom, PartyTo;  // shared stretch, as fractions of the edge
         public double Length => (B - A).Len;
         public V2 Dir => (B - A).Norm;
@@ -36,6 +38,8 @@ namespace Tekton
         public readonly Dictionary<string, Site> Sites = new Dictionary<string, Site>();
         readonly Dictionary<long, List<Building>> grid = new Dictionary<long, List<Building>>();
         const double Cell = 40;
+        /// The shortest wall that takes a door with its jambs (House.FrontOpenings needs this much).
+        const double DoorWall = 2.52;
 
         static long Key(int i, int j) => ((long)i << 32) ^ (uint)j;
 
@@ -53,6 +57,57 @@ namespace Tekton
                         l.Add(b);
                     }
             }
+            foreach (var st in w.Streets) Narrow(st);
+        }
+
+        /// The map gives a street the usual width of its class (6.5 m for a road), but old towns are tighter:
+        /// where walls stand closer than that, the street is as wide as the gap between them. Measured every 2 m,
+        /// taking the tightest tenth, so one stray corner does not pinch a whole road; stretches under a building do not count.
+        void Narrow(Street st)
+        {
+            var gaps = new List<double>(); double len = Geo.Length(st.Line), hw = st.Width / 2;
+            for (double s = 1; s < len; s += 2)
+            {
+                var p = Geo.At(st.Line, s, out _); double d = hw; bool under = false;
+                foreach (var b in Near(p, hw))
+                {
+                    if (Geo.Inside(b.Ring, p)) { under = true; break; }
+                    for (int i = 0; i < b.Ring.Count; i++) d = Math.Min(d, Geo.SegDist(p, b.Ring[i], b.Ring[(i + 1) % b.Ring.Count], out _));
+                }
+                if (!under) gaps.Add(d);
+            }
+            if (gaps.Count == 0) return;
+            gaps.Sort(); double w = 2 * gaps[gaps.Count / 10];
+            if (w < st.Width) st.Width = Math.Min(st.Width, Math.Max(1.6, w));
+        }
+
+        /// True when nothing mapped stands between two points (the building itself aside).
+        static bool Sees(V2 a, V2 b, List<Building> others)
+        {
+            int n = Math.Max(1, (int)Math.Ceiling((b - a).Len / 0.5));
+            for (int k = 1; k < n; k++) { var p = V2.Lerp(a, b, (double)k / n); foreach (var o in others) if (Geo.Inside(o.Ring, p)) return false; }
+            return true;
+        }
+
+        /// A building no street reaches (behind a lawn, on a court, or with only a sliver of wall on the street) still has a way in: the free wall that
+        /// best faces the nearest street, with open ground before it. Null where every wall is shared or blocked.
+        void GiveDoorSide(Site s, List<Building> neighbours)
+        {
+            Edge best = null; Street to = null; double bestScore = double.NegativeInfinity, gap = 0;
+            foreach (var e in s.Edges)
+            {
+                if (e.Kind != EdgeKind.Side || e.Length < DoorWall) continue;
+                var mid = V2.Lerp(e.A, e.B, 0.5); if (!Sees(mid, mid + e.Out * 2.5, neighbours) || Geo.Inside(s.B.Ring, mid + e.Out * 2.5)) continue;
+                Street near = null; double d = 1e9; V2 at = mid;
+                foreach (var st in World.Streets)
+                {
+                    if (st.Kind == "trail" && st.Tag != "ped" && st.Tag != "foot" && st.Tag != "steps") continue;
+                    var q = Geo.LineDist(mid, st.Line, out int seg, out double tt); if (q < d) { d = q; near = st; at = V2.Lerp(st.Line[seg], st.Line[seg + 1], tt); }
+                }
+                double score = (near != null ? 2 * V2.Dot((at - mid).Norm, e.Out) - d / 40 : 0) + Math.Min(e.Length, 10) / 10;
+                if (score > bestScore + 1e-9) { bestScore = score; best = e; to = near; gap = near != null ? Math.Max(0, d - near.Width / 2) : 0; }
+            }
+            if (best != null) { best.Kind = EdgeKind.Front; best.DoorSide = true; best.Street = to; best.StreetGap = gap; }
         }
 
         public IEnumerable<Building> Near(V2 p, double r)
@@ -93,20 +148,25 @@ namespace Tekton
                 if (shared >= (n + 1) * 0.5) { e.Kind = EdgeKind.Party; e.PartyFrom = f0; e.PartyTo = f1; s.Edges.Add(e); continue; }
                 // a front: the outward normal reaches a street within 14 m of its edge, nearly square on
                 var mid = V2.Lerp(e.A, e.B, 0.5);
-                Street best = null; double bestGap = 14;
+                // a pavement runs between a house and its road: the road is the street the house faces,
+                // so a footpath counts only where no carriageway is within 8 m of being as near
+                Street best = null, path = null; double bestGap = 14, pathGap = 14;
                 foreach (var st in World.Streets)
                 {
                     if (st.Kind == "trail" && st.Tag != "ped" && st.Tag != "foot" && st.Tag != "steps") continue;
+                    bool foot = st.Kind == "trail" && st.Tag != "ped";
                     var d = Geo.LineDist(mid, st.Line, out int seg, out double tt);
                     var gap = d - st.Width / 2;
-                    if (gap >= bestGap || gap < -1) continue;
+                    if (gap >= (foot ? pathGap : bestGap) || gap < -1) continue;
                     var near = V2.Lerp(st.Line[seg], st.Line[seg + 1], tt);
-                    if (V2.Dot((near - mid).Norm, e.Out) < 0.75) continue;
-                    best = st; bestGap = gap;
+                    if (V2.Dot((near - mid).Norm, e.Out) < 0.75 || !Sees(mid, near, neighbours)) continue;
+                    if (foot) { path = st; pathGap = gap; } else { best = st; bestGap = gap; }
                 }
+                if (path != null && (best == null || bestGap > pathGap + 8)) { best = path; bestGap = pathGap; }
                 if (best != null) { e.Kind = EdgeKind.Front; e.Street = best; e.StreetGap = Math.Max(0, bestGap); }
                 s.Edges.Add(e);
             }
+            if (!s.Edges.Exists(e => e.Kind == EdgeKind.Front && e.Length >= DoorWall)) GiveDoorSide(s, neighbours);
             Sites[b.Id] = s;
             return s;
         }
