@@ -137,6 +137,7 @@ namespace Tekton
             var part = mb.Of("land");
             foreach (var s in isles)
             {
+                if (s.Kind == IsleKind.Stack) { BuildStack(part, s); continue; }   // true rock faces: LandStacks.cs
                 int ns = s.Kind == IsleKind.Peak ? 120 : s.Kind == IsleKind.Stack ? 44 : s.Kind == IsleKind.Skerry ? 56 : 64;
                 int nr = s.Kind == IsleKind.Peak ? 46 : s.Kind == IsleKind.Stack ? 26 : s.Kind == IsleKind.Skerry ? 12 : 24;
                 int i0 = part.P.Count; double ct = Math.Cos(s.Turn), st = Math.Sin(s.Turn), e = s.R * 0.03;
