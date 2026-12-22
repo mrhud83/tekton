@@ -105,12 +105,11 @@ namespace Tekton
             // the tilt settles on the one the island is drawn from, holds through the change, and only a flat sheet is turned to face us
             double hold = Math.Atan(1 / Chart.Shear) * Deg;
             v.Tilt = tilt0 + (hold - tilt0) * Ease(100, 5000, A) + (90 - hold) * sheet;
-            double turn = -heading0; while (turn > 180) turn -= 360; while (turn < -180) turn += 360;
-            v.Heading = heading0 + turn * Ease(60, 7000, A);
+            v.Heading = 0;      // north, at every height: the view never turns by itself, only a hand turns it
 
-            double hand = Hand(A), sheetward = Sheetward(A); v.Heading += free.Turn * hand; v.Tilt = Math.Max(Math.Min(v.Tilt, Lowest), Math.Min(Math.Max(v.Tilt, Highest), v.Tilt + free.Lean * hand));
+            double hand = Hand(A), sheetward = Sheetward(A); v.Heading += free.Turn; v.Tilt = Math.Max(Math.Min(v.Tilt, Lowest), Math.Min(Math.Max(v.Tilt, Highest), v.Tilt + free.Lean * hand));
 
-            var look = new V2(look0.X, look0.Z); var at = look + (Chart.Mid - look) * Ease(3000, 30000, A) + (rest + pan - Chart.Mid) * sheetward + free.Pan * (1 - sheetward);
+            var look = new V2(look0.X, look0.Z); var at = look + (rest + pan - look) * sheetward + free.Pan * (1 - sheetward);      // straight up over the place below; only at the very top does the sheet draw the view to its own middle
             v.Focus = V3.Plan(at, look0.Y * (1 - Ease(100, 6000, A)) + free.Rise * hand);
             v.Distance = A / small / (2 * Math.Tan(v.Fov / 2 / Deg));
             V3 eye = default; if (z < 0 && who is Walker w)
