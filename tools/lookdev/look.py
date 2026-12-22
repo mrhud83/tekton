@@ -871,8 +871,8 @@ def land(mat):
     mossd = g.mix(0.62, (mossc, 0), (lin(98), lin(96), lin(66), 1))      # hill moss is dry and brown-green, not a garden's
     nrc1 = g.mix((g.math("MULTIPLY", ramp((nl, "Fac"), 0.56, 0.66), 0.55), 0), (nrc0, "Result"), (lich, 0)); nrc = g.mix((g.math("MULTIPLY", ramp((sepn, "Z"), 0.86, 0.99), ramp((nl, "Fac"), 0.50, 0.66)), 0), (nrc1, "Result"), (mossd, "Result"))
     _, gr1 = g.graded("soil", g.uv(1.9, 0.7)); _, gr2 = g.graded("soil", g.uv(5.3, 2.1)); grit = g.mix(ramp((g.world_noise(0.21, 3.0), "Fac"), 0.42, 0.58), (gr1, 0), (gr2, 0))
-    gritk = g.mix(1.0, (c1c, "Result"), (grit, "Result"), blend="MULTIPLY"); gritv = g.node("ShaderNodeVectorMath", operation="SCALE"); gritv.inputs["Scale"].default_value = 6.4; g.link(gritk, "Result", gritv, 0)
-    nearc = g.mix((rmask, 0), (gritv, 0), (nrc, "Result")); c2 = g.mix(far, (nearc, "Result"), (c2f, "Result"))
+    gritk = g.mix(1.0, (c1c, "Result"), (grit, "Result"), blend="MULTIPLY"); gritv = g.node("ShaderNodeVectorMath", operation="SCALE"); gritv.inputs["Scale"].default_value = 5.0; g.link(gritk, "Result", gritv, 0)
+    gritd = g.mix(0.42, (gritv, 0), (c1c, "Result")); gritq = g.mix(0.22, (gritd, "Result"), (lin(118), lin(108), lin(78), 1)); nearc = g.mix((rmask, 0), (gritq, "Result"), (nrc, "Result")); c2 = g.mix(far, (nearc, "Result"), (c2f, "Result"))
     # maquis: dusty grey-greens, a tone to each bush, darker in its own hollows
     # three tones by the bush's own weight: deep lentisk green, grey sage, sun-dried broom
     b01 = g.math("MULTIPLY", (w, "Blue"), 1.7, clamp=True); b12 = g.math("SUBTRACT", (w, "Blue"), 0.68); b12b = g.math("MULTIPLY", (b12, 0), 3.2, clamp=True)

@@ -306,3 +306,11 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - "The mountains need to render in full detail when you get there. Need to have a way to obviously render full detail wherever you are. Ok to reload if outside your neighborhood."
 - "When loading into your home, you can have a bit of wisdom or mysterious ancient lines of text. The smoke should morph and into your current view."
 - "Mobile view inside your home needs to look a lot more realistic. Find ways to optimize without sacrificing so much quality. Keep it humble and detailed."
+- "We're going to need to see the real characters in this world." So the people who teach and trade are seen, not only heard. They stay sparse; the finest detail is kept for the player and whoever they are with, within a strict phone budget.
+- "Will the actual game experience be fluid with plenty of fps." The aim is a steady 60 frames a second; unproven until it runs on an iPhone.
+
+## Cities and shared buildings (owner, 2026-12-22; for later, not the prototype)
+
+- "If you are in the same building and playing the game in the same world, one lives in the upstairs floor. If there are more than 2 people in the same building, they'll need to be to the buildings right or left." Always a building the map has. Open: a block with dozens of players.
+- Cities: the owner agreed ("that works") to real streets and building shapes read as a crowded old harbour town, towers as stacked houses, terraces or rocky heights, full detail only near the player, mist beyond, some doors that open. To be proven on one real block first.
+- Servers and multiplayer: "we can worry about it later, now is the poc prototype stage."

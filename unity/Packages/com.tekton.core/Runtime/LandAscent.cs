@@ -93,8 +93,9 @@ namespace Tekton
             double turf = 0.40 * (nz.At(p.X / 14 + 2, p.Y / 14) - 0.5) + 0.14 * (nz.At(p.X / 4.3, p.Y / 4.3 + 7) - 0.5); if (rock <= 0) return h + fade * turf;
             // old flows lie on one another, so bare rock stands in uneven ledges, broken across by joints
             double u = (h + 3.4 * (nz.At(p.X / 23, p.Y / 23 + 40) - 0.5) + 1.1 * (nz.At(p.X / 6.1 + 40, p.Y / 6.1) - 0.5)) / (1.5 + 1.2 * nz.At(p.X / 70 + 9, p.Y / 70)), f = u - Math.Floor(u);
+            double gx = Height(new V2(p.X + 7, p.Y)) - h, gy = Height(new V2(p.X, p.Y + 7)) - h, crag = S(0.30, 0.65, Math.Sqrt(gx * gx + gy * gy) / 7);      // only a steep face shows its beds; on gentle ground they would read as drawn contours
             double wx = p.X + 5 * (nz.At(p.X / 11, p.Y / 11 + 90) - 0.5), wy = p.Y + 5 * (nz.At(p.X / 11 + 90, p.Y / 11) - 0.5);
-            return h + fade * (turf + rock * (0.9 * (S(0.30, 0.72, f) - f) + 1.3 * (Ridged(wx + 40, wy - 70, 26, 2) - 0.30) + 0.16 * (nz.At(p.X / 1.3 + 8, p.Y / 1.3) - 0.5)));
+            return h + fade * (turf + rock * (0.9 * crag * (S(0.30, 0.72, f) - f) + (0.6 + 0.7 * crag) * (Ridged(wx + 40, wy - 70, 26, 2) - 0.30) + 0.16 * (nz.At(p.X / 1.3 + 8, p.Y / 1.3) - 0.5)));
         }
         void BuildStand(MeshBuilder mb)
         {
