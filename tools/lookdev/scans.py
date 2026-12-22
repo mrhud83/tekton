@@ -17,7 +17,7 @@ KINDS = {
     "pot": ["pot_clay"], "pitcher": ["clay_pitcher"], "basket": ["basket_wicker"], "sack": ["sack_burlap", "sack_hemp", "sack_jute"],
     "rope": ["rope_coil", "rope_hemp", "tangled_rope"], "firewood": ["firewood"], "ladder": ["ladder"], "spear": ["spear"],
     "tool": ["farm_tool"], "stool": ["wooden_stool"], "bench": ["wooden_bench"], "trough": ["trough"], "millstone": ["millstone"],
-    "cart": ["farm_cart"], "rock": ["limestone_rocks", "limestone_slab"], "stone": ["small_limestone_rock"], "rubble": ["limestone_rubble"],
+    "cart": ["farm_cart"], "rock": ["limestone_rocks"], "stone": ["small_limestone_rock"], "rubble": ["limestone_rubble"],
     "grass": ["dry_grass"], "tallgrass": ["wheat_grass", "dry_grass"], "shrub": ["dead_shrubs"],
     "statue": ["statue"], "plinth": ["plinth"], "capital": ["capital"], "stair": ["stair_stone"], "boat": ["wooden_boat"], "standing": ["limestone_slab"],
 }
@@ -150,7 +150,7 @@ def load(scene, slice_dir, cam_points, finish=None):
         if not mesh.materials: mesh.materials.append(_material(lib, item, inst["kind"], finish))
         o = bpy.data.objects.new(f"scan_{inst['kind']}_{n}", mesh); coll.objects.link(o)
         o.location = at; o.scale = (inst["scale"] * unit_scale(item, variant, inst["kind"]),) * 3
-        o.rotation_euler = Euler((inst.get("tilt", 0.0), 0.0, inst["yaw"]), "ZXY")
+        o.rotation_euler = Euler((inst.get("tilt", 0.0) * (0.3 if inst["kind"] == "rock" else 1.0), 0.0, inst["yaw"]), "ZXY"); nature.sink(o, inst["kind"])
         if inst["kind"] in UPRIGHT: o.rotation_euler = Euler((math.radians(84), 0.0, inst["yaw"]), "ZXY"); o.location.z += 0.75
         count[inst["kind"]] = count.get(inst["kind"], 0) + 1
     for k, v in nature.load(scene, slice_dir, cam_points, finish, {k: len(v) for k, v in by_kind.items()}).items(): count[k] = count.get(k, 0) + v

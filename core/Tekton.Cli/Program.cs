@@ -43,6 +43,7 @@ if (outDir != null)
     Directory.CreateDirectory(outDir);
     var t0 = DateTime.Now;
     Landscape.FallbackBoats = Environment.GetEnvironmentVariable("TEKTON_FAB") == null;   // the scanned boats stand in for the built hulls
+    Town.ListTrees = Array.IndexOf(args, "--list-trees") >= 0;   // trees.json, for whole tree models, instead of modelled trees
     var town = Town.BuildSlice(plan, slice, seed, density: density);
     if (slice.HomeId != null) Views.Home(town, plan, slice);
     Views.Clear(town, slice);
@@ -51,7 +52,11 @@ if (outDir != null)
     string P3(V3 v) => string.Format(ci, "[{0:0.###},{1:0.###},{2:0.###}]", v.X - o.X, v.Y - o.Y, -(v.Z - o.Z));
     var cams = string.Join(",\n  ", town.Cameras.ConvertAll(cm => $"{{\"name\":\"{cm.Name}\",\"at\":{P3(cm.At)},\"look\":{P3(cm.Look)},\"fov\":{cm.Fov.ToString(ci)}}}"));
     var sun = string.Format(ci, "[{0:0.####},{1:0.####}]", town.SunPlanDir.X, -town.SunPlanDir.Y);
-    File.WriteAllText(Path.Combine(outDir, "frames.json"), $"{{\n \"note\": \"file axes: x east, y up, z south (OBJ). sun: plan direction light travels, elevation 46 deg\",\n \"seed\": {seed},\n \"street\": \"{slice.Street.Id}\",\n {(slice.HomeId != null ? $"\"home\": \"{slice.HomeId}\",\n " : "")}\"sunDir\": {sun},\n \"sunElevation\": 46,\n \"hearths\": [{string.Join(",", town.Hearths.ConvertAll(P3))}],\n \"cameras\": [\n  {cams}\n ]\n}}\n");
+    File.WriteAllText(Path.Combine(outDir, "frames.json"), $"{{\n \"note\": \"file axes: x east, y up, z south (OBJ). sun: plan direction light travels, elevation 46 deg\",\n \"seed\": {seed},\n \"street\": \"{slice.Street.Id}\",\n {(slice.HomeId != null ? $"\"home\": \"{slice.HomeId}\",\n " : "")}\"sunDir\": {sun},\n \"sunElevation\": 46,\n \"lamps\": [{string.Join(",", town.Lamps.ConvertAll(q => $"{{\"at\":{P3(q.At)},\"strength\":{q.Strength.ToString(ci)},\"size\":{q.Size.ToString(ci)},\"door\":{P3(q.Door)},\"out\":{P3(q.Out + o)},\"half\":[{q.HalfWidth.ToString(ci)},{q.HalfHeight.ToString(ci)}]}}"))}],\n \"hearths\": [{string.Join(",", town.Hearths.ConvertAll(P3))}],\n \"cameras\": [\n  {cams}\n ]\n}}\n");
+    File.WriteAllText(Path.Combine(outDir, "trees.json"), "[" + string.Join(",\n", town.Trees.ConvertAll(q => $"{{\"kind\":\"{q.Kind}\",\"at\":{P3(q.At)},\"size\":{q.Size.ToString("0.##", ci)},\"yaw\":{q.Yaw.ToString("0.###", ci)},\"great\":{(q.Great ? "true" : "false")}}}")) + "]\n");
+    var called = Callings.For(world, slice.HomeId); var lines = new System.Collections.Generic.List<string>();
+    foreach (var b in slice.Around) if (called.TryGetValue(b.Id, out var nb)) lines.Add($"{{\"house\":\"{b.Id}\",\"calling\":\"{nb.Calling.Name}\",\"gives\":\"{nb.Calling.Gives}\",\"needs\":[{string.Join(",", Array.ConvertAll(nb.Needs, q => "\"" + q + "\""))}]}}");
+    File.WriteAllText(Path.Combine(outDir, "neighbours.json"), "[" + string.Join(",\n", lines) + "]\n");
     // where the scanned objects go (the renderer supplies their meshes from the private library)
     var placed = town.Placed;
     File.WriteAllText(Path.Combine(outDir, "instances.json"), Scatter.ToJson(placed, town.Origin));

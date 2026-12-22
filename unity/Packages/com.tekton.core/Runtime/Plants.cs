@@ -30,6 +30,7 @@ namespace Tekton
         /// the leaves are keeled four-vertex blades for views closer than that (detail 2: about 250k).
         public static void Olive(MeshBuilder mb, V3 at, double span, Rng r, double detail = 1.0)
         {
+            if (mb.Stand("olive", at, span)) return;
             new OliveBuilder(mb, at, span, r, Math.Max(0.08, detail)).Build();
         }
 

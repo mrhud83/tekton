@@ -5,7 +5,7 @@ are seen because of the mist and shade round them. Vertex weights are described 
 import look
 
 lin = look.lin
-ANCHOR = {"wonderstone": (124, 122, 114), "seamstone": (150, 140, 124)}
+ANCHOR = {"wonderstone": (76, 76, 74), "seamstone": (150, 140, 124)}
 SRC = {"wonderstone": "rock_boulder_dry", "seamstone": "rock_boulder_dry"}
 look.ANCHOR.update(ANCHOR); look.SRC.update(SRC)
 GREY = {"wonderstone": 0.4, "seamstone": 0.5, "wonderwater": 0.08, "salt": 0.8, "scorch": 0.1, "hushgreen": 0.3, "petal": 0.8}

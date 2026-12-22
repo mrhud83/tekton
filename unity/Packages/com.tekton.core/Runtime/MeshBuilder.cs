@@ -20,8 +20,22 @@ namespace Tekton
         public readonly List<int> Tri = new List<int>();
     }
 
+    /// A whole tree to stand here, drawn by the engine from one shared model instead of being modelled in place.
+    public sealed class StandingTree { public string Kind; public V3 At; public double Size, Yaw; public bool Great; public V2 Wind; }
+
     public sealed class MeshBuilder
     {
+        /// When set, trees are listed here and no tree is modelled into the mesh.
+        public List<StandingTree> Standing;
+        /// Lists a tree if trees are being listed; false means the caller must model it. The turn comes from the
+        /// place alone, so a tree keeps its stance whatever is built round it.
+        public bool Stand(string kind, V3 at, double size, V2? wind = null, bool great = false)
+        {
+            if (Standing == null) return false;
+            var r = Rng.For(FormattableString.Invariant($"tree:{at.X:0.0},{at.Z:0.0}"), 1, Purpose.Vegetation, 9);
+            Standing.Add(new StandingTree { Kind = kind, At = at, Size = size, Yaw = r.Range(0, 2 * Math.PI), Great = great, Wind = wind ?? new V2(0, 0) }); return true;
+        }
+
         public readonly SortedDictionary<string, Part> Parts = new SortedDictionary<string, Part>(StringComparer.Ordinal);
         public Func<V3, V3> Weights = p => new V3(0, 0, 0);
 

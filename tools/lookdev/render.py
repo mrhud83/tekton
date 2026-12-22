@@ -70,6 +70,9 @@ import scans
 _cam_points = [Vector((c["at"][0], -c["at"][2], c["at"][1])) for c in frames["cameras"] if c["name"] in CAMS]
 print("scans", scans.load(scene, SLICE, _cam_points, finish=(__import__("look").aerial if MODE == "look" else None)))
 
+to_bl_ = lambda p: Vector((p[0], -p[2], p[1]))
+import trees, fire
+print("standing trees", trees.load(scene, SLICE, finish=(__import__("look").aerial if MODE == "look" else None)))
 # ---- light: one sun and a gradient sky, values from grade.LIGHT (docs/LIGHTING.md) ----
 if "--light" in argv: L.update(json.load(open(opt("--light", ""))))
 PASS = opt("--pass", "all")   # all | sun | sky : calibration renders one light at a time
@@ -102,6 +105,7 @@ if "cloud" in L:   # the cloud as a shadow-only sheet, its gaps from the map the
     tr.links.new(ti.outputs["Color"], tb.inputs["Color"]); tr.links.new(tb.outputs[0], to_.inputs[0]); me_.materials.append(mc)
     sheet = bpy.data.objects.new("cloudsheet", me_); scene.collection.objects.link(sheet)
     sheet.visible_camera = sheet.visible_diffuse = sheet.visible_glossy = sheet.visible_transmission = False
+LAMPS = [fire.build(scene, to_bl_(p["at"]), to_bl_(p["door"]), to_bl_(p["out"]), p["half"], p["strength"], p["size"], i) for i, p in enumerate(frames.get("lamps", []))]
 world = bpy.data.worlds.new("sky"); scene.world = world; world.use_nodes = True
 if GAPS is not None: world.cycles.sampling_method = "NONE"   # sky light must not be shadowed by the cloud sheet
 nt = world.node_tree; bg = nt.nodes["Background"]
@@ -178,7 +182,7 @@ for cam in frames["cameras"]:
         ps_, cs_ = position_frame(stem + "-sun.exr"); b_ = np.array(cam_.matrix_world.to_3x3()); s3 = np.array(ts_, "float32")
         shadow = mist.SunShadow(np.array(mid_, "float32"), b_[:, 0].astype("float32"), b_[:, 1].astype("float32"), s3, 130.0, np.where(cs_ > 0.4, ps_ @ s3, -1e9).astype("float32"))
         scene.render.resolution_x, scene.render.resolution_y = res_; scene.camera = co; bpy.data.objects.remove(cam_)
-        post = lambda lin: mist.apply(lin, pos, cover, tuple(at), r @ m.T, tuple(-travel), {**mist.MIST, **L.get("mist", {})}, gaps=GAPS, shift=SHIFT, clouds="cloud" in L, shadow=shadow, hearths=[tuple(to_bl(p)) for p in frames.get("hearths", [])])
+        post = lambda lin: mist.apply(lin, pos, cover, tuple(at), r @ m.T, tuple(-travel), {**mist.MIST, **L.get("mist", {})}, gaps=GAPS, shift=SHIFT, clouds="cloud" in L, shadow=shadow, lamps=LAMPS, hearths=[tuple(to_bl(p)) for p in frames.get("hearths", [])])
     grade.exr_to_png(stem + ".exr", path, L, post)   # the fixed display grade
     if PASS == "all" and "--keep-exr" not in argv: os.remove(stem + ".exr")
     results.append((cam["name"], round(time.time() - t, 1), path))

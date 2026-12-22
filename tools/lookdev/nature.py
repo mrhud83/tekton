@@ -196,6 +196,14 @@ def companions(instances):
     return out
 
 
+SINK = {"rock": 0.36, "rubble": 0.22, "stone": 0.2, "stump": 0.08, "driftwood": 0.12}
+def sink(o, kind):
+    """A stone that has lain long is part of the ground: a third of a big rock's height is under the earth."""
+    k = SINK.get(kind)
+    if not k: return
+    zs = [c[2] for c in o.bound_box]; o.location.z -= k * (max(zs) - min(zs)) * o.scale[2] + min(zs) * o.scale[2] * 0.0
+
+
 def takes(inst, fab_pool, by=None):
     """True if this instance is nature's to place. With a private library holding the kind as well,
     the two share it: the instance's pick decides, in proportion to what each can offer."""
@@ -231,8 +239,8 @@ def load(scene, slice_dir, cam_points, finish=None, fab_pools=None):
         o = bpy.data.objects.new(f"nature_{kind}_{n}", _mesh(item, variant, kind, finish)); coll.objects.link(o)
         s = inst.get("scale", 1.0) if kind in NEW or kind not in ("stone", "rock", "rubble") else 0.75 + 0.5 * u(inst["pick"], 6)
         o.scale = (s * fit(item, variant, kind, inst["pick"]),) * 3
-        o.location = at - Vector((0, 0, 0.06 * max(item["variants"][variant]["size_m"]) * o.scale[0] if kind in ("stone", "rock", "rubble", "stump", "driftwood") else 0.0))
-        o.rotation_euler = Euler((inst.get("tilt", 0.0), 0.0, inst["yaw"]), "ZXY")
+        o.location = at; sink(o, kind)
+        o.rotation_euler = Euler((inst.get("tilt", 0.0) * (0.3 if kind == "rock" else 1.0), 0.0, inst["yaw"]), "ZXY")
         if item["name"] in LAY: o.rotation_euler = Euler((math.pi / 2 - 0.05, 0.0, inst["yaw"]), "ZXY"); o.location.z += LAY[item["name"]] * o.scale[0]
         count[kind] = count.get(kind, 0) + 1
     return count
