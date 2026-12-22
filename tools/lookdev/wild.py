@@ -25,22 +25,23 @@ def _foliage(mat, kinds, under, old, rough=0.5, through=0.22, spec=0.4):
     # drifts of tone across a crown or a wall, so a mass of leaves is never one flat green
     nz = g.world_noise(0.9, 3.0); k = g.math("SUBTRACT", (nz, "Fac"), 0.5); k2 = g.math("MULTIPLY", (k, 0), 0.5); k3 = g.math("ADD", (k2, 0), 1.0)
     sc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(c2, "Result", sc, 0); g.link(k3, 0, sc, "Scale")
-    back = g.mix(0.55, (sc, 0), _c(under))
+    back = g.mix(0.4, (sc, 0), _c(under))
     c3 = g.mix((geo, "Backfacing"), (sc, 0), (back, "Result"))
     g.link(c3, "Result", g.bsdf, "Base Color")
     g.bsdf.inputs["Roughness"].default_value = rough; g.bsdf.inputs["Specular IOR Level"].default_value = spec
     if through > 0: _translucent(g, (c3, "Result"), through)
 
 def needle(mat):
-    _foliage(mat, [((40, 62, 46), (66, 90, 62)), ((22, 38, 30), (40, 58, 42))], under=(70, 88, 70), old=(96, 84, 50), rough=0.6, through=0.12, spec=0.3)
+    _foliage(mat, [((40, 62, 46), (66, 90, 62)), ((22, 38, 30), (40, 58, 42))], under=(52, 70, 54), old=(96, 84, 50), rough=0.68, through=0.06, spec=0.2)
 
 def broadleaf(mat):
-    _foliage(mat, [((44, 58, 40), (70, 84, 56)), ((30, 56, 34), (58, 88, 50)), ((62, 96, 46), (104, 132, 64))],
-             under=(150, 160, 130), old=(128, 110, 54), rough=0.42, through=0.24, spec=0.5)
+    # dark and leathery: no pale flash from the underside, a low dull sheen, almost no light through
+    _foliage(mat, [((34, 46, 32), (56, 70, 46)), ((20, 38, 24), (40, 62, 36)), ((46, 74, 38), (80, 106, 52))],
+             under=(70, 86, 60), old=(96, 84, 44), rough=0.62, through=0.08, spec=0.22)
 
 def herb(mat):
     _foliage(mat, [((52, 92, 44), (96, 132, 64)), ((70, 92, 62), (108, 122, 86)), ((126, 138, 118), (164, 172, 150))],
-             under=(150, 160, 132), old=(150, 130, 84), rough=0.6, through=0.25, spec=0.3)
+             under=(104, 122, 88), old=(140, 122, 78), rough=0.68, through=0.14, spec=0.2)
 
 def moss(mat):
     g = G(mat); w = g.attr()

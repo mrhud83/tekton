@@ -35,7 +35,9 @@ namespace Tekton
             public List<(V3 at, V3 outward, double width, string id)> doors; public List<(V2 at, double radius)> keepOut;
             public List<Street> streets = new List<Street>(); public double sideSign; public V2 sea, sunTravel;
             public List<(V2 at, double radius)> trees = new List<(V2, double)>();   // what this pass has planted: foot and shade
-            public ValueNoise nz;
+            public V2? great; public V2 greatLean;
+            public ValueNoise nz; public V2? home, homeOut; public V2 homeDoor;
+            public double ViewDist(V2 p) => home == null ? 1e9 : Geo.SegDist(p, homeDoor, homeDoor + homeOut.Value * 16, out _);
 
             public double TrackDist(V2 p)
             {
@@ -68,6 +70,7 @@ namespace Tekton
             public bool Free(V2 p, double rad, double wallGap, double trackGap = 0.4)
             {
                 if (TrackDist(p) < rad * 0.5 + trackGap) return false;
+                if (ViewDist(p) < 1.8 + rad * 0.3) return false;
                 if (DoorDist(p) < rad * 0.6) return false;
                 double wd = WallDist(p, out bool inside); if (inside || wd < wallGap) return false;
                 foreach (var k in keepOut) if ((k.at - p).Len < k.radius + rad * 0.5) return false;
@@ -87,12 +90,18 @@ namespace Tekton
             double az = Math.Atan2(slice.Dir.Y, slice.Dir.X) + (-55.0) * Math.PI / 180;
             c.sunTravel = new V2(-Math.Cos(az), -Math.Sin(az));
             c.nz = new ValueNoise(seed ^ 0x6A09E667UL);
+            if (slice.HomeId != null)
+            {
+                c.home = slice.HomeFront; c.homeOut = slice.HomeOut.Norm; c.homeDoor = slice.HomeFront; double bd = 1e9;
+                foreach (var d in c.doors) if (d.id == slice.HomeId) { var a = new V2(d.at.X, d.at.Z); double dd = (a - slice.HomeFront).Len; if (dd < bd) { bd = dd; c.homeDoor = a; c.homeOut = new V2(d.outward.X, d.outward.Z).Norm; } }
+            }
             var saved = mb.Weights; int t0 = mb.Triangles;
             PlantTrees(c); int t1 = mb.Triangles;
             Climbers(c); int t2 = mb.Triangles;
             Undergrowth(c); int t3 = mb.Triangles;
             mb.Weights = saved;
             Counts = (t1 - t0, t2 - t1, t3 - t2);
+            if (Environment.GetEnvironmentVariable("TEKTON_OG_DEBUG") != null) Console.Error.WriteLine($"trees: great {(c.great != null)}");
             if (Environment.GetEnvironmentVariable("TEKTON_OG_DEBUG") != null)
             {
                 int bad = 0, flip = 0, tris = 0;
@@ -173,28 +182,70 @@ namespace Tekton
                     else if (r.Chance(0.4)) Group(c, sites, p, id, r, 2 + r.Int(2), 2.0);
                 }
 
+            if (c.home is V2 hm)
+            {
+                var o = c.homeOut.Value;
+                // one great old pine beside the way out, leaning over it, so its boughs roof the view from the door
+                var aim = c.homeDoor + o * 5;
+                for (double d = 3.5; d < 22 && c.great == null; d += 0.5)
+                    for (int t = 0; t < 30 && c.great == null; t++)
+                    {
+                        double a = Math.Atan2(o.Y, o.X) + (t % 2 == 0 ? 1 : -1) * (0.35 + 0.2 * (t / 2)); var p = c.homeDoor + new V2(Math.Cos(a), Math.Sin(a)) * d;
+                        if (c.ViewDist(p) < 2.6 || !c.Free(p, 0.6, 0.75, 0.15)) continue;
+                        c.great = p; c.greatLean = (aim - p).Norm;
+                    }
+                // dark trees standing off in every direction from the doorstep, between and behind the houses
+                var rr = Rng.For("ring:" + slice.HomeId, c.seed, Purpose.Vegetation, 9);
+                for (int k = 0; k < 16; k++)
+                {
+                    double a = 6.283 * k / 16 + rr.Range(-0.15, 0.15), d0 = rr.Range(8, 13); var dirk = new V2(Math.Cos(a), Math.Sin(a)); var p = c.homeDoor + dirk * d0;
+                    string id = "ring:" + slice.HomeId + k; bool found = false, wide = false;
+                    for (double d = d0; d < 36 && !found; d += 1.2)
+                        foreach (double sh in new[] { 0.0, 1.5, -1.5 }) { p = c.homeDoor + dirk * d + dirk.Perp * sh; if (c.Free(p, 0.8, 0.6, 0.5)) { found = true; wide = c.Free(p, 2.4, 1.4, 1.0); break; } }
+                    if (!found) continue;
+                    int pick = wide ? 1 + k % 2 : 0;
+                    if (pick == 0) Group(c, sites, p, id, rr, 2 + rr.Int(2), 1.5);
+                    else if (pick == 1) sites.Add((p, TreeKind.Pine, rr.Range(9, 13), id, null, 1.2));
+                    else sites.Add((p, TreeKind.Oak, rr.Range(6, 9), id, null, 1.1));
+                }
+            }
             sites.Sort((x, y) => { int k = y.prio.CompareTo(x.prio); return k != 0 ? k : string.CompareOrdinal(x.id, y.id); });
-            var placed = new List<(V2 p, double rad)>();
+            var placed = new List<(V2 p, double rad)>(); if (c.great is V2 gp) placed.Add((gp, 3.0));
             var chosen = new List<(V2 p, TreeKind kind, double size, string id, V2? wall, double dist)>();
             foreach (var s in sites)
             {
                 double foot = s.kind == TreeKind.Cypress ? 0.7 : s.kind == TreeKind.Fig ? 1.0 : 1.4;
                 double crown = s.kind == TreeKind.Cypress ? 0.8 : s.kind == TreeKind.Pine ? 2.0 : s.size * 0.42;
-                if (!c.Free(s.p, s.kind == TreeKind.Fig ? 1.4 : crown, s.kind == TreeKind.Fig ? 0.3 : foot, s.kind == TreeKind.Cypress ? 0.8 : 1.4)) continue;
+                if (!c.Free(s.p, s.kind == TreeKind.Fig ? 1.4 : s.kind == TreeKind.Cypress ? 0.8 : Math.Min(crown, 2.4), s.kind == TreeKind.Fig ? 0.3 : s.kind == TreeKind.Cypress ? 0.6 : foot, s.kind == TreeKind.Cypress ? 0.5 : 1.0)) continue;
                 if (s.kind == TreeKind.Fig && c.DoorDist(s.p) < 2.2) continue;
                 bool clash = false;
                 foreach (var q in placed) if ((q.p - s.p).Len < (s.kind == TreeKind.Cypress ? 1.1 : crown + q.rad * 0.7)) { clash = true; break; }
                 foreach (var tr in slice.Trees) if ((tr.At - s.p).Len < 2.5 + crown * 0.5) { clash = true; break; }
                 if (clash) continue;
                 placed.Add((s.p, s.kind == TreeKind.Cypress ? 0.6 : crown));
-                chosen.Add((s.p, s.kind, s.size, s.id, s.wall, Math.Max(0, Geo.LineDist(s.p, slice.Street.Line, out _, out _))));
+                chosen.Add((s.p, s.kind, s.size, s.id, s.wall, c.home == null ? Math.Max(0, Geo.LineDist(s.p, slice.Street.Line, out _, out _)) : (s.p - c.homeDoor).Len * 0.9));
             }
             // detail falls with distance from the street; if the budget would be passed, every tree steps down together
             double scale = 1;
             for (int pass = 0; pass < 6; pass++)
             {
                 long sum = 0; foreach (var s in chosen) sum += Trees.Budget(Detail(s.dist) * scale);
-                if (sum <= TreeBudget) break; scale *= 0.85;
+                if (sum <= TreeBudget - (c.great != null ? 80000 : 0)) break; scale *= 0.85;
+            }
+            if (c.great is V2 gt)
+            {
+                var r = Rng.For("great:" + slice.HomeId, c.seed, Purpose.Vegetation, 5);
+                Trees.Build(mb, TreeKind.Pine, c.On(gt), 14.5, r, 1.0, c.greatLean, null, true);
+                c.trees.Add((gt, 3.5)); c.keepOut.Add((gt, 1.1));
+                // the stones its roots hold, each with moss on its north side
+                var stone = mb.Of(Mat.Stone); var mossP = mb.Of(Moss); double a = r.Range(0, 6.28);
+                for (int k = 0; k < 9; k++)
+                {
+                    a += r.Range(0.5, 0.95); double d = r.Range(0.7, 2.0), rad = r.Range(0.18, 0.46) * (k % 3 == 0 ? 1.3 : 1); var p = gt + new V2(Math.Cos(a), Math.Sin(a)) * d;
+                    if (c.ViewDist(p) < 1.6 || c.TrackDist(p) < 0.3 || c.DoorDist(p) < 0.3) continue;
+                    MossCushion(stone, c, p, rad, r, 0, r.Range(1.1, 1.7), new V3(1, 0.35, 0.2));
+                    MossCushion(mossP, c, p + new V2(r.Range(-0.3, 0.3), r.Range(-0.3, 0.3)) * rad, rad * r.Range(0.5, 0.8), r, 0.9, r.Range(1.3, 1.9));
+                }
             }
             foreach (var s in chosen)
             {
@@ -220,6 +271,8 @@ namespace Tekton
 
         // ====================================================================== climbers
         const double BU = 0.4, BV = 0.4;
+        static int Plants_;
+        static bool Dbg => Environment.GetEnvironmentVariable("TEKTON_OG_DEBUG") == "2";
 
         /// A wall face read back from the built mesh: where there is wall to climb, how far it stands out, where it is open.
         sealed class Face
@@ -273,7 +326,11 @@ namespace Tekton
                 double t = (i + 0.5) * BU / f.L;
                 bool party = e.PartyTo > e.PartyFrom && t >= e.PartyFrom && t <= e.PartyTo;
                 for (int j = f.NV - 1; j >= 0; j--) { int id = j * f.NU + i; if (party) f.Blocked[id] = true; }
-                for (int j = f.NV - 1; j >= 0; j--) if (f.Has[j * f.NU + i]) { f.Has[j * f.NU + i] = false; break; }
+                // the wall is everything below the highest wall vertex of its column (coarse meshes leave buckets empty)
+                int top = -1; for (int j = f.NV - 1; j >= 0; j--) if (f.Has[j * f.NU + i]) { top = j; break; }
+                if (top < 0) continue;
+                f.Has[top * f.NU + i] = false; double last = f.Surf[top * f.NU + i];
+                for (int j = top - 1; j >= 0; j--) { int id = j * f.NU + i; if (f.Has[id]) last = f.Surf[id]; else { f.Has[id] = true; f.Surf[id] = last; } }
             }
             // doors keep a clear margin either side
             foreach (var d in c.doors)
@@ -300,18 +357,21 @@ namespace Tekton
                 var cen = Geo.Centroid(b.Ring); if ((cen - slice.Centre).Len > 62) continue;
                 var rb = Rng.For(b.Id, c.seed, Purpose.Vegetation, 11);
                 double roll = rb.Next(); int grade = roll < 0.16 ? 2 : roll < 0.48 ? 1 : 0;      // heavy, light, none
+                bool near = c.home != null && (b.Id == slice.HomeId || Geo.LineDist(c.homeDoor, b.Ring, out _, out _) < 9); if (near) grade = 2;
                 int kind = rb.Int(3);                                                         // 0 ivy, 1 small-leaved creeper, 2 fig vine
                 if (grade == 0) continue;
-                double far = Geo.LineDist(cen, slice.Street.Line, out _, out _);
+                double far = c.home == null ? Geo.LineDist(cen, slice.Street.Line, out _, out _) : (cen - c.homeDoor).Len;
                 foreach (var e in c.plan.Site(b).Edges)
                 {
                     if (e.Kind == EdgeKind.Party || e.Length < 1.6) continue;
                     var r = Rng.For(b.Id, c.seed, Purpose.Vegetation, 600 + e.Index);
                     double shade = Clamp(V2.Dot(e.Out, c.sunTravel) * 0.6 + 0.5), seaward = Clamp(V2.Dot(e.Out, c.sea));
-                    double score = Clamp(0.2 + 0.55 * shade + 0.35 * seaward);
+                    double score = Clamp(0.2 + 0.55 * shade + 0.35 * seaward); if (near) score = Math.Max(score, b.Id == slice.HomeId && e.Kind == EdgeKind.Front ? 0.55 : 0.9);
                     if (grade == 1 && (score < 0.5 || !r.Chance(0.6))) continue;
-                    var f = Read(c, e, wall, wood); if (f == null) continue;
-                    int roots = grade == 2 ? (int)(e.Length * 0.4 * score + r.Next()) : 1;
+                    var f = Read(c, e, wall, wood);
+                    if (Dbg) { int h = 0, bl = 0; if (f != null) for (int q = 0; q < f.Has.Length; q++) { if (f.Has[q]) h++; if (f.Blocked[q]) bl++; } Console.Error.WriteLine($"face {b.Id} e{e.Index} L {e.Length:0.0} grade {grade} score {score:0.00} has {h} blocked {bl} of {(f == null ? 0 : f.Has.Length)}"); }
+                    if (f == null) continue;
+                    int roots = grade == 2 ? (int)(e.Length * (near ? 0.75 : 0.4) * score + r.Next()) : 1;
                     for (int k = 0; k < roots; k++)
                     {
                         for (int tries = 0; tries < 8; tries++)
@@ -322,7 +382,7 @@ namespace Tekton
                             var foot = e.A + e.Dir * u0 + e.Out * 0.15;
                             double v0 = c.ground(foot) - f.Y0;
                             if (!f.Wall(u0, v0 + 0.5) || c.DoorDist(foot) < 0.3) continue;
-                            GrowClimber(f, stems, u0, v0 - 0.1, r, grade == 2 ? r.Range(0.9, 1.45) * (0.6 + 0.5 * score) : r.Range(0.4, 0.75), kind, far);
+                            Plants_++; GrowClimber(f, stems, u0, v0 - 0.1, r, grade == 2 ? r.Range(0.9, 1.45) * (0.6 + 0.5 * score) : r.Range(0.4, 0.75), kind, far);
                             break;
                         }
                     }
@@ -334,6 +394,7 @@ namespace Tekton
             double want = 0;
             foreach (var s in stems) for (int i = 1; i < s.P.Count; i++) want += LeafCount(s, i) * (s.Kind == 1 || s.Far > 30 ? 1 : 3);
             double keep = Math.Min(1.0, (IvyBudget - stemTris) * 0.97 / Math.Max(1, want)), grow = 1 / Math.Sqrt(keep);
+            if (Dbg) { int sg = 0; foreach (var q in stems) sg += q.P.Count; Console.Error.WriteLine($"climb: stems {stems.Count} points {sg} want {want:0} keep {keep:0.00} plants {Plants_}"); }
             var part = mb.Of(Trees.Broadleaf); var lr = Rng.For("ivyleaf:" + slice.Street.Id, c.seed, Purpose.Vegetation);
             double acc = 0;
             foreach (var s in stems)
@@ -350,15 +411,15 @@ namespace Tekton
                         var basep = p + along * lr.Range(-0.13, 0.13) + Up * lr.Range(-0.09, 0.09) + s.Out * (0.025 + 0.1 * lr.Next() * lr.Next() + (s.Hang ? 0.02 : 0));
                         var d = (Up * -lr.Range(0.3, 1.0) + along * lr.Range(-0.9, 0.9) + s.Out * lr.Range(0.15, 0.6)).Norm;
                         var side = V3.Cross(d, (s.Out + new V3(lr.Range(-0.35, 0.35), lr.Range(-0.35, 0.35), lr.Range(-0.35, 0.35))).Norm).Norm;
-                        double size = (s.Kind == 0 ? 0.08 : s.Kind == 1 ? 0.055 : 0.12) * lr.Range(0.7, 1.25) * grow * (0.8 + 0.3 * (1 - young));
+                        double size = (s.Kind == 0 ? 0.085 : s.Kind == 1 ? 0.07 : 0.12) * lr.Range(0.7, 1.25) * grow * (0.8 + 0.3 * (1 - young));
                         var w = new V3(lr.Next(), (1 - young) * lr.Next() * 0.8, s.Kind == 2 ? 0.85 : s.Kind == 1 ? 0.35 : 0.5);
-                        if (s.Kind == 1 || s.Far > 30) Trees.Blade(part, basep, d, side, size * 1.2, size * 0.85, w);
-                        else Trees.FigLeaf(part, basep, d, side, size, size, w);
+                        if (s.Kind == 1 || s.Far > 30) Trees.Blade(part, basep, d, side, size * 1.25, size * 1.05, w);
+                        else Trees.FigLeaf(part, basep, d, side, size, size * 1.5, w);
                     }
                 }
             }
         }
-        static double LeafCount(Stem s, int i) => (s.Hang ? 6.0 : 10.0) * (0.3 + 0.7 * (1 - Clamp(s.Vig[i] * 0.8))) * (s.Kind == 2 ? 0.55 : 1) * (s.Far > 30 ? 0.5 : 1);
+        static double LeafCount(Stem s, int i) => (s.Hang ? 7.0 : 13.0) * (0.3 + 0.7 * (1 - Clamp(s.Vig[i] * 0.8))) * (s.Kind == 2 ? 0.55 : 1) * (s.Far > 30 ? 0.5 : 1);
         static V3 V3Lerp(V3 a, V3 b, double t) => a + (b - a) * t;
         static void Frame2(V3 o, out V3 along) { along = V3.Cross(Up, o).Norm; }
 
@@ -401,14 +462,14 @@ namespace Tekton
                     t.U += du * step; t.V += dv * step; t.Du = du; t.Dv = dv;
                     int ci = Math.Max(0, Math.Min(f.NU - 1, (int)(t.U / BU))), cj = Math.Max(0, Math.Min(f.NV - 1, (int)(t.V / BV)));
                     int crowd = f.Crowd[cj * f.NU + ci]++;
-                    t.Vig -= 0.011 + 0.0035 * Math.Min(crowd, 12) + (dv < 0 ? 0.02 : 0);
+                    t.Vig -= 0.008 + 0.0011 * Math.Min(crowd, 10) + (dv < 0 ? 0.015 : 0);
                     off = off * 0.7 + (f.Out(t.U, t.V) + 0.03 + 0.012 * Math.Sin(total * 0.9)) * 0.3;
                     s.P.Add(f.At(t.U, t.V, off)); s.R.Add(Rad(t.Vig)); s.Vig.Add(t.Vig);
                     if (t.Depth < 7 && r.Chance(0.085 + 0.05 * t.Vig))
                     {
                         double ang = r.Range(0.5, 1.25) * (r.Chance(0.5) ? 1 : -1);
                         double cu = du * Math.Cos(ang) - dv * Math.Sin(ang), cv = du * Math.Sin(ang) + dv * Math.Cos(ang);
-                        agenda.Push(new TipS { U = t.U, V = t.V, Du = cu, Dv = cv, Vig = t.Vig * r.Range(0.5, 0.85), Depth = t.Depth + 1 });
+                        agenda.Push(new TipS { U = t.U, V = t.V, Du = cu, Dv = cv, Vig = t.Vig * r.Range(0.6, 0.92), Depth = t.Depth + 1 });
                         t.Vig *= 0.93;
                     }
                     // now and then a spray lets go of the wall and hangs
@@ -456,7 +517,7 @@ namespace Tekton
             var mb = c.mb; var slice = c.slice; int start = mb.Triangles;
             bool Room() => mb.Triangles - start < UnderBudget;
             double Far(V2 p) => Geo.LineDist(p, slice.Street.Line, out _, out _);
-            bool Clear(V2 p, double track = 0.3) { if (c.TrackDist(p) < track || c.DoorDist(p) < 0.15) return false; c.WallDist(p, out bool inside); return !inside; }
+            bool Clear(V2 p, double track = 0.3) { if (c.TrackDist(p) < track || c.DoorDist(p) < 0.15 || c.ViewDist(p) < 1.6) return false; c.WallDist(p, out bool inside); return !inside; }
             var herb = mb.Of(Herb); var moss = mb.Of(Moss); var flower = mb.Of(Flower);
 
             // ---- wall feet: moss tight against the stone, ferns just out from it on the shaded side, herbs on the sunny
@@ -489,6 +550,40 @@ namespace Tekton
                     }
                 }
             }
+            // ---- round the home: moss at every wall foot, and bracken, nettles and brambles thick in the damp corners
+            if (c.home != null)
+                foreach (var b in slice.Around)
+                {
+                    if (Geo.LineDist(c.homeDoor, b.Ring, out _, out _) > 24) continue;
+                    var site = c.plan.Site(b);
+                    foreach (var e in site.Edges)
+                    {
+                        if (e.Kind == EdgeKind.Party || e.Length < 1.2 || !Room()) continue;
+                        var r = Rng.For(b.Id, c.seed, Purpose.Vegetation, 1200 + e.Index);
+                        double shade = Clamp(V2.Dot(e.Out, c.sunTravel) * 0.6 + 0.5);
+                        for (double u = r.Range(0, 0.3); u < e.Length; u += r.Range(0.16, 0.5))
+                        {
+                            if (c.nz.At(u * 0.7 + e.A.X, e.A.Y * 0.7) < 0.28 - 0.2 * shade) continue;          // a bare stretch
+                            var p = e.A + e.Dir * u + e.Out * r.Range(0.03, 0.16); if (!Clear(p, 0.1)) continue;
+                            MossCushion(moss, c, p, r.Range(0.07, 0.2), r, 0.5 + 0.5 * shade);
+                        }
+                        // both ends of the wall: the corner holds the damp
+                        foreach (double end in new[] { 0.0, e.Length })
+                        {
+                            if (!r.Chance(0.4 + 0.5 * shade)) continue;
+                            var cp = e.A + e.Dir * end; int n = 5 + r.Int(8); int what = r.Int(3);
+                            for (int k = 0; k < n; k++)
+                            {
+                                double g1 = Math.Abs(r.Next() + r.Next() - 1), g2 = Math.Abs(r.Next() + r.Next() - 1);
+                                var p = cp + e.Dir * ((end == 0 ? 1 : -1) * g1 * 2.4) + e.Out * (0.2 + g2 * 1.5); if (!Clear(p, 0.5) || c.DoorDist(p) < 0.5) continue;
+                                double core = 1 - 0.5 * (g1 + g2);
+                                if (what == 0 || k % 4 == 0) Fern(herb, c.On(p, -0.03), r.Range(0.6, 1.1) * core, r, 1, null);              // bracken: tall coarse fronds
+                                else if (what == 1) Nettle(herb, c.On(p, -0.02), r.Range(0.5, 1.1) * core, r);
+                                else Bramble(mb.Of(Mat.Bark), mb.Of(Trees.Broadleaf), c, p, r.Range(1.0, 2.2) * core, r, e.Out);
+                            }
+                        }
+                    }
+                }
             // ---- open, untrodden ground: drifts with a dense core of herb cushions, thistles standing off to one side,
             //      and small pale flowers thinning outward. Sites from a lattice under a slow noise, so stretches stay bare.
             double cell = 6.5; int nn = (int)Math.Ceiling(58 / cell);
@@ -532,7 +627,7 @@ namespace Tekton
                 {
                     if (r.Chance(0.25)) sideS = -sideS;
                     var p = a + o * r.Range(0.25, 2.8) + o.Perp * (sideS * (d.width / 2 + 0.6 + Math.Abs(r.Next() - r.Next()) * 0.9));
-                    if (c.TrackDist(p) < 0.25 || c.DoorDist(p) < 0.05) continue; c.WallDist(p, out bool inside); if (inside) continue;
+                    if (c.TrackDist(p) < 0.25 || c.DoorDist(p) < 0.05 || c.ViewDist(p) < 1.6) continue; c.WallDist(p, out bool inside); if (inside) continue;
                     Cushion(herb, c.On(p, -0.015), r.Range(0.12, 0.3), 0.22, r, 1, 0.5);
                     if (r.Chance(0.35)) for (int q = 0; q < 6; q++) Bloom(herb, flower, c.On(p + new V2(r.Range(-0.2, 0.2), r.Range(-0.2, 0.2))), r.Range(0.03, 0.06), r, 1);
                 }
@@ -565,6 +660,48 @@ namespace Tekton
                     }
                     p = np;
                 }
+            }
+        }
+
+        /// A nettle stand: straight stalks with toothed leaves in opposite pairs, each pair turned a quarter from the last.
+        static void Nettle(Part herb, V3 at, double h, Rng r)
+        {
+            int stalks = 3 + r.Int(5);
+            for (int s = 0; s < stalks; s++)
+            {
+                var bp = at + new V3(r.Range(-0.18, 0.18), 0, r.Range(-0.18, 0.18)); var d = (Up + new V3(r.Range(-0.18, 0.18), 0, r.Range(-0.18, 0.18))).Norm;
+                double len = h * r.Range(0.6, 1.1); int pairs = 5 + r.Int(4); double a = r.Range(0, 6.28); var w = new V3(r.Next(), 0.25 * r.Next(), 0.12);
+                Trees.Blade(herb, bp, d, V3.Cross(d, new V3(0.4, 0, 0.9)).Norm, len, 0.022, w);
+                for (int k = 1; k <= pairs; k++)
+                {
+                    double t = (double)k / pairs; var p = bp + d * (len * (0.15 + 0.85 * t)); a += 1.5708;
+                    var od = new V3(Math.Cos(a), 0, Math.Sin(a)); double ll = h * 0.14 * (1.15 - 0.6 * t);
+                    foreach (int sg in new[] { -1, 1 }) { var ld = (od * sg + Up * 0.15 - d * 0.1).Norm; Trees.Blade(herb, p, ld, V3.Cross(ld, Up).Norm, ll, ll * 0.6, w); }
+                }
+            }
+        }
+
+        /// A bramble: canes that arch up and over and come down to root again, leaves in threes along them.
+        static void Bramble(Part bark, Part leaf, Ctx c, V2 at, double reach, Rng r, V2 away)
+        {
+            int canes = 3 + r.Int(4);
+            for (int k = 0; k < canes; k++)
+            {
+                double a = Math.Atan2(away.Y, away.X) + r.Range(-1.4, 1.4); var od = new V3(Math.Cos(a), 0, Math.Sin(a));
+                double len = reach * r.Range(0.6, 1.1), top = len * r.Range(0.3, 0.5); var P = new List<V3>(); var R = new List<double>(); int n = 12;
+                var b0 = c.On(at);
+                for (int i = 0; i <= n; i++)
+                {
+                    double t = (double)i / n; var q = new V2(at.X + od.X * len * t, at.Y + od.Z * len * t);
+                    double y = b0.Y * (1 - t) + c.ground(q) * t + top * 4 * t * (1 - t) * (1 - 0.3 * t);
+                    P.Add(new V3(q.X + r.Range(-0.03, 0.03), y, q.Y + r.Range(-0.03, 0.03))); R.Add(0.007 * (1 - 0.6 * t));
+                }
+                Tube(bark, P, R, 3, 1, Up, new V3(0, 0, 0.4));
+                for (int i = 1; i <= n; i++) for (int q = 0; q < 4; q++)
+                    {
+                        var ld = (new V3(r.Range(-1, 1), r.Range(-0.3, 0.6), r.Range(-1, 1))).Norm; var side = V3.Cross(ld, (Up + new V3(r.Range(-0.4, 0.4), 0, r.Range(-0.4, 0.4))).Norm).Norm;
+                        Trees.FigLeaf(leaf, V3Lerp(P[i - 1], P[i], r.Next()) + ld * 0.02, ld, side, r.Range(0.06, 0.09), r.Range(0.06, 0.09), new V3(r.Next(), 0.4 * r.Next(), 0.42));
+                    }
             }
         }
 
@@ -622,10 +759,10 @@ namespace Tekton
         }
 
         /// A cushion of moss: a low uneven dome, half sunk, hugging whatever it sits on.
-        static void MossCushion(Part part, Ctx c, V2 p, double rad, Rng r, double damp)
+        static void MossCushion(Part part, Ctx c, V2 p, double rad, Rng r, double damp, double tall = 1, V3? weights = null)
         {
-            int rings = 4, seg = 9; int i0 = part.P.Count; double h = rad * r.Range(0.35, 0.7), sq = r.Range(0.65, 1.0), ya = r.Range(0, 6.28), ph = r.Range(0, 6.28);
-            var w = new V3(r.Next(), Clamp(damp * r.Range(0.6, 1.2)), 0); double gy = c.ground(p);
+            int rings = 4, seg = 9; int i0 = part.P.Count; double h = rad * r.Range(0.35, 0.7) * tall, sq = r.Range(0.65, 1.0), ya = r.Range(0, 6.28), ph = r.Range(0, 6.28);
+            var w = weights ?? new V3(r.Next(), Clamp(damp * r.Range(0.6, 1.2)), 0); double gy = c.ground(p);
             part.P.Add(new V3(p.X, gy + h, p.Y)); part.N.Add(Up); part.UV.Add(new V2(0.5, 0.5)); part.W.Add(w);
             for (int k = 1; k <= rings; k++) for (int j = 0; j < seg; j++)
                 {
