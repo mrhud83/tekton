@@ -47,3 +47,16 @@ The owner: "we don't need to think of this as troy. this is ancient greece".
 
 The owner: "if anything looks too digital or straight or awkward you need to adjust and make it feel
 organic, natural. nothing out of place". Every frame is checked for this before it counts as done.
+
+## Closer to the world of Earthsea (owner, 2026-12-22)
+
+The owner: "we are adjusting the general idea to fit more with the world of earthsea".
+
+Our reading, until the owner says otherwise:
+
+- It blends with ancient Greece; it does not replace it. Market stays the bar for the streets.
+- We take the feeling: an archipelago of many isles, small harbours and boats, sea light, mist and
+  weather, weathered stone and timber, and a quiet sense of old magic.
+- The world stays our own. No names, places, maps, characters, runes or scenes from the books, their
+  illustrations or their adaptations.
+- Fiction still lives beyond the map. The mapped streets and buildings stay true.
