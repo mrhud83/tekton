@@ -3,8 +3,7 @@
 Code: `Runtime/Stream.cs`, `Runtime/Simplify.cs`. Tests: `core/Tekton.Core.Tests/StreamTests.cs`.
 Measure: `dotnet run -c Release --project core/Tekton.Probe -- stream <world dir | island> [--metres 200]`.
 
-Numbers are marked **M** measured here, **P** published or **E** estimated. Measurements are one x86
-desktop core shared with other jobs, so milliseconds are noisy and are not phone times.
+**M** measured here (one shared x86 desktop core: noisy, not phone times), **P** published, **E** estimated.
 
 A chunk is a pure function of **(world data, seed, change log, chunk key)**: no neighbour's mesh, no
 build order, no thread, no clock. Any chunk can be built alone, and a change rebuilds only what it touches.
