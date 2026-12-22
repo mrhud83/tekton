@@ -39,16 +39,29 @@ Bearings are measured at the street camera's position (the near end of the stret
 
 Cost on the sample: about 1.2 million triangles for land, scrub, boulders and citadel (the whole slice is 1.9 million). This is look-development geometry; Unity needs LOD bands and instanced scrub.
 
-## Citadel
-An original layout in the Late Bronze Age Aegean manner; no real site and no game or film was used as a plan. All measures come from the seed.
-- A ring wall of 30 runs following the platform's edge: battered outside (13%), upright inside, 7.8–10.2 m high, with a breastwork.
-- Square towers at the turns and stepped bastions (three stages) on the face the town sees.
-- A gate between two towers with a lintel and a dark passage; a 95–125 m ramp with a retaining wall along the foot of the wall.
-- Two terraces stepping up 10–11 m and 7–8 m, crowded toward the front so the halls stand over the wall.
-- A great hall on the upper terrace: a porch of six columns between side walls, a doorway, a lantern on four columns. Columns widen upward under a cushion capital.
-- A colonnade on the first terrace and about 30 flat-roofed halls round the courts.
+## The island (supersedes the far coast and mountains described above)
+The player's land is an island in an archipelago of our own design. Nothing here is taken from any book, film or game: no names, places, maps or signs.
+- **Shore on every side.** Close under the town where the street looks out (the sea corridor, `corr0..corr1`, kept clear of scrub and boulders; the crag stands 17 degrees to its open side). Behind the town the island runs 10 to 17 km: headlands, coves, low cliffs or long beaches by the seed.
+- **Inland** (`Inland()`): foothills, a lake in a hollow (a water sheet at `lakeH`), the valley of its stream down to a drowned inlet, and a range 900 to 1,600 m high about 8 km off, with ridges and gullies. Woods lie in belts on the middle slopes (the `bush` weight), bare rock above 800 to 1,100 m. No snow. Nothing built.
+- `Landscape.HeightAt(V2)` gives the island's height anywhere: the real map inside the mapped extent, our land beyond. The real heights still blend out over 140 m, not 1 to 2 km.
+- The stream itself is not modelled (the far rings are 50 to 400 m across; a 10 m channel cannot show). There is no erosion pass: gullies are ridged noise.
+- Rings grow 3.6% per ring to 20 km; quads wholly under deep water are dropped. `land` on the sample: about 875,000 triangles in all (terrain, crag, scrub, isles, ruins).
+
+## The isles (`Archipelago.cs`)
+Sea stacks, terraced hills, skerries, domes and one high peak far out, in bands at 0.3, 0.8, 1.5, 3 and 6 km, only where there is open water. Stacks are sheer on one side only, with a talus skirt on the lee, leaning beds and a notched crown; some have a sea arch. Nearer isles carry low scrub on their ledges.
+
+## The cove
+`FindHarbour()` puts a small cove where the sea corridor meets the shore: a hooked mole of rough blocks, three net sheds with drying racks, four beached and three moored boats. `Landscape.Boats` is the public list (`Kind` "boat", `At`, `Yaw` radians from east toward north, `Scale` 1 = 6.4 m); `Landscape.FallbackBoats` (static, default true) builds a plain lofted hull at each place and should be turned off when scans are placed.
+
+## Quiet places (`Landscape.Magic`, a public list of kind and position)
+`stone-ring` (on a headland, on an isle, and on the crag's brow), `tower` (a lone broken tower on an isle), `stair` (cut down an isle to the water), `drowned-stair` (a stair into the sea beside the cove and two rows of stubby columns walking out until the water covers them), `light` (a far isle's top: a position only, nothing is built or lit). Nothing hovers or glows.
+
+## On the crag
+Not a town and not a fortress: what is left of something very old. A broken ring of rough wall in pieces (most down to a few courses, two thirds gone, fallen stones where it was), one leaning tower stump on the corner the town sees, standing stones on the brow, a few stubby columns, seven wind-bent trees (trunk and crown swept along the seed's wind), a worn stair slanting up the landward face, scrub in drifts on the ledges. The platform dips and is hummocked; the cliff is sheer on some bearings and broken slope on others.
+(`Gate`, `Platform`, `GreatHall`, `Stoa`, `Hall` remain in the file unused.)
 
 ## Hooks for the integrator
 - `Landscape.Rim(V2 direction)`, `CitadelAt`, `CitadelTop`, `CitadelBearing`, `Eye`, `EyeY` are public.
 - `Landscape` repeats two of `Town.cs`'s numbers: the camera's place (2 m before the stretch, 1.62 m eye) and the sun at −55° from the street's heading. If either changes in `Town.cs`, change it here.
 - `Town.cs` still draws far houses and streets to a fixed 450 m; it should stop at `Rim` too (it only draws what the map holds, so nothing is misplaced, but the constant is misleading).
+- `Town` does not yet pass `Landscape.Boats` or `Landscape.Magic` on (to `frames.json`/instances): that is the hook for the scan loader and for any light or mist placed at the quiet places.
