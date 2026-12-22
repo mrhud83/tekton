@@ -347,3 +347,8 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 ## The live look must meet the stills (owner, 2026-12-22)
 
 - On the first live frames: "those images look extremely fake" and "why is there such a huge gap in quality?" The live street is judged beside a still of the same view until the two are close; light and fine detail are worked out ahead of time.
+
+## Straight up, and a sky view that looks real (owner, 2026-12-22)
+
+- "when you zoom out, you shouldn't spin or anything - you should go straight up". The view never turns by itself; only a hand or a press turns it. To keep the chart upright, the opening looks north and the invented mountain is laid to the north of home. No house moves.
+- "the sky view does not look real at all". The live sky view is judged beside a traced still of the same view, as the street is.
