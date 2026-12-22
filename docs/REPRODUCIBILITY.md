@@ -44,7 +44,7 @@ Doors are measured as built, against the finished ground 1 m in front of the sil
 
 ### Does each place hold up as the village?
 
-Judged on flat-shaded previews drawn straight from the mesh (no materials, light or mist pass), so this covers massing, framing and layout only. Home mode was looked at the same way for five Levittown houses, one in Old Town and one in Siena; in all seven the views stand on open ground and show the home. The full look renders were still queued when this was written: **materials, light and mist have not been checked for these places.**
+One look render finished, the Siena `market` view in mist (640 px, 12 samples): it reads as an old lane by the sea, but it is dark, with most of the frame in shade and the mist showing only at the far end. The rest was judged on flat-shaded previews drawn straight from the mesh (no materials, light or mist pass), so this covers massing, framing and layout only. Home mode was looked at the same way for five Levittown houses, one in Old Town and one in Siena; in all seven the views stand on open ground and show the home. **Materials, light and mist have not been checked for Positano, Chicago or Levittown.**
 
 - **An old lane (Siena): yes, for shape.** Walls close on both sides, doors, galleries and jars in reach, a bend at the end. The best of the four.
 - **A steep hillside town (Positano): not yet.** The lane itself is good, but on the uphill side the doors hang metres up behind tall plain blocks of steps (B2b). It is the first thing the eye meets.
@@ -209,6 +209,8 @@ Open points for whoever wires it in:
 - The picker scores `Role == "house"`; with compounds in the street the slice may want a different score.
 
 ## Tests
+
+On 2026-12-22 two full runs were cut short when the test host died on a machine short of memory. The longer one had 105 passed, 0 failed and 3 skipped by then, so a complete run is still to be done.
 
 `core/Tekton.Core.Tests` (xunit, net8.0). Groups: determinism (bytes, picker, seeds, `Rng` pins), plan invariants, map truth on the Old Town slice (geometry for every footprint, walls within 0.35 m, parts within 2.3 m, roofs, no wall beside no footprint, an empty plot stays empty, mesh soundness, doors face the street), the picker (success, and null for no buildings, no street, an unknown id, a short street, trails, aisles and drives), civic types, and the five known faults.
 
