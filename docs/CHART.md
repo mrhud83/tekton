@@ -23,28 +23,29 @@ days from home. Without `--places` the chart invents every name; `--write-places
 ## How it works (`tools/chart/`)
 
 - **Lands** (`build_field`): a height field. Each island is a body with capes, a bitten bay and sometimes
-  a tail of skerries, laid along tectonic arcs and in clusters and bent by a slow warp so that no shape is
-  an oval. Sizes run from rocks to great lands that leave the sheet. Marching squares gives the coasts.
-- **Home island** (`home_outline`): the sample's buildings are painted and blurred, its widest streets
-  let the sea in as inlets, and bays are bitten from the edge. Nothing else of the real place is drawn.
+  a tail of skerries, laid along arcs and in clusters and bent by a slow warp so no shape is an oval.
+- **Home island**: its shore is a separate input, a polyline (`--home-outline f.json`, format in
+  `shore.sample.json`), so it can later come from the real terrain for the zoom out from the
+  doorstep. With none given, `home_outline` makes one from the sample's buildings, drowning the widest
+  streets as inlets. Inside any shore `home_land` draws the owner's "volcanic magical island": one worn
+  volcano with a broken caldera, ridges and a wisp of steam, old lava tongues to the sea, upright cliff
+  hachure, terraces and orchards, and a small harbour. The single ink ring is round the harbour.
+  Sister islands on one line through home carry smaller cones.
 - **The pen** (`pen`): every mark is a stroke through this one function: it wanders, swells, tapers and
   pools ink where it stops. Nothing is a font or a stamp; each peak, tree and letter is drawn afresh.
-- **Uplands** (`uplands`): a range is a ridgeline walked along the high ground from the body of the land,
-  with a few tall peaks, passes, spurs and foothills; rivers fall from it to the sea; woods stand in one
-  or two bunches; islands with no range get a few low downs. Most land is left bare.
-- **Lettering** (`letters.py`, `label`): three hands of our own strokes, all thick and thin from a held
-  nib: spaced capitals for waters, a small italic for places, a smaller one for notes. Each name tries
-  the spots round its island and takes clear water, some on a curve along the coast. Water lines, reefs
-  and currents are drawn after the names and stop for them. No runes.
+- **Uplands** (`uplands`): a range is a ridgeline walked along the high ground, with a few tall peaks,
+  passes, spurs and foothills; rivers fall to the sea; woods stand in bunches. Most land is left bare.
+- **Lettering** (`letters.py`, `label`): three hands of our own strokes, thick and thin from a held nib:
+  spaced capitals for waters, a small italic for places, a smaller one for notes. Each name takes clear
+  water by its island, some on a curve; water lines and currents are drawn after and stop for them.
 - **Names** (`names.py`): an invented language with a Greek-island sound: a describing root plus a thing
   root (`dyr` + `thes` = Dyrthes, "the Unanswered Mists"). Real and known invented names are thrown back.
 - **Things to find**: ruins, standing stones, a dragon's-perch crag, a drowned place; then, on a second
   look (`wonders`), a wreck on a reef, a row of humps in the water-lining, a doorway half drawn in the fog.
 - **A later hand** (`navigator`): rust ink for an island crossed out, a name rewritten, a shore redrawn,
-  soundings, notes, and the track sailed from home to "here I turned back".
-- **The skin** (`paper`): vellum, browned edges, folds, foxing, water stains and a thin sea wash set a
-  few pixels off the line. East and far south-west the ink thins to bare skin. The wind mark is a
-  hatched leaf pointing to "the cold", three lesser leaves and four bent reeds in a broken ring.
+  notes, and the track sailed from home to "here I turned back". No runes anywhere.
+- **The skin** (`paper`): vellum, folds, foxing, stains and a thin sea wash set a few pixels off the
+  line. East and far south-west the ink thins to bare skin. The wind mark is a hatched leaf to "the cold".
 
 ## The ladder of scales (each rung is a closer look at one point of the rung above)
 
@@ -55,5 +56,4 @@ days from home. Without `--places` the chart invents every name; `--write-places
 | Village | the mapped streets and buildings as their island selves | `Town.cs`, `House.cs`, `Ground.cs` |
 | Lane | one worn track between walls, at eye height | the slice renders in `tools/lookdev` |
 
-**Not done yet.** The chart's home shore and `Landscape.cs`'s shore are made separately and do not match.
-Region character does not follow VOYAGE's waters, and the mist sits north-east, not in the middle.
+**Not done yet.** The home shore is not yet taken from `Landscape.cs`'s terrain; regions do not follow VOYAGE's waters.
