@@ -49,6 +49,27 @@ WEATHER = {
             "color": (0.30, 0.375, 0.385), "glow": (1.0, 0.70, 0.40), "glow_power": 3.0, "glow_amount": 1.25, "glow_base": 0.42,
             "air": 1 / 4200.0, "sea": (1 / 120.0, 26.0, 240.0), "drift": (1 / 26.0, 2.3, 22.0), "clear": 6.0},
     },
+    # "hush": still fog soon after sunrise. The fog is deep and near, the sun a pale disc that lights it from inside.
+    # Things 15 m off are plain, 35 m off are shapes, 80 m off are gone. Nothing is warm but a fire.
+    "hush": {
+        "sun_strength": 2.3, "sun_color": (1.0, 0.93, 0.82), "sun_angle": 4.0, "sun_elevation": 15.0, "sun_ahead": 34.0,
+        "sky_horizon": tuple(srgb8(c) for c in (186, 196, 198)), "sky_zenith": tuple(srgb8(c) for c in (112, 134, 148)),
+        "ambient_tint": (0.88, 0.98, 1.02), "haze": tuple(srgb8(c) for c in (164, 176, 178)), "exposure": 1.0, "knee": 0.75,
+        "cloud": 0.45, "mist": {
+            "color": (0.315, 0.365, 0.38), "glow": (0.98, 0.90, 0.76), "glow_power": 4.0, "glow_amount": 0.75, "glow_base": 0.40,
+            "air": 1 / 2600.0, "sea": (1 / 95.0, 22.0, 150.0), "drift": (1 / 13.0, 7.0, 30.0), "clear": 5.0,
+            "sky_edge": (1.02, 0.95, 0.82), "sky_sun": (1.0, 0.92, 0.78)},
+    },
+    # "lamplit": the blue half hour after the sun has gone. The last light is in the sky; fires and lamps own the ground.
+    "lamplit": {
+        "sun_strength": 0.22, "sun_color": (0.62, 0.78, 1.0), "sun_angle": 9.0, "sun_elevation": 24.0, "sun_ahead": 40.0,
+        "sky_horizon": tuple(srgb8(c) for c in (92, 108, 120)), "sky_zenith": tuple(srgb8(c) for c in (30, 43, 62)),
+        "ambient_tint": (0.80, 0.95, 1.10), "haze": tuple(srgb8(c) for c in (70, 84, 96)), "exposure": 1.7, "knee": 0.72,
+        "cloud": 0.5, "mist": {
+            "color": (0.060, 0.080, 0.100), "glow": (0.13, 0.16, 0.19), "glow_power": 3.0, "glow_amount": 0.5, "glow_base": 0.2,
+            "air": 1 / 3200.0, "sea": (1 / 110.0, 22.0, 180.0), "drift": (1 / 16.0, 5.0, 28.0), "clear": 5.0,
+            "sky_edge": (0.62, 0.55, 0.52), "sky_sun": (0.50, 0.40, 0.36), "sky_light": 0.22},
+    },
 }
 
 def grade(lin, L=LIGHT):

@@ -61,6 +61,8 @@ for (const id of ids) {
     const g = files.gltf?.[res]?.gltf; if (!g) throw new Error(`${id}: no ${res} gltf`);
     got.push(await grab(g, `${res}/${id}_${res}.gltf`, dir));
     for (const [rel, e] of Object.entries(g.include || {})) got.push(await grab(e, `${res}/${rel}`, dir));
+    // the glTF leaves out the cut-out of leaves and twigs: fetch it beside the other maps
+    for (const [k, v] of Object.entries(files)) if (/alpha$/i.test(k) && v[res]?.png) got.push(await grab(v[res].png, `${res}/textures/${path.basename(new URL(v[res].png.url).pathname)}`, dir));
   }
   const evidence = {
     source: "Poly Haven", id, page: `https://polyhaven.com/a/${id}`, api: [`${API}/info/${id}`, `${API}/files/${id}`],

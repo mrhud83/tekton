@@ -51,7 +51,7 @@ if (outDir != null)
     string P3(V3 v) => string.Format(ci, "[{0:0.###},{1:0.###},{2:0.###}]", v.X - o.X, v.Y - o.Y, -(v.Z - o.Z));
     var cams = string.Join(",\n  ", town.Cameras.ConvertAll(cm => $"{{\"name\":\"{cm.Name}\",\"at\":{P3(cm.At)},\"look\":{P3(cm.Look)},\"fov\":{cm.Fov.ToString(ci)}}}"));
     var sun = string.Format(ci, "[{0:0.####},{1:0.####}]", town.SunPlanDir.X, -town.SunPlanDir.Y);
-    File.WriteAllText(Path.Combine(outDir, "frames.json"), $"{{\n \"note\": \"file axes: x east, y up, z south (OBJ). sun: plan direction light travels, elevation 46 deg\",\n \"seed\": {seed},\n \"street\": \"{slice.Street.Id}\",\n {(slice.HomeId != null ? $"\"home\": \"{slice.HomeId}\",\n " : "")}\"sunDir\": {sun},\n \"sunElevation\": 46,\n \"hearths\": [{string.Join(",", town.Hearths.ConvertAll(P3))}],\n \"cameras\": [\n  {cams}\n ]\n}}\n");
+    File.WriteAllText(Path.Combine(outDir, "frames.json"), $"{{\n \"note\": \"file axes: x east, y up, z south (OBJ). sun: plan direction light travels, elevation 46 deg\",\n \"seed\": {seed},\n \"street\": \"{slice.Street.Id}\",\n {(slice.HomeId != null ? $"\"home\": \"{slice.HomeId}\",\n " : "")}\"sunDir\": {sun},\n \"sunElevation\": 46,\n \"lamps\": [{string.Join(",", town.Lamps.ConvertAll(q => $"{{\"at\":{P3(q.at)},\"strength\":{q.strength.ToString(ci)}}}"))}],\n \"hearths\": [{string.Join(",", town.Hearths.ConvertAll(P3))}],\n \"cameras\": [\n  {cams}\n ]\n}}\n");
     // where the scanned objects go (the renderer supplies their meshes from the private library)
     var placed = town.Placed;
     File.WriteAllText(Path.Combine(outDir, "instances.json"), Scatter.ToJson(placed, town.Origin));
