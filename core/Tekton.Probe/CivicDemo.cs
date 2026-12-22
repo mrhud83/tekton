@@ -17,11 +17,16 @@ namespace Tekton.Probe
             {
                 ("stoa", "stoa", Rect(0, 0, 30, 6), 4),
                 ("stoa-deep", "stoa", Rect(0, 0, 34, 12), 6),
-                ("sanctuary", "sanctuary", Rect(0, 0, 18, 24), 8),
+                ("sanctuary", "sanctuary", Rect(0, 0, 8.5, 16), 5),
+                ("temple", "sanctuary", Rect(0, 0, 18, 24), 8),
+                ("temple-great", "sanctuary", Rect(0, 0, 26, 44), 12),
+                ("temple-block", "house", Rect(0, 0, 20, 30), 11),
                 ("agora", "agora", Rect(0, 0, 32, 22), 5),
                 ("asclepeion", "asclepeion", Rect(0, 0, 30, 26), 6),
                 ("compound", "house", Rect(0, 0, 28, 24), 7),
-                ("compound-vast", "stoa", Rect(0, 0, 64, 58), 30),
+                ("palace", "stoa", Rect(0, 0, 64, 58), 30),
+                ("palace-deep", "house", Rect(0, 0, 40, 62), 12),
+                ("palace-wide", "house", Rect(0, 0, 70, 34), 12),
                 ("row", "house", Rect(0, 0, 46, 9.5), 6),
                 // an L, a U (concave) and a skewed quad: the design sits in the largest rectangle, a yard wall closes the rest
                 ("compound-L", "house", new List<V2> { new V2(0, 0), new V2(34, 0), new V2(34, 14), new V2(16, 14), new V2(16, 30), new V2(0, 30) }, 6),
@@ -50,6 +55,7 @@ namespace Tekton.Probe
                 var ms = Checks.Mesh(mb); double outside = Checks.MaxOutside(mb, b.Ring), area = Math.Abs(Geo.Area(b.Ring));
                 double high = 0; foreach (var kv in mb.Parts) foreach (var v in kv.Value.P) high = Math.Max(high, v.Y);
                 Console.WriteLine($"{c.name,-14} role {c.role,-10} {area,5:0} m2 -> {(res == null ? "house (not handled)" : res.Kind),-10} {ms.Triangles,6} tris, top {high:0.0} m, max outside footprint {outside:0.000} m, NaN {ms.NaN}, zero-area {ms.ZeroArea}, flipped {ms.Flipped}, doors {(res == null ? 0 : res.Doors.Count)}");
+                if (outside > 0.01) foreach (var kv in mb.Parts) foreach (var v in kv.Value.P) if (Checks.Outside(b.Ring, new V2(v.X, v.Z)) > 0.01) { Console.WriteLine($"   outside: {kv.Key} at {v.X:0.00},{v.Y:0.00},{v.Z:0.00}"); break; }
                 if (res == null || ms.NaN > 0 || ms.Flipped > 0 || outside > 0.02) bad++;
                 mb.WriteObj(Path.Combine(outDir, c.name + ".obj"), new V3(0, 0, 0));
                 // the same building again on the sheet, moved along x

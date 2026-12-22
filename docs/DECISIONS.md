@@ -89,3 +89,13 @@ magic for better or for worse".
   leave marks on the place, so the look should allow for places touched by magic, good and bad.
 - Open: how other players appear. The standing rule is no animated people. The owner decides later
   between visible figures and only the traces their magic leaves.
+
+## An island, and mystery over grandeur (owner, 2026-12-22)
+
+The owner: "don't worry too much about temples and the like. we are on an island in a fantasy world.
+design them with an air of mystery - ancient, overgrown, perhaps. the more mysterious the better".
+
+- The player's land is an island: beyond the map there is shore and sea on every side.
+- This replaces "design them epically". Temples and palaces are low priority and rare; those that
+  exist are ancient, part-ruined, overgrown and mysterious, and so is the citadel.
+- The effort goes into the island, the village and the mist.

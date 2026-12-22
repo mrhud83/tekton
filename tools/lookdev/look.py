@@ -710,6 +710,13 @@ def apply(objs, far, paint=0.0):
         "land": lambda m: land(m),
         "sea": lambda m: sea(m),
         "cloud": lambda m: flat(m, (236, 238, 242), 1.0),   # cloud banks on the far peak
+        # the grand buildings (tools/lookdev/monument.py)
+        "marble": lambda m: __import__("monument").marble(m),
+        "paintred": lambda m: __import__("monument").paint(m, "paintred"),
+        "paintochre": lambda m: __import__("monument").paint(m, "paintochre"),
+        "paintblue": lambda m: __import__("monument").paint(m, "paintblue"),
+        "band": lambda m: __import__("monument").paint(m, "band", 0.5),
+        "tile": lambda m: __import__("monument").tile(m),
     }
     for o in objs:
         key = o.name.split(".")[0]

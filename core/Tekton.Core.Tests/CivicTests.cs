@@ -53,7 +53,8 @@ namespace Tekton.Tests
             Assert.True(far.mb.Triangles <= near.mb.Triangles);
             if (near.mb.Parts.ContainsKey(Mat.Wall)) Assert.True(far.mb.Triangles < near.mb.Triangles * 0.8, "the far version is hardly lighter");
             double Top(MeshBuilder m) { double t = -1e9; foreach (var kv in m.Parts) foreach (var v in kv.Value.P) t = Math.Max(t, v.Y); return t; }
-            Assert.Equal(Top(near.mb), Top(far.mb), 6);
+            // grand buildings settle through one smooth field, so a wall head's highest point can fall between the far version's corners
+            Assert.True(Math.Abs(Top(near.mb) - Top(far.mb)) <= (near.res.Variant == null ? 1e-6 : 0.03), $"tops differ: {Top(near.mb):0.000} and {Top(far.mb):0.000}");
             Assert.True(Checks.MaxOutside(far.mb, far.site.B.Ring) <= 0.01);
         }
 
@@ -79,7 +80,7 @@ namespace Tekton.Tests
                 {
                     var (mb, res, _) = Make(role, ring);
                     Assert.True(res != null, $"{role} {Math.Abs(Geo.Area(ring)):0} m2 was left to House");
-                    Assert.Contains(res.Kind, new[] { "compound", "row", "stoa", "asclepeion" });
+                    Assert.Contains(res.Kind, new[] { "compound", "row", "stoa", "asclepeion", "palace", "temple" });
                 }
         }
 
@@ -120,7 +121,7 @@ namespace Tekton.Tests
             var gate = res.Doors[0]; Assert.True(gate.outward.Z < -0.9, "the gate does not face the street");
         }
 
-        [Theory, InlineData("compound"), InlineData("asclepeion"), InlineData("compound-vast")]
+        [Theory, InlineData("compound"), InlineData("asclepeion"), InlineData("palace"), InlineData("palace-deep"), InlineData("palace-wide")]
         public void A_compound_has_an_open_court(string name)
         {
             var c = Case(name); var (mb, res, site) = Make(c.role, c.ring, 1, c.h);
@@ -152,6 +153,83 @@ namespace Tekton.Tests
             Assert.Equal(0, t.NaN); Assert.Equal(0, t.Flipped);
             Assert.True(t.BigUnhandled == 0, string.Join("; ", t.Notes));
             Assert.True(t.Handled >= 50, "only " + t.Handled + " civic buildings in Old Town");
+        }
+
+        [Theory, InlineData("palace"), InlineData("palace-deep"), InlineData("palace-wide"), InlineData("temple"), InlineData("temple-great"), InlineData("temple-block")]
+        public void Grand_buildings_give_places_for_statues_inside_the_footprint(string name)
+        {
+            var c = Case(name); var (mb, res, site) = Make(c.role, c.ring, 1, c.h);
+            Assert.False(string.IsNullOrEmpty(res.Variant));
+            Assert.Contains(res.Anchors, a => a.kind == "statue");
+            Assert.Contains(res.Anchors, a => a.kind == "capital");
+            foreach (var a in res.Anchors)
+            {
+                Assert.Contains(a.kind, new[] { "statue", "plinth", "capital", "lamp", "stone" });
+                Assert.True(Checks.Outside(site.B.Ring, new V2(a.at.X, a.at.Z)) <= 0.01, a.kind + " outside the footprint");
+                Assert.True(a.at.Y >= res.Floor - 0.01 && a.scale > 0.2 && a.scale < 4 && !double.IsNaN(a.yaw));
+            }
+            int quiet = 0; foreach (var a in res.Anchors) if (a.kind == "lamp" || a.kind == "stone") quiet++;
+            Assert.Equal(1, quiet);
+            var again = Make(c.role, c.ring, 1, c.h).res; var far = Make(c.role, c.ring, 1, c.h, far: true).res;
+            Assert.Equal(res.Anchors, again.Anchors); Assert.Equal(res.Anchors, far.Anchors); Assert.Equal(res.Variant, far.Variant);
+            // the grand surfaces are there
+            Assert.True(mb.Parts.ContainsKey(Civic.Marble));
+        }
+
+        [Fact]
+        public void Palaces_differ_by_shape_and_grow_with_the_footprint()
+        {
+            var a = Make("house", Fix.Rect(0, 0, 64, 58), 1, 12); var d = Make("house", Fix.Rect(0, 0, 40, 62), 1, 12); var w = Make("house", Fix.Rect(0, 0, 70, 34), 1, 12);
+            Assert.Equal("palace", a.res.Kind);
+            Assert.Contains("axial", d.res.Variant); Assert.Contains("loggia", w.res.Variant);
+            Assert.NotEqual(a.res.Variant.Split('-')[1], d.res.Variant.Split('-')[1]);
+            // some seed gives the other manner of court on the same footprint
+            var seen = new HashSet<string>(); for (ulong s = 1; s <= 12; s++) seen.Add(Make("house", Fix.Rect(0, 0, 64, 58), s, 12).res.Variant);
+            Assert.True(seen.Count >= 3, string.Join(",", seen));
+            double Top(MeshBuilder m) { double t = -1e9; foreach (var kv in m.Parts) foreach (var v in kv.Value.P) t = Math.Max(t, v.Y); return t; }
+            var small = Make("house", Fix.Rect(0, 0, 36, 34), 1, 12); var big = Make("house", Fix.Rect(0, 0, 90, 84), 1, 12);
+            Assert.Equal("palace", small.res.Kind);
+            Assert.True(Top(big.mb) > Top(small.mb) + 1.5, "the larger palace is no taller");
+            Assert.InRange(Top(big.mb), 14, 26); Assert.InRange(Top(small.mb), 9, 20);
+            // the great stair widens with the footprint
+            Assert.True(big.res.Doors[0].width > small.res.Doors[0].width * 1.5);
+            Assert.InRange(big.res.Doors[0].width, 5, 16.01);
+        }
+
+        [Fact]
+        public void A_temple_stands_on_a_platform_behind_a_forecourt()
+        {
+            var c = Case("temple-great"); var (mb, res, site) = Make(c.role, c.ring, 1, c.h);
+            Assert.Contains("peripteral", res.Variant);
+            Assert.True(mb.Parts.ContainsKey(Civic.Tile), "no tiled roof");
+            // the south quarter (towards the street) holds no roof: forecourt, stair and altar
+            foreach (var v in mb.Parts[Civic.Tile].P) Assert.True(v.Z > 44 * 0.2, "roof over the forecourt");
+            Assert.Contains("prostyle", Make("sanctuary", Fix.Rect(0, 0, 18, 24), 1, 8).res.Variant);
+        }
+
+        [Fact]
+        public void Grand_buildings_survive_odd_and_steep_footprints()
+        {
+            var rings = new[]
+            {
+                new List<V2> { new V2(0, 0), new V2(60, 0), new V2(60, 22), new V2(34, 22), new V2(34, 50), new V2(0, 50) },             // L
+                new List<V2> { new V2(0, 0), new V2(52, 6), new V2(47, 49), new V2(-9, 40) },                                              // skewed
+                new List<V2> { new V2(0, 0), new V2(50, 0), new V2(50, 44), new V2(38, 44), new V2(38, 20), new V2(14, 20), new V2(14, 44), new V2(0, 44) },   // U
+                Fix.Rect(0, 0, 21, 53), Fix.Rect(0, 0, 13, 13.2), Fix.Rect(0, 0, 9.2, 22),
+            };
+            foreach (var role in new[] { "house", "sanctuary", "stoa", "asclepeion" }) foreach (var ring in rings) foreach (var rise in new[] { 0.0, 0.2 })
+                    {
+                        var w = CivicDemo.WorldFor(role, ring, 12, new V2(0, 0)); if (rise > 0) w.Height = Slope(rise, true);
+                        var plan = new Plan(w); var site = plan.Site(w.Buildings[0]);
+                        foreach (var far in new[] { false, true })
+                        {
+                            var mb = new MeshBuilder(); var res = Civic.Make(mb, plan, site, 3, far);
+                            if (res == null) continue;
+                            var ms = Checks.Mesh(mb);
+                            Assert.True(ms.NaN == 0 && ms.BadIndex == 0 && ms.Flipped == 0, $"{role} {res.Kind} {ring.Count} corners rise {rise}: NaN {ms.NaN} flipped {ms.Flipped}");
+                            Assert.True(Checks.MaxOutside(mb, site.B.Ring) <= 0.01, $"{role} {res.Kind} {ring.Count} corners: {Checks.MaxOutside(mb, site.B.Ring):0.000} m outside");
+                        }
+                    }
         }
 
         /// Ground rising steadily to the east (or north), `rise` metres per metre.
