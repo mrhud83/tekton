@@ -239,17 +239,19 @@ namespace Tekton
         /// the mist lies against it and gone by shoulder height. Weights: R light, G damp, B height.
         public static Wonder MistStone(MeshBuilder mb, V2 at, Func<V2, double> ground, Rng r)
         {
-            double h = r.Range(1.55, 1.95), wide = r.Range(0.3, 0.38), deep = r.Range(0.17, 0.22), yaw = r.Range(0, Math.PI), g = ground(at);
+            double h = r.Range(1.55, 1.95), wide = r.Range(0.36, 0.46), deep = r.Range(0.23, 0.3), yaw = r.Range(0, Math.PI), g = ground(at);
             var ax = new V3(Math.Cos(yaw), 0, Math.Sin(yaw)); var az = new V3(-Math.Sin(yaw), 0, Math.Cos(yaw));
             double leanA = r.Range(-0.07, 0.07), leanB = r.Range(0.03, 0.09) * (r.Chance(0.5) ? 1 : -1), bury = 0.35;
             var up = (new V3(0, 1, 0) + ax * leanA + az * leanB).Norm;
             var vn = new ValueNoise(r.NextU()); double shoulder = r.Range(-0.5, 0.5), twist = r.Range(-0.25, 0.25);
             double half = (h + bury) / 2; var c = new V3(at.X, g - bury + half, at.Y) + (ax * leanA + az * leanB) * half;
-            Lump(mb, Stone, c, ax, up, az, wide, half, deep, vn, 0.3, 44, 46,
+            Lump(mb, Stone, c, ax, up, az, wide, half, deep, vn, 0.4, 44, 46,
                 (p, v) =>
                 {
                     // thicker at the foot, one shoulder higher than the other, a slow twist up its length
-                    double t = (p.Y + half) / (2 * half), sw = 1.18 - 0.42 * t * t + 0.1 * Math.Sin(t * 5 + shoulder * 3);
+                    double t = (p.Y + half) / (2 * half), sw = 1.1 - 0.3 * t * t + 0.1 * Math.Sin(t * 5 + shoulder * 3);
+                    // square-shouldered: a slab that was broken, not turned
+                    double yn = p.Y / half; sw *= Math.Pow(Math.Max(0.3, Math.Sqrt(Math.Max(0, 1 - yn * yn))), -0.55);
                     double top = shoulder * p.X / wide * 0.16 * Smooth(0.6, 1, t);
                     double ca = Math.Cos(twist * t), sa = Math.Sin(twist * t);
                     return new V3((p.X * ca - p.Z * sa) * sw, p.Y + top, (p.X * sa + p.Z * ca) * (sw * 0.9 + 0.1));
@@ -273,11 +275,11 @@ namespace Tekton
         /// width above the stone, flat and still, with a clean edge, and does not run over.
         public static Wonder BrimWater(MeshBuilder mb, V2 at, Func<V2, double> ground, Rng r)
         {
-            double g = ground(at), R = r.Range(0.5, 0.62), H = r.Range(0.3, 0.4), yaw = r.Range(0, 6.28), bowl = R * 0.62, proud = 0.035;
+            double g = ground(at), R = r.Range(0.5, 0.62), H = r.Range(0.2, 0.28), yaw = r.Range(0, 6.28), bowl = R * 0.6, proud = 0.02;
             var vn = new ValueNoise(r.NextU()); int nu = 56, nr = 30;
             double ell = r.Range(0.8, 0.92), ca = Math.Cos(yaw), sa = Math.Sin(yaw);
             double tilt = 0;   // the rim is level: the water shows it
-            double OutR(double a) => R * (1 + 0.16 * (vn.At(Math.Cos(a) * 1.4 + 3, Math.Sin(a) * 1.4) - 0.5) + 0.05 * (vn.At(Math.Cos(a) * 5, Math.Sin(a) * 5 + 9) - 0.5));
+            double OutR(double a) => R * (1 + 0.34 * (vn.At(Math.Cos(a) * 1.4 + 3, Math.Sin(a) * 1.4) - 0.5) + 0.05 * (vn.At(Math.Cos(a) * 5, Math.Sin(a) * 5 + 9) - 0.5));
             V2 Dir(double a) { double x = Math.Cos(a), z = Math.Sin(a) * ell; return new V2(x * ca - z * sa, x * sa + z * ca); }
             // the rock: from its buried foot up the flank, over the rim and down into the hollow
             var P = new V3[nu + 1, nr + 1]; var W = new V3[nu + 1, nr + 1];
@@ -289,11 +291,11 @@ namespace Tekton
                     else if (t < 0.72) { double u = (t - 0.55) / 0.17; rad = ro - (ro - bowl) * (0.25 + 0.75 * u); y = H - 0.012 * Math.Sin(u * 1.57); }
                     else { double u = (t - 0.72) / 0.28; rad = bowl * (1 - u * 0.97); y = H - 0.012 - 0.16 * Smooth(0, 1, u); }
                     var p2 = at + d * rad; double n = vn.At3(p2.X * 6, y * 6, p2.Y * 6) - 0.5;
-                    double lump = t < 0.6 ? 0.035 : 0.006;
+                    double lump = t < 0.6 ? 0.07 : 0.008;
                     P[s, k] = new V3(p2.X + d.X * n * lump, g + y + (t < 0.5 ? n * 0.02 : 0) + tilt, p2.Y + d.Y * n * lump);
                     W[s, k] = new V3(0, Smooth(0.5, 0.62, t) * 0.8 + Smooth(H * 0.5, 0, y) * 0.5, Clamp01(y / H));   // damp at the lip
                 }
-            int idx = 0; var uv = new List<V2>(); for (int s = 0; s <= nu; s++) for (int k = 0; k <= nr; k++) uv.Add(new V2(P[s, k].X + P[s, k].Y * 0.5, P[s, k].Z + P[s, k].Y * 0.5));
+            int idx = 0; var uv = new List<V2>(); for (int s = 0; s <= nu; s++) for (int k = 0; k <= nr; k++) { double t = (double)k / nr; uv.Add(t < 0.5 ? new V2(2 * Math.PI * (s % nu) / nu * R, P[s, k].Y) : new V2(P[s, k].X, P[s, k].Z)); }
             Surf(mb, Stone, P, W, (p, n) => uv[idx++]);
             // the water: its edge stands on the middle of the rim, rises sheer and rounds over to a flat top
             int nw = 14; var Q = new V3[nu + 1, nw + 1]; var QW = new V3[nu + 1, nw + 1];
@@ -326,7 +328,7 @@ namespace Tekton
                     double a = 2 * Math.PI * (s % nu) / nu, t = Math.Pow((double)k / nr, 0.8), rad = R * 1.03 * t;
                     var p = at + new V2(Math.Cos(a), Math.Sin(a)) * rad; double n = vn.At(p.X * 5, p.Y * 5);
                     P[s, k] = G3(ground, p, 0.012 + 0.03 * n * Smooth(R * 1.03, R * 0.8, rad));
-                    W[s, k] = new V3(Smooth(R * 1.03, R * 0.955, rad), vn.At(p.X * 1.7 + 4, p.Y * 1.7), 0);
+                    W[s, k] = new V3(Smooth(R * 1.03, R * 0.93, rad) * (0.5 + 0.5 * vn.At(p.X * 3.1 + 9, p.Y * 3.1)), vn.At(p.X * 1.7 + 4, p.Y * 1.7), 0);
                 }
             Surf(mb, Green, P, W, FlatUv, flip: true);
             var part = mb.Of(Green);
@@ -349,14 +351,14 @@ namespace Tekton
                 double a = r.Range(0, 6.28), rad = R * Math.Sqrt(r.Next()); var p = at + new V2(Math.Cos(a), Math.Sin(a)) * rad;
                 double thick = vn.At(p.X * 1.3 + 11, p.Y * 1.3) * 0.75 + 0.45 * (1 - rad / R);
                 if (r.Next() > thick + 0.12 || rad > R * 0.985) continue;
-                double h = r.Range(0.05, 0.11) * (0.7 + thick * 0.8); double la = r.Range(0, 6.28);
+                double h = r.Range(0.04, 0.13) * (0.6 + thick * 1.1); double la = r.Range(0, 6.28);
                 Blade(p, h, r.Range(0.004, 0.007), new V2(Math.Cos(la), Math.Sin(la)) * (h * r.Range(0.05, 0.45)), vn.At(p.X * 2 + 4, p.Y * 2));
             }
             // flowers in drifts by kind: white stars, low yellow, a few violet near the middle
             var petal = mb.Of(Petal);
             void Flower(V2 p, int kind)
             {
-                double h = kind == 0 ? r.Range(0.09, 0.15) : kind == 1 ? r.Range(0.05, 0.09) : r.Range(0.07, 0.12), size = kind == 0 ? r.Range(0.011, 0.015) : kind == 1 ? r.Range(0.007, 0.01) : r.Range(0.009, 0.012);
+                double h = kind == 0 ? r.Range(0.09, 0.15) : kind == 1 ? r.Range(0.05, 0.09) : r.Range(0.07, 0.12), size = kind == 0 ? r.Range(0.02, 0.028) : kind == 1 ? r.Range(0.012, 0.017) : r.Range(0.016, 0.022);
                 double la = r.Range(0, 6.28); var lean = new V2(Math.Cos(la), Math.Sin(la)) * (h * r.Range(0.05, 0.3));
                 Blade(p, h, 0.0022, lean, 0.3);
                 var head = G3(ground, p, 0.005) + new V3(lean.X, h, lean.Y); var up = new V3(lean.X * 0.6, h, lean.Y * 0.6).Norm;
@@ -374,11 +376,11 @@ namespace Tekton
                     foreach (var q in t) petal.Tri.Add(i + q);
                 }
             }
-            int drifts = 7 + r.Int(3);
+            int drifts = 9 + r.Int(3);
             for (int d = 0; d < drifts; d++)
             {
-                int kind = d < 4 ? 0 : d < 7 ? 1 : 2; double a = r.Range(0, 6.28), rad = R * (kind == 2 ? r.Range(0, 0.45) : Math.Sqrt(r.Range(0.02, 0.8)));
-                var cen = at + new V2(Math.Cos(a), Math.Sin(a)) * rad; double spread = r.Range(0.16, 0.38); int n = (kind == 1 ? 22 : 13) + r.Int(12);
+                int kind = d < 5 ? 0 : d < 8 ? 1 : 2; double a = r.Range(0, 6.28), rad = R * (kind == 2 ? r.Range(0, 0.45) : Math.Sqrt(r.Range(0.02, 0.8)));
+                var cen = at + new V2(Math.Cos(a), Math.Sin(a)) * rad; double spread = r.Range(0.16, 0.38); int n = (kind == 1 ? 46 : 30) + r.Int(22);
                 for (int i = 0; i < n; i++)
                 {
                     double b = r.Range(0, 6.28), q = spread * (r.Next() + r.Next() + r.Next() - 1.5) * 1.1; var p = cen + new V2(Math.Cos(b), Math.Sin(b)) * q;
@@ -410,16 +412,16 @@ namespace Tekton
                     V2 nrm = (nA * (1 - blend) + nB * blend).Norm;
                     V2 basep = corner + dir * dist - (nA + nB) * (0.045 * Smooth(round, 0, dist));
                     // how far the salt has reached: high at the corner, falling away along each wall in tongues
-                    double reach = top * (1 - Math.Pow(dist / L, 1.4)) * (0.72 + 0.5 * vn.At(u * 3.3 + 2, 1.5)) + 0.22 * (vn.At(u * 11, 4.5) - 0.5);
-                    double m = Smooth(0, 0.3, reach - y) * Smooth(1, 0.86, Math.Abs(u));
+                    double reach = top * (1 - Math.Pow(dist / L, 3.2)) * (0.45 + 0.9 * vn.At(u * 2.6 + 2, 1.5)) + 0.5 * (vn.At(u * 9, 4.5) - 0.5) + 0.2 * (vn.At(u * 27, 7.5) - 0.5);
+                    double m = Smooth(0, 0.22, reach - y) * Smooth(1, 0.86, Math.Abs(u));
                     double n1 = vn.At3(u * L * 3.2 + 5, y * 3.2, 0.5), n2 = vn.At3(u * L * 9, y * 9, 2.5), n3 = vn.At3(u * L * 24, y * 24, 4.5);
                     double foot = Smooth(0.7, 0, y);
-                    double thick = 0.028 + 0.05 * n1 + 0.02 * n2 + 0.008 * n3 + foot * (0.05 + 0.07 * n1) + 0.03 * Smooth(0.5, 0, dist);
+                    double thick = 0.016 + 0.026 * n1 + 0.014 * n2 + 0.006 * n3 + foot * (0.025 + 0.05 * n1) + 0.012 * Smooth(0.5, 0, dist);
                     // the wall's own lean and swollen foot
                     double wall = -0.025 * y + 0.06 * Math.Pow(Clamp01(1 - y / 1.2), 1.5);
                     double off = wall + (-0.1) * (1 - m) + thick * m;
                     var p2 = basep + nrm * off;
-                    P[s, k] = new V3(p2.X, g - 0.06 + y, p2.Y); W[s, k] = new V3(Clamp01(thick * m * 8), Smooth(0.35, 0, y), Clamp01(y / top));
+                    P[s, k] = new V3(p2.X, g - 0.06 + y, p2.Y); W[s, k] = new V3(Clamp01(thick * m * 14), Smooth(0.35, 0, y), Clamp01(y / top));
                     uvs.Add(new V2(u * L, y));
                 }
             // which way round faces out depends on which wall is which
