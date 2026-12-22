@@ -103,6 +103,16 @@ namespace Tekton
                 double th = 0.95 - 0.2 * wear + 0.06 * Clamp01(above / 4);
                 return 0.5 + 0.5 * Math.Max(g1, (patch + n3 * 0.05 - th) * 14);
             };
+            // a wide soft zone round every loss, where the render is thin, flaking and discoloured (0..1)
+            Func<V3, double> halo = p =>
+            {
+                double above = Above(p);
+                double n = noise.At3(p.X * 0.9, p.Y * 1.3, p.Z * 0.9) - 0.5, n2 = noise.At3(p.X * 3.7 + 11, p.Y * 4.3, p.Z * 3.7) - 0.5;
+                double g1 = (footH + wear * 0.5 + n * 0.9 + n2 * 0.3 - above) / 0.9;
+                double patch = noise.At3(p.X * 0.33 + 17, p.Y * 0.45, p.Z * 0.33 - 9) * 0.8 + noise.At3(p.X * 1.1, p.Y * 1.4 + 5, p.Z * 1.1) * 0.42 + n2 * 0.1;
+                double th = 0.95 - 0.2 * wear + 0.06 * Clamp01(above / 4);
+                return Clamp01(1 + Math.Max(g1, (patch - th) * 3.2));
+            };
             // dirt and ochre wash rising from the ground, with a wandering top
             Func<V3, double> dirt = p => Clamp01((1.9 + (noise.At3(p.X * 0.55 + 40, 3, p.Z * 0.55) - 0.5) * 2.2 - Above(p)) / 1.9);
             mb.Weights = p => new V3(0, dirt(p), tone);
@@ -134,31 +144,115 @@ namespace Tekton
                         face.CA = CornerOf(v.Edges[(ei + ne - 1) % ne], e, cornerR);
                         face.CB = CornerOf(e, v.Edges[(ei + 1) % ne], cornerR);
                     }
-                    Facade(mb, face, v.BaseY, v.Floor0, top, v.Open ? v.BaseY : v.Eave, ops, hp, r, res, hf, e.Kind == EdgeKind.Party ? null : rubble, dirt, tone);
+                    Facade(mb, face, v.BaseY, v.Floor0, top, v.Open ? v.BaseY : v.Eave, ops, hp, r, res, hf, e.Kind == EdgeKind.Party ? null : rubble, dirt, tone, halo);
                     if (eave) Eave(mb, e, v.Eave, r);
                     else if (e.Kind != EdgeKind.Party) Coping(mb, e, top, hp.ParapetThick, r);
                     if (e == galleryEdge) { Gallery(mb, e, v.Floor0 + floorH, v.Eave, ops, r); res.Gallery = V2.Lerp(e.A, e.B, 0.5); res.GalleryOut = e.Out; }
                 }
-                if (!v.Open) mb.Floor(Mat.Roof, Inset(v.Ring, 0.1), v.Eave);
+                if (!v.Open) RoofDeck(mb, v, noise, tone, Rng.For(b.Id, seed, Purpose.Props, 500 + vols.IndexOf(v)));
                 if (v.Pergola) Pergola(mb, v, Rng.For(b.Id, seed, Purpose.Structure, 900 + vols.IndexOf(v)));
             }
 
             // one displacement field for the whole building: a lean towards the centre, a bulge at the foot,
             // soft lumps at two sizes, and a top line that sags and rises along the wall
             var c = Geo.Centroid(b.Ring);
+            var party = new List<Edge>(); foreach (var e in site.Edges) if (e.Kind == EdgeKind.Party && e.Length > 0.05) party.Add(e);
+            var shared = new ValueNoise(seed ^ 0x9A77UL);   // the same for every house, so neighbours move together at their joint
             Displace(mb, start, p =>
             {
+                double pd = 1e9; var p2 = new V2(p.X, p.Z); foreach (var e in party) pd = Math.Min(pd, Geo.SegDist(p2, e.A, e.B, out _));
+                double free = Clamp01(pd / 0.8); free = free * free * (3 - 2 * free);
                 double above = p.Y - hf.At(new V2(p.X, p.Z));
                 var h = new V2(c.X - p.X, c.Y - p.Z); var inward = h.Len > 0.5 ? h.Norm : new V2(0, 0);
                 double bat = hp.Batter * Math.Max(-0.4, above) - hp.Bulge * Math.Pow(Clamp01(1 - above / (footH + 0.5)), 1.5);
                 double lx = (noise.At3(p.X * 0.5, p.Y * 0.5, p.Z * 0.5) - 0.5) * 2, ly = (noise.At3(p.X * 0.5 + 31, p.Y * 0.5, p.Z * 0.5) - 0.5) * 2, lz = (noise.At3(p.X * 0.5, p.Y * 0.5 + 57, p.Z * 0.5) - 0.5) * 2;
                 double mx = (noise.At3(p.X * 1.3 + 7, p.Y * 1.3, p.Z * 1.3) - 0.5) * 2, mz = (noise.At3(p.X * 1.3, p.Y * 1.3 + 23, p.Z * 1.3) - 0.5) * 2;
-                double sag = ((noise.At(p.X * 0.45 + 5, p.Z * 0.45) - 0.5) * 2 * hp.Sag + (noise.At(p.X * 1.6 + 9, p.Z * 1.6) - 0.5) * 0.04) * Clamp01((above - 1.0) / 1.6);
+                double sag = ((noise.At(p.X * 0.45 + 5, p.Z * 0.45) - 0.5) * 2 * hp.Sag + (noise.At(p.X * 1.6 + 9, p.Z * 1.6) - 0.5) * 0.08) * Clamp01((above - 1.0) / 1.6);
                 double m = hp.Lumps * 0.8;
-                return new V3(inward.X * bat + lx * hp.Lumps + mx * m, ly * hp.Lumps * 0.6 + sag, inward.Y * bat + lz * hp.Lumps + mz * m);
+                // at a joint both houses follow one shared wander, so the line between them is closed and never straight
+                double jx = (shared.At3(p.X * 0.7, p.Y * 0.9, p.Z * 0.7) - 0.5) * 0.09 * (1 - free), jz = (shared.At3(p.X * 0.7 + 40, p.Y * 0.9, p.Z * 0.7) - 0.5) * 0.09 * (1 - free);
+                return new V3((inward.X * bat + lx * hp.Lumps + mx * m) * free + jx, ly * hp.Lumps * 0.6 + sag, (inward.Y * bat + lz * hp.Lumps + mz * m) * free + jz);
             });
             mb.Weights = p => new V3(0, 0, 0);
             return res;
+        }
+
+        /// The roof: packed earth that dips towards its middle and lies in soft hollows, with weights for the
+        /// look (R mud patch, G closeness to the parapet, B tone), and a few household things left on it.
+        static void RoofDeck(MeshBuilder mb, Volume v, ValueNoise nz, double tone, Rng r)
+        {
+            var ring = Geo.Ccw(Inset(v.Ring, 0.1)); var part = mb.Of(Mat.Roof); var up = new V3(0, 1, 0);
+            double Edge(V2 p) { double d = 1e9; for (int i = 0; i < ring.Count; i++) d = Math.Min(d, Geo.SegDist(p, ring[i], ring[(i + 1) % ring.Count], out _)); return d; }
+            V3 At(V2 p) { double d = Edge(p); return V3.Plan(p, v.Eave - 0.07 * Clamp01(d / 1.6) + (nz.At(p.X * 0.8 + 3, p.Y * 0.8) - 0.5) * 0.07 * Clamp01(d / 0.5)); }
+            void Add(V2 a, V2 b, V2 c, int depth)
+            {
+                double m = Math.Max((b - a).Len, Math.Max((c - b).Len, (a - c).Len));
+                if (m > 1.1 && depth < 6)
+                {
+                    var ab = V2.Lerp(a, b, 0.5); var bc = V2.Lerp(b, c, 0.5); var ca = V2.Lerp(c, a, 0.5);
+                    Add(a, ab, ca, depth + 1); Add(ab, b, bc, depth + 1); Add(ca, bc, c, depth + 1); Add(ab, bc, ca, depth + 1); return;
+                }
+                int i0 = part.P.Count;
+                foreach (var q in new[] { a, c, b })
+                {
+                    var p3 = At(q);
+                    part.P.Add(p3); part.N.Add(up); part.UV.Add(new V2(q.X, q.Y));
+                    part.W.Add(new V3(nz.At(q.X * 0.45 + 70, q.Y * 0.45), Clamp01(1 - Edge(q) / 0.9), tone));
+                }
+                part.Tri.Add(i0); part.Tri.Add(i0 + 1); part.Tri.Add(i0 + 2);
+            }
+            foreach (var t in MeshBuilder.Earcut(ring)) Add(ring[t.Item1], ring[t.Item2], ring[t.Item3], 0);
+
+            // things left on the roof: a jar or two by the parapet, rolled mats, a cloth with produce drying
+            if (Math.Abs(Geo.Area(ring)) < 14) return;
+            var c0 = Geo.Centroid(ring);
+            V2 Spot(double minEdge, double maxEdge)
+            {
+                for (int k = 0; k < 30; k++)
+                {
+                    var e = v.Edges[r.Int(v.Edges.Count)]; var q = V2.Lerp(e.A, e.B, r.Range(0.15, 0.85)) - e.Out * r.Range(minEdge + 0.4, maxEdge + 0.4);
+                    if (Geo.Inside(ring, q) && Edge(q) >= minEdge) return q;
+                }
+                return c0;
+            }
+            var saved = mb.Weights; mb.Weights = p => new V3(0, 0.3, 0);
+            if (r.Chance(0.55)) { int n = 1 + r.Int(2); var q = Spot(0.35, 0.6); for (int k = 0; k < n; k++) Props.Jar(mb, At(q + new V2(k * 0.55, r.Range(-0.2, 0.2))) - up * 0.02, r.Range(0.75, 1.05), r); }
+            if (r.Chance(0.4)) { var q = Spot(0.35, 0.7); Props.Basket(mb, At(q) - up * 0.01, r.Range(0.85, 1.1), r, r.Chance(0.5)); }
+            if (r.Chance(0.5))
+            {
+                // rolled reed mats lying against the parapet
+                int n = 1 + r.Int(3); var q = Spot(0.3, 0.45); var dir = new V2(r.Range(-1, 1), r.Range(-1, 1)).Norm; double len = r.Range(1.3, 1.9);
+                for (int k = 0; k < n; k++)
+                {
+                    var m = q + dir.Perp * (k * 0.2); if (!Geo.Inside(ring, m + dir * (len / 2)) || !Geo.Inside(ring, m - dir * (len / 2))) continue;
+                    double rad = r.Range(0.075, 0.1);
+                    Beam(mb, Mat.Reed, At(m - dir * (len / 2 + r.Range(-0.1, 0.1))) + up * rad, At(m + dir * (len / 2)) + up * rad, up, rad, rad, r, 0.006);
+                }
+            }
+            if (r.Chance(0.45))
+            {
+                // a cloth spread in the sun, with low heaps of produce on it
+                var q = Spot(0.9, 1.8); var dir = new V2(r.Range(-1, 1), r.Range(-1, 1)).Norm; var side = dir.Perp; double a = r.Range(0.7, 1.0), b2 = r.Range(0.5, 0.75);
+                var k0 = At(q); var u3 = V3.Plan(dir, 0); var s3 = V3.Plan(side, 0); int ng = 4; var grid = new V3[ng + 1, ng + 1];
+                for (int i = 0; i <= ng; i++) for (int j = 0; j <= ng; j++)
+                    {
+                        double fu = (double)i / ng * 2 - 1, fv = (double)j / ng * 2 - 1; var q2 = q + dir * (fu * a + r.Range(-0.03, 0.03)) + side * (fv * b2 + r.Range(-0.03, 0.03));
+                        grid[i, j] = At(q2) + up * (0.012 + r.Range(0, 0.012));
+                    }
+                bool okc = Geo.Inside(ring, q + dir * a + side * b2) && Geo.Inside(ring, q - dir * a - side * b2) && Geo.Inside(ring, q + dir * a - side * b2) && Geo.Inside(ring, q - dir * a + side * b2);
+                if (okc)
+                {
+                    for (int i = 0; i < ng; i++) for (int j = 0; j < ng; j++) QuadT(mb, Mat.Linen, grid[i, j], grid[i + 1, j], grid[i + 1, j + 1], grid[i, j + 1], up);
+                    int heaps = 2 + r.Int(3);
+                    for (int k = 0; k < heaps; k++)
+                    {
+                        var hq = q + dir * (r.Range(-0.6, 0.6) * a) + side * (r.Range(-0.5, 0.5) * b2); double hr = r.Range(0.12, 0.2);
+                        var prof = new List<V2> { new V2(hr, 0), new V2(hr * 0.8, hr * 0.22), new V2(hr * 0.45, hr * 0.4), new V2(0.005, hr * 0.48) };
+                        mb.Lathe(k % 2 == 0 ? Mat.Basket : Mat.Pottery, At(hq) + up * 0.02, prof, 9, r.Range(0, 3));
+                    }
+                }
+            }
+            mb.Weights = saved;
         }
 
         static double Wide(Edge e) => e.Street != null ? e.Street.Width : 0;
@@ -414,7 +508,7 @@ namespace Tekton
 
         // ---- walls ----
         static void Facade(MeshBuilder mb, Face f, double y0, double floor0, double y1, double deck, List<Opening> ops, HouseParams hp, Rng r, HouseResult res, HeightField hf,
-            Func<V3, double> rubble, Func<V3, double> dirt, double tone)
+            Func<V3, double> rubble, Func<V3, double> dirt, double tone, Func<V3, double> halo = null)
         {
             var e = f.E; var dir = e.Dir; var o = e.Out; double L = f.L, step = hp.RenderProud;
             V3 Pt(double u, double y, double off) => f.Pt(u, y, off);
@@ -456,7 +550,7 @@ namespace Tekton
                 var p = Pt(u, v, off);
                 // the true outward direction here: it turns with the rounded corners
                 var tu = Pt(Math.Min(L, u + 0.01), v, off) - Pt(Math.Max(0, u - 0.01), v, off); var nn = V3.Cross(tu, up); if (V3.Dot(nn, outward) < 0) nn = nn * -1;
-                part.P.Add(p); part.N.Add(nn.Len > 1e-9 ? nn.Norm : outward); part.UV.Add(new V2(f.UvU + u, v)); part.W.Add(new V3(wr, dirt(p), tone));
+                part.P.Add(p); part.N.Add(nn.Len > 1e-9 ? nn.Norm : outward); part.UV.Add(new V2(f.UvU + u, v)); part.W.Add(new V3(wr == 0 && halo != null && rubble != null ? 0.2 * halo(p) : wr, dirt(p), tone));
             }
             // a fan of facade points (u, v) at one depth, facing outward
             void Poly(bool bedSide, params (double u, double v, double f)[] q)
@@ -471,7 +565,9 @@ namespace Tekton
                 {
                     // hair-thin slivers (under a square centimetre) are left out: they turn over when the wall is displaced
                     double ta = Math.Abs((q[k].u - q[0].u) * (q[k + 1].v - q[0].v) - (q[k].v - q[0].v) * (q[k + 1].u - q[0].u)) / 2;
-                    if (ta < 1e-4) continue;
+                    double du1 = q[k].u - q[0].u, dv1 = q[k].v - q[0].v, du2 = q[k + 1].u - q[0].u, dv2 = q[k + 1].v - q[0].v, du3 = q[k + 1].u - q[k].u, dv3 = q[k + 1].v - q[k].v;
+                    double longest = Math.Max(du1 * du1 + dv1 * dv1, Math.Max(du2 * du2 + dv2 * dv2, du3 * du3 + dv3 * dv3));
+                    if (ta < 1e-4 || ta < 0.025 * longest) continue;
                     part.Tri.Add(i0); part.Tri.Add(i0 + (ccw ? k : k + 1)); part.Tri.Add(i0 + (ccw ? k + 1 : k));
                 }
             }
@@ -711,7 +807,8 @@ namespace Tekton
                 {
                     int j = (i + 1) % 8; double ua = uo + L * k / n, ub = uo + L * (k + 1) / n;
                     var q = new[] { rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i] };
-                    var uv = new[] { new V2(ua, vo + vp[i]), new V2(ua, vo + vp[i + 1]), new V2(ub, vo + vp[i + 1]), new V2(ub, vo + vp[i]) };
+                    // the look's timber scan has its grain along v
+                    var uv = new[] { new V2(vo + vp[i], ua), new V2(vo + vp[i + 1], ua), new V2(vo + vp[i + 1], ub), new V2(vo + vp[i], ub) };
                     var nrm = V3.Cross(q[1] - q[0], q[3] - q[0]); bool flip = V3.Dot(nrm, (q[0] + q[1]) * 0.5 - mids[k]) < 0;
                     int i0 = part.P.Count;
                     for (int t = 0; t < 4; t++) { part.P.Add(q[t]); part.N.Add(flip ? nrm.Norm * -1 : nrm.Norm); part.UV.Add(uv[t]); var w = saved(q[t]); part.W.Add(new V3(0, w.Y, 0)); }
