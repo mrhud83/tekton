@@ -59,6 +59,8 @@ namespace Tekton
                 if (civic != null)
                 {
                     res.Houses++;
+                    foreach (var q in civic.Anchors)
+                        res.Placed.Add(new Placed { Kind = q.kind == "stone" ? "standing" : q.kind, At = q.at, Yaw = q.yaw, Scale = q.scale, Pick = Rng.For(b.Id, seed, Purpose.Props, res.Placed.Count).Int(1000) });
                     foreach (var d in civic.Doors) { doors.Add((d.at, d.outward, d.width, b)); res.Doors.Add((d.at, d.outward, d.width, b.Id)); }
                     continue;
                 }
@@ -82,6 +84,7 @@ namespace Tekton
             gf.Build(mb); res.Ground = gf.Height;
             land.Build(mb);
             land.Citadel(mb);
+            foreach (var q in land.Boats) res.Placed.Add(new Placed { Kind = q.Kind, At = q.At, Yaw = q.Yaw, Scale = q.Scale, Pick = res.Placed.Count });
             double hw = w / 2;
             V3 OnGround(V2 p, double lift = 0) => new V3(p.X, gf.Height(p) + lift, p.Y);
 

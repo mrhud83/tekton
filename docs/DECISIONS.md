@@ -47,3 +47,112 @@ The owner: "we don't need to think of this as troy. this is ancient greece".
 
 The owner: "if anything looks too digital or straight or awkward you need to adjust and make it feel
 organic, natural. nothing out of place". Every frame is checked for this before it counts as done.
+
+## Closer to the world of Earthsea (owner, 2026-12-22)
+
+The owner: "we are adjusting the general idea to fit more with the world of earthsea".
+
+Our reading, until the owner says otherwise:
+
+- It blends with ancient Greece; it does not replace it. Market stays the bar for the streets.
+- We take the feeling: an archipelago of many isles, small harbours and boats, sea light, mist and
+  weather, weathered stone and timber, and a quiet sense of old magic.
+- The world stays our own. No names, places, maps, characters, runes or scenes from the books, their
+  illustrations or their adaptations.
+- Fiction still lives beyond the map. The mapped streets and buildings stay true.
+
+## Mist, closer to the land, and learning magic (owner, 2026-12-22)
+
+The owner: "yes, lots of mist - resuse all the ancient greece to feel more in line with earthsea";
+"everything is still closer to the land, more organic, more free....but with some magic here and
+there"; "you are learning magic".
+
+- This confirms the blend: everything built for ancient Greece stays and is reshaped to that feeling.
+- **Mist is a main element**: over the sea, between the isles, in the hollows and drifting into the
+  town's edges. The clear late-morning light of Market stays as a second weather, and it is still the
+  light we calibrate materials against.
+- **Closer to the land**: buildings grow out of rock and slope, roofs and walls follow the ground,
+  paths wander, planting is looser and wilder. Mapped streets and outlines stay where the map has them.
+- **Magic here and there**: rare and quiet, never a spectacle. Our reading: a faint light in the mist,
+  an old standing stone, a lamp burning where nobody is.
+- **You are learning magic**: our reading is that the player is a newcomer who slowly learns magic, so
+  the quiet signs are things to notice and come to understand. The magic is our own design. The look
+  comes first; no play systems are built yet.
+
+## A humble village, shared with other learners (owner, 2026-12-22)
+
+The owner: "you are in a humble greek-inspired village. fellow players are also experimenting with
+magic for better or for worse".
+
+- Home is a humble village. Palaces and temples are rare landmarks, kept to the map's biggest buildings.
+- Other players share the world and their magic can go well or badly. Our reading: its results can
+  leave marks on the place, so the look should allow for places touched by magic, good and bad.
+- Open: how other players appear. The standing rule is no animated people. The owner decides later
+  between visible figures and only the traces their magic leaves.
+
+## An island, and mystery over grandeur (owner, 2026-12-22)
+
+The owner: "don't worry too much about temples and the like. we are on an island in a fantasy world.
+design them with an air of mystery - ancient, overgrown, perhaps. the more mysterious the better".
+
+- The player's land is an island: beyond the map there is shore and sea on every side.
+- This replaces "design them epically". Temples and palaces are low priority and rare; those that
+  exist are ancient, part-ruined, overgrown and mysterious, and so is the citadel.
+- The effort goes into the island, the village and the mist.
+
+## What the game is about (owner, 2026-12-22): for later, the look comes first
+
+The owner: "the game is about practice, learning, becoming wise. and then being challenged when you
+have enough skills to meet the moment. your island is ambushed, there's a dragon, etc"; then "but keep
+focusing on the look, that greek mythological/earthsea look".
+
+- Long quiet stretches of practice, then a moment that tests what you have learned. Nothing of this is
+  built yet; it only shapes the island: a harbour raiders could enter, crags and ruins a dragon could claim.
+- Creatures and events will be our own designs. Our reading: a dragon is an exception to "no animals".
+- The focus is the look: Greek myth and the feeling of Earthsea.
+
+## Humble, charged with magic, and the map dreamed anew (owner, 2026-12-22)
+
+The owner: "make the village you live in humble of origin. no palaces. just humble mysterious
+temple-like structures here and there where it makes sense"; "this should all be about atmoshpere and
+the feeling of magic electric in the air (but no corny things buzing around, i just mean the
+asthetics)"; "be ultra-creative about transforming the map you have into the map you wish you had".
+
+- No palaces at all. Big map buildings become humble village things: barns, boat sheds, storehouses,
+  walled yards. A few small, old, mysterious shrines stand where they make sense, always on a mapped
+  building.
+- Magic is in the air, not in objects flying about: light, colour, mist, stillness, wet stone.
+  Nothing hovers, sparkles or buzzes.
+- Every real thing on the map becomes its island self: a main road an old processional way or a dry
+  stream bed, a car park a misty meadow with a standing stone, a turning circle a threshing floor, a
+  roundabout a grove, a drain a stream. Streets and outlines stay where the map has them, so players
+  recognise their own neighbourhood.
+
+## The great chart (owner, 2026-12-22)
+
+The owner: "there should be an even larger map that is inspired by LOTR and Eathsea, the fantastical map".
+
+- Beyond the home island lies a whole archipelago, shown as a hand-drawn chart. The player's
+  neighbourhood is one small, humble island on it. We take the scale and wonder only; every name,
+  coast and symbol is our own.
+
+## Home is a home (owner, 2026-12-22)
+
+The owner: "your home should be designed as a home, but all the other structures are up for creative
+interpretation".
+
+- The player's own building always reads as a humble, lived-in home on its real outline: door, hearth,
+  stores, small yard. It comes from House.cs, never from the shrine or barn designs.
+- Every other mapped building may become something stranger, as long as it stands where the map has one.
+
+## Everything can be changed, and you travel far (owner, 2026-12-22)
+
+The owner: "you must remember that everything in this world can be demolished, that magic can change so
+many different things, and that you must grow with this game, go on missions, etc. you might start at
+your home but drift far from it eventually".
+
+- Every wall, tree and stretch of ground must be able to break, burn, flood, heal or be changed by
+  magic, and stay that way. So the world is the seed plus a saved list of changes, never baked in.
+- The player starts at home, grows over time, and goes on missions far across the archipelago. The
+  generator must be able to build places with no real map beneath them.
+- The look still comes first; nothing built now may rule this out.

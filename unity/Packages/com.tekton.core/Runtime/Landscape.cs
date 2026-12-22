@@ -12,7 +12,7 @@ namespace Tekton
     ///  - the sea ahead and on the built side, below every height the map holds, with islands and a far
     ///    coast across the water.
     /// The land mesh carries weights for one blended material: x rock, y bush, z tone.
-    public sealed class Landscape
+    public sealed partial class Landscape
     {
         readonly HeightField hf; readonly Plan plan; readonly V2 c, ax, side; readonly double R, g0; readonly ValueNoise nz; readonly Rng r; readonly ulong seed;
         /// The radius Town.cs builds the simplified town to. The fiction does not start here: it starts at
@@ -51,7 +51,9 @@ namespace Tekton
                 if (deg <= 30 && Skyline(deg * Deg) < 2 * Deg) run++;
                 else { if (run > gap) { gap = run; gapEnd = deg - 1; } run = 0; }
             }
-            if (gap >= 6) bearing = (gapEnd - (gap - 1) / 2.0 + 1) * Deg;
+            // With a gap, its built-side two thirds are the street's view to the sea (docs/LANDSCAPE.md) and
+            // the crag stands at its open-side end, far enough over that its sea cliff edges the view.
+            if (gap >= 6) { corr0 = (gapEnd - gap + 1) * Deg; corr1 = (gapEnd - gap / 3.0) * Deg; bearing = corr1 + 17 * Deg; }
             else for (int deg = -3; deg <= 30; deg++)
                 {
                     double win = 0; for (int k = -4; k <= 4; k++) win = Math.Max(win, Skyline((deg + k) * Deg));
@@ -86,6 +88,7 @@ namespace Tekton
             // the gate looks to the landward saddle: round the open side, away from the sea
             // (crag angles: 0 along `tang`, -90 degrees toward the eye)
             gateAng = Math.Atan2(-0.3, V2.Dot(side, tang) > 0 ? 0.95 : -0.95);
+            MakeIsles(); FindHarbour(); FindMagic();
             if (Environment.GetEnvironmentVariable("TEKTON_LAND_DEBUG") != null)
             {
                 for (int deg = -8; deg <= 34; deg += 2) Console.Error.WriteLine($"skyline {deg}: {Skyline(deg * Deg) / Deg:0.0}");
@@ -96,6 +99,7 @@ namespace Tekton
                 foreach (var st in plan.World.Streets) foreach (var q in st.Line) Check(q);
                 Console.Error.WriteLine($"mapped points with reshaped ground: {onMap} of {feats}");
                 Console.Error.WriteLine($"citadel file {CitadelAt.X - c.X:0.0} {CitadelTop - g0:0.0} {-(CitadelAt.Y - c.Y):0.0}");
+                Console.Error.WriteLine($"isles {isles.Count} arches {arches.Count} harbour {HarbourOn} corridor {corr0 / Deg:0.0}..{corr1 / Deg:0.0} magic {Magic.Count}");
                 Console.Error.WriteLine($"citadel bearing {bearing / Deg:0} gap {gap} skyline {sky / Deg:0.0} top +{CitadelTop - g0:0} m at {(CitadelAt - Eye).Len:0} m, rim {rimMin:0}-{rimMax:0}, ahead {Rim(ax):0}, sea {Sea - g0:0.0}, coast {coast:0}");
             }
         }
@@ -237,19 +241,11 @@ namespace Tekton
             // the sea: ahead and round the built side; the shore swings out round the crag's foot
             double open = OpenSea(phi, dist), seaSide = Math.Max(open, Bay(phi, dist));
             double shore = coast + 50 * (nz.At(phi * 2.2 + 40, 1.7) - 0.5) + 18 * (n1 - 0.5);
-            double drop = seaSide * S(0, shore + 40, x) * S(1.25, 2.2, e);
+            // (toward the open sea the crag's cliff stands straight out of the water; landward it keeps its slopes)
+            double drop = seaSide * S(0, shore + 40, x) * Lerp(S(1.25, 2.2, e), S(1.06, 1.28, e), open);
             land = Lerp(land, Sea - 22, drop);
-            // islands in the bay, and the far coast across the water
-            double isl = 0;
-            for (int i = 0; i < 3; i++)
-            {
-                double ib = CitadelBearing - (28 + 26 * i + 9 * Unit(i, 1)) * Deg, id = 2300 + 1500 * Unit(i, 2), ir = 420 + 380 * Unit(i, 3);
-                var ip = c + (ax * Math.Cos(ib) + side * Math.Sin(ib)) * id; double q = (p - ip).Len / ir;
-                if (q < 1.6) isl = Math.Max(isl, (1 - q * q * (0.6 + 0.8 * near)) * (60 + 90 * Unit(i, 4)));
-            }
-            double farCoast = open * S(6200, 9000, dist) * (90 + 520 * far);
-            land = Math.Max(land, Sea - 22 + Math.Max(isl * open * 1.4, farCoast));
-
+            if (HarbourOn) land = Cove(p, land);
+            // (the isles are their own meshes: Archipelago.cs)
             return hf.At(p) * (1 - k) + land * k;
         }
         double Unit(int i, int j) => new Rng(Rng.Hash($"isle|{seed}|{i}|{j}")).Next();
@@ -280,7 +276,7 @@ namespace Tekton
                     // upward faces: plan CCW order seen from above is clockwise in x-up-z (see Floor)
                     part.Tri.Add(q); part.Tri.Add(u2); part.Tri.Add(q2); part.Tri.Add(q); part.Tri.Add(u); part.Tri.Add(u2);
                 }
-            Crag(part); Scrub(mb); Boulders(mb);
+            Crag(part); Scrub(mb); Boulders(mb); BuildIsles(mb); Harbour(mb); BuildMagic(mb);
             // the sea, to beyond the horizon of the highest camera
             var sp = mb.Of("sea"); int j0 = sp.P.Count; double big = 60000;
             foreach (var (x, y) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }) { sp.P.Add(new V3(c.X + x * big, Sea, c.Y + y * big)); sp.N.Add(new V3(0, 1, 0)); sp.UV.Add(new V2(x * big, y * big)); sp.W.Add(new V3(0, 0, 0)); }
@@ -332,8 +328,8 @@ namespace Tekton
                         double dist = (p - c).Len; if (dist > reach) continue;
                         double x = dist - Rim(p - c); if (x < r0 || x >= r1) continue;
                         double h = Height(p); if (h < Sea + 1.5) continue;
-                        if (CragE(p, out _) < 1.04) continue;
-                        double drift = S(0.36, 0.6, 0.7 * nz.At(p.X / 70 + 31, p.Y / 70) + 0.3 * nz.At(p.X / 22, p.Y / 22 + 13)) * 0.9 + 0.08;
+                        if (CragE(p, out _) < 1.04 || InCorridor(p, 2.5 * Deg) || HarbourOn && (p - HarbourAt).Len < 75 || ringOn && (p - ringAt).Len < 13) continue;
+                        double drift = S(0.43, 0.66, 0.7 * nz.At(p.X / 70 + 31, p.Y / 70) + 0.3 * nz.At(p.X / 22, p.Y / 22 + 13)) * 0.9 + 0.025;
                         var nrm = Normal(p, h); double steep = 1 - nrm.Y;
                         drift *= S(0.42, 0.2, steep);
                         if (dist > 900) drift *= 900 / dist * (900 / dist);   // a map that reaches far leaves a wide band: thin it, the count stays bounded
@@ -342,29 +338,29 @@ namespace Tekton
                         // a clump: one to three smaller bushes grown into the first
                         // (near the street's eye a bush is a heap of five to eight such lumps, so it never reads as one dome)
                         bool near = full && (p - Eye).Len < 320;
-                        if (full) for (int q = near ? 5 + rb.Int(4) : rb.Int(4); q > 0; q--)
+                        if (full) for (int q = near ? 3 + rb.Int(3) : rb.Int(3); q > 0; q--)
                             {
                                 var p2 = p + new V2(rb.Range(-2.6, 2.6), rb.Range(-2.6, 2.6));
                                 Bush(part, new V3(p2.X, Height(p2), p2.Y), size * rb.Range(0.7, 1.5), Math.Max(0, Math.Min(1, tone + rb.Range(-0.2, 0.2))), rb.Range(0, 6.28), true, rb, (p2 - Eye).Len);
                             }
                     }
             }
-            Ring(6, 420, 5.5, true, Math.Min(rimMax + 420, 2600));
-            Ring(420, 1000, 10, false, Math.Min(rimMax + 1000, 3000));
+            Ring(6, 420, 6.5, true, Math.Min(rimMax + 420, 2600));
+            Ring(420, 1000, 13, false, Math.Min(rimMax + 1000, 3000));
         }
         /// The bush's outside: loose sprays of leaf standing off the dome at every angle, so its outline is
         /// ragged and light gets into it.
         static void Leaves(Part part, V3 at, double wide, double tall, V3 w, Rng rs, double eye)
         {
-            int n = (int)Math.Max(6, Math.Min(60, 60 * 110 / Math.Max(eye, 1))); double lean = rs.Range(0, 6.28), lop = rs.Range(0.0, 0.25);
+            int n = (int)Math.Max(4, Math.Min(34, 34 * 110 / Math.Max(eye, 1))); double lean = rs.Range(0, 6.28), lop = rs.Range(0.0, 0.25);
             for (int i = 0; i < n; i++)
             {
                 double a = rs.Range(0, 6.28), up = Math.Pow(rs.Next(), 0.8), flat = Math.Sqrt(Math.Max(0, 1 - up * up)), k = rs.Range(0.78, 1.12) * (1 + lop * Math.Cos(a - lean));
                 var o = new V3(Math.Cos(a) * flat * wide * k, up * tall * k, Math.Sin(a) * flat * wide * k);
-                var d = (o.Norm + new V3(rs.Range(-0.8, 0.8), rs.Range(-0.3, 0.9), rs.Range(-0.8, 0.8))).Norm;
-                var s = V3.Cross(d, new V3(rs.Range(-1, 1), rs.Range(-1, 1), rs.Range(-1, 1))).Norm; double len = wide * rs.Range(0.22, 0.45) * Math.Min(1.8, Math.Sqrt(60.0 / n)), hw = len * rs.Range(0.18, 0.34);
+                var d = (o.Norm * 0.6 + new V3(rs.Range(-0.8, 0.8), rs.Range(-0.2, 0.5), rs.Range(-0.8, 0.8))).Norm;   // sprays lie along the bush more than they stand off it
+                var s = V3.Cross(d, new V3(rs.Range(-1, 1), rs.Range(-1, 1), rs.Range(-1, 1))).Norm; double len = wide * rs.Range(0.3, 0.5) * Math.Min(1.8, Math.Sqrt(34.0 / n)), hw = len * rs.Range(0.4, 0.7);   // broad soft sprays, not spikes
                 var tint = new V3(w.X, w.Y, Math.Max(0, Math.Min(1, w.Z + rs.Range(-0.3, 0.3)))); int j = part.P.Count; var c0 = at + o;
-                foreach (var q in new[] { c0 - d * (len * 0.4) - s * hw * 0.5, c0 + s * hw, c0 + d * (len * 0.6), c0 - s * hw * 0.9 + d * (len * 0.1) }) { part.P.Add(q); part.N.Add(o.Norm); part.UV.Add(new V2(q.X, q.Z)); part.W.Add(tint); }
+                foreach (var q in new[] { c0 - d * (len * 0.4) - s * hw * 0.5, c0 + s * hw, c0 + d * (len * 0.6), c0 - s * hw * 0.9 + d * (len * 0.1) }) { part.P.Add(q); part.N.Add((o.Norm + new V3(0, 0.7, 0)).Norm); part.UV.Add(new V2(q.X, q.Z)); part.W.Add(tint); }
                 bool turn = V3.Dot(V3.Cross(part.P[j + 1] - part.P[j], part.P[j + 2] - part.P[j]), o) < 0;
                 part.Tri.Add(j); part.Tri.Add(turn ? j + 2 : j + 1); part.Tri.Add(turn ? j + 1 : j + 2); part.Tri.Add(j); part.Tri.Add(turn ? j + 3 : j + 2); part.Tri.Add(turn ? j + 2 : j + 3);
             }
@@ -400,7 +396,7 @@ namespace Tekton
                 double a = rs.Range(0, 2 * Math.PI), rr = Rim(new V2(Math.Cos(a), Math.Sin(a))) + 8 + 800 * rs.Next() * rs.Next(), size = rs.Range(1.2, 3.4) * (rs.Chance(0.12) ? 2.2 : 1), u = rs.Next(); ulong shape = rs.NextU();
                 var p = c + new V2(Math.Cos(a), Math.Sin(a)) * rr; double h = Height(p);
                 if (h < Sea + 0.5) continue;
-                double e = CragE(p, out _); if (e < 1.03) continue;
+                double e = CragE(p, out _); if (e < 1.03 || InCorridor(p, 1.5 * Deg)) continue;
                 double steep = 1 - Normal(p, h).Y;
                 double want = 0.10 + S(0.05, 0.3, steep) * 0.5 + S(3.2, 1.2, e) * 0.55;
                 if (u > want) continue;
