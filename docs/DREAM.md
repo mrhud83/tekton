@@ -56,8 +56,8 @@ A wall is a boundary, never a building. It follows a mapped road edge or lot rin
 - weaves 40 cm off its line and drifts up to 1.5 m away from the road, rises and sags, leans;
 - is gone for whole stretches (robbed long ago), is never shorter than 3 m (6 m on a road edge), and a
   road wall gives way where a lot's own wall runs beside it;
-- is two faces of big stones, a smaller course, a cope here and there, with stones missing above;
-- falls for whole stretches to a spill of stones on the downhill side, with the grass through them;
+- is two faces of big stones, a smaller course and a cope, with stones missing above; falls for
+  stretches to a spill of stones on the downhill side, with the grass through them;
 - stops, with a taller jamb stone and a chock, at every door way (the 14 m from each threshold out),
   every joining street, drive and path, every wall of a house and everything already standing;
 - has growth in runs at its foot, mostly on one side.
