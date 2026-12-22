@@ -156,3 +156,18 @@ your home but drift far from it eventually".
 - The player starts at home, grows over time, and goes on missions far across the archipelago. The
   generator must be able to build places with no real map beneath them.
 - The look still comes first; nothing built now may rule this out.
+
+## Order of work, forces and the journey (owner, 2026-12-22)
+
+The owner: "yes, everything needs a kind of simulation for all the basic forces"; "while we also nail
+down the look"; "the question is how we handle terrain and how far does your map go or should go. i
+figure it's a starting point and over time you go out on your journey and sleep in different
+environments perhaps"; "but we need to nail down the map and your home first"; "stop worrying about old
+town, just use my address for now".
+
+- First: the map and the player's home, together with the look. The owner's own home is the scene we
+  design and judge by, kept private. Old Town stays only as the public sample for tests.
+- Fire, water, wind, gravity, heat, growth and decay follow simple shared rules that magic pushes on.
+- Proposal for terrain: real ground for one to two kilometres around home, then our own coast, so the
+  map becomes one island. Beyond it, islands are generated from the seed as you near them. The size is
+  to be measured on a phone.
