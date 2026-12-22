@@ -72,7 +72,7 @@ class SunShadow:
         ok = (i >= 0) & (i < n) & (j >= 0) & (j < n); out = np.ones(len(p), "float32"); ii, jj = i[ok].astype(int), j[ok].astype(int)
         out[ok] = (p[ok] @ s.s > s.first[jj, ii] - 0.3); return out
 
-def heavy_sky(rgb, d, to_sun, seed=5):
+def heavy_sky(rgb, d, to_sun, seed=5, edge_sun=(1.5, 1.0, 0.58), disc=(1.0, 0.62, 0.32), light=1.0):
     """Torn cloud over the plain sky: dark bellies, edges lit towards the sun. d (n, 3) view directions."""
     import numpy as np
     up = np.maximum(d[:, 2], 0.02); q = np.stack([d[:, 0] / (up + 0.10), d[:, 1] / (up + 0.10), np.zeros(len(d))], -1).astype("float32")
@@ -80,11 +80,11 @@ def heavy_sky(rgb, d, to_sun, seed=5):
     q[:, 0] += 0.6 * _noise(q * 1.3 + 4, seed + 9); n = fbm(q); toward = np.array([to_sun[0], to_sun[1], 0.0], "float32"); lit = np.clip((n - fbm(q + toward * 0.10)) * 7 + 0.35, 0, 1)
     c = np.clip((n - 0.36) / 0.26, 0, 1); c = (c * c * (3 - 2 * c))[:, None] * np.clip(d[:, 2:3] * 9, 0, 1)
     s = np.clip(d @ np.asarray(to_sun, "float32"), 0, 1)[:, None]
-    belly = np.array([0.115, 0.155, 0.18], "float32"); edge = np.array([0.62, 0.60, 0.55], "float32") * (1 - s ** 3) + np.array([1.5, 1.0, 0.58], "float32") * s ** 3
-    sky = rgb + np.array([1.0, 0.62, 0.32], "float32") * (0.55 * s ** 10 + 0.9 * s ** 90)
+    belly = np.array([0.115, 0.155, 0.18], "float32"); edge = np.array([0.62, 0.60, 0.55], "float32") * (1 - s ** 3) + np.array(edge_sun, "float32") * s ** 3
+    belly, edge = belly * light, edge * light; sky = rgb + np.array(disc, "float32") * light * (0.55 * s ** 10 + 0.9 * s ** 90)
     return sky * (1 - c * 0.93) + (belly + (edge - belly) * (lit[:, None] ** 1.6) * (0.35 + 0.65 * s)) * c * 0.93
 
-def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(0, 0), clouds=False, shadow=None, hearths=()):
+def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(0, 0), clouds=False, shadow=None, hearths=(), lamps=()):
     """rgb (h,w,3) linear; pos (h,w,3) world hit points, z up; cover (h,w) 1 where something was hit;
     eye (3,); rays (h,w,3) unit view directions; to_sun (3,) unit. Returns the frame in mist."""
     import numpy as np
@@ -120,11 +120,23 @@ def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(
     s = np.clip(d @ np.asarray(to_sun, "float32"), 0, 1)[:, None] ** M["glow_power"] * M["glow_amount"] + M["glow_base"]
     air = np.array(M["color"], "float32") * (full - lit * np.minimum(s, 1)) + np.array(M["glow"], "float32") * s * lit
     base = rgb.reshape(-1, 3)
-    if clouds: base = np.where(cov[:, None] < 0.999, base * cov[:, None] + heavy_sky(base, d, to_sun) * (1 - cov[:, None]), base)
+    if clouds: base = np.where(cov[:, None] < 0.999, base * cov[:, None] + heavy_sky(base, d, to_sun, edge_sun=M.get("sky_edge", (1.5, 1.0, 0.58)), disc=M.get("sky_sun", (1.0, 0.62, 0.32)), light=M.get("sky_light", 1.0)) * (1 - cov[:, None]), base)
     out = base * T + air
+    for at_, s_ in lamps:
+        if np.hypot(at_[0] - eye[0], at_[1] - eye[1]) < 140: out = _halo(out, at_, s_, eye, d, np.where(cov > 0.5, hit, 400.0), M)
     for i, h0 in enumerate(hearths):
         if np.hypot(h0[0] - eye[0], h0[1] - eye[1]) < 160: out = _smoke(out, h0, eye, d, np.where(cov > 0.5, hit, 1e6), to_sun, M, i, gaps, shift)
     return out.reshape(h, w, 3)
+
+def _halo(rgb, at, strength, eye, d, hit, M, soft=0.35):
+    """The glow a small fire makes in the fog around it. Light falls off with the square of distance and each
+    metre of fog scatters a share of it, so along a ray the sum has an exact answer (an arctangent): bright
+    and tight near the flame, wide and faint around it, cut off by whatever solid thing stands in the way."""
+    import numpy as np
+    q = np.asarray(at, "float32") - eye; m = d @ q; h = np.sqrt(np.maximum((q @ q) - m * m, 0) + soft * soft)
+    air = M["drift"][0] * math.exp(-max(at[2], 0) / (2.2 * M["drift"][1])) * 0.8 + M["sea"][0]
+    g = strength * 0.55 * air * (np.arctan((hit - m) / h) + np.arctan(m / h)) / h * math.exp(-float(np.linalg.norm(q)) * air * 0.6)
+    return rgb + np.maximum(g, 0)[:, None] * np.array([1.0, 0.46, 0.15], "float32")
 
 def _smoke(rgb, at, eye, d, hit, to_sun, M, i, gaps, shift):
     """A thin thread of hearth smoke: rises, leans with a breath of wind, widens, breaks up and is gone by 14 m.
