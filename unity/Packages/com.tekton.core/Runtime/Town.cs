@@ -85,12 +85,12 @@ namespace Tekton
 
             // ---- loose rock, graded: boulders on the verges, cobbles at the track's edge and the wall bases, gravel ----
             var boulders = new List<V2>();
-            for (int k = 0; k < 64; k++)
+            for (int k = 0; k < 50; k++)
             {
                 var p = OnLine(rf.Range(slice.S0 - 20, slice.S1 + 20), (rf.Chance(0.5) ? 1 : -1) * (hw + rf.Range(0.2, 4.5)));
                 if (!Free(slice, p, 0.9) || gf.At(p).Track > 0.05) continue;
-                double size = rf.Range(0.35, 0.8) * (rf.Chance(0.35) ? 1.8 : 1);
-                Props.Rock(mb, OnGround(p), size, rf, 11, 6, 0.3, rf.Range(0.55, 0.9)); boulders.Add(p);
+                double size = rf.Range(0.35, 0.8) * (rf.Chance(0.3) ? 1.8 : 1);
+                Props.Boulder(mb, gf, p, size, rf, rf.Range(0.55, 0.9)); boulders.Add(p);
                 int nn = 2 + rf.Int(5);
                 for (int q = 0; q < nn; q++)
                 {

@@ -173,11 +173,11 @@ def ground(mat):
     rotations and offsets mixed by a world noise, all relief comes from the blended heights (so a
     rotated sample still lights correctly), and value and warmth drift at 3, 14 and 40 m.
     """
-    ANCHOR.setdefault("slab", (184, 171, 150)); SRC.setdefault("slab", "rock_boulder_dry")
+    ANCHOR.setdefault("slab", (194, 181, 160)); SRC.setdefault("slab", "rock_boulder_dry")
     ANCHOR.setdefault("earth", (160, 138, 112)); SRC.setdefault("earth", "baseball_playground")
     ANCHOR.setdefault("verge2", (150, 132, 110)); SRC.setdefault("verge2", "rocks_ground_06")
     ANCHOR.setdefault("gravel", (174, 152, 128)); SRC.setdefault("gravel", "rocky_trail")
-    ANCHOR.setdefault("lane", (188, 165, 140)); SRC.setdefault("lane", "baseball_playground")
+    ANCHOR.setdefault("lane", (190, 164, 138)); SRC.setdefault("lane", "baseball_playground")
     g = G(mat); w = g.attr()
     def weight(ch):
         """The OBJ importer reads vertex colours as sRGB and hands them over linear: undo that, so
@@ -217,14 +217,17 @@ def ground(mat):
 
     # the lane: packed dust, stones showing on the crown and the track's edges, paler wheel paths
     crown = mul(R, (g.math("SUBTRACT", 1.0, mul(B, 0.85)), 0))
-    stony = sm(add(mul(crown, 0.3), nz(0.55, 3.0, 5.0), mul(agg_h, 0.25)), 0.9, 1.08)
+    stony = sm(add(mul(crown, 0.3), nz(0.55, 3.0, 5.0), mul(agg_h, 0.25)), 0.8, 0.95)
     # grit through the dust everywhere, loose stones where the mask opens
     grit = (g.math("MAXIMUM", stony, 0.3), 0)
     road = g.mix(grit, dust, agg); road_m = fmix(grit, dust_m, agg_m)
     paths = mul(B, 0.55)
     road = g.mix(paths, (road, "Result"), (lin(206), lin(186), lin(158), 1))
     # the verges: stony dry ground in two kinds, coming in over the lane's edge by height
-    vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.52, 0.66)
+    cam = g.node("ShaderNodeCameraData"); dist = (cam, "View Distance")
+    vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", nz(0.045, 2.0, 14.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.52, 0.66)
+    # from far off the stony patches thin out to plain earth: their stones are too small to carry there
+    vkind = mul(vkind, (g.math("SUBTRACT", 1.0, mul(sm(dist, 45.0, 120.0), 0.75)), 0))
     vcol = g.mix(vkind, verge, scree); v_m = fmix(vkind, verge_m, scree_m); v_h = fmix(vkind, verge_h, scree_h)
     vmask = sm(add(Gn, mul((g.math("SUBTRACT", nz(0.9, 3.0, 7.0), 0.5), 0), 0.9)), 0.4, 0.62)
     base = g.mix(vmask, (road, "Result"), (vcol, "Result")); base_m = fmix(vmask, road_m, v_m)
@@ -248,7 +251,7 @@ def ground(mat):
     rough = fmix(rmask, 0.94, 0.84); g.link(rough[0], rough[1], g.bsdf, "Roughness")
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.25
     # relief in metres; it fades with distance where it would only alias
-    cam = g.node("ShaderNodeCameraData"); near = g.math("SUBTRACT", 1.0, sm((cam, "View Distance"), 18.0, 60.0))
+    near = g.math("SUBTRACT", 1.0, sm(dist, 18.0, 60.0))
     b = g.node("ShaderNodeBump", in_Distance=1.0); g.link(h_m[0], h_m[1], b, "Height"); g.link(near, 0, b, "Strength")
     g.link(b, 0, g.bsdf, "Normal")
 
