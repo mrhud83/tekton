@@ -189,6 +189,14 @@ namespace Tekton
             var turfAt = new List<V2> { OnLine(slice.S0 + 4, 0) };
             foreach (var d in doors) if (d.b != null && d.b.Id == slice.HomeId) turfAt.Add(new V2(d.at.X, d.at.Z) + new V2(d.outward.X, d.outward.Z) * 5);
             foreach (var tp in turfAt) Turf(mb, slice, seed, gf, tp, 14);
+            if (slice.HomeId != null && turfAt.Count > 1)
+            {   // the lane given back to the land (Lanes.cs): standing water in the hollows, stone in the stony stretches, deep grass off the track
+                bool DoorWay(V2 p, double reach, double pad) { foreach (var d in doors) { var a = new V2(d.at.X, d.at.Z); if (Geo.SegDist(p, a, a + new V2(d.outward.X, d.outward.Z) * reach, out _) < d.width / 2 + pad) return true; } return false; }
+                var pools = gf.Pools(mb, turfAt[1], 48, 18, p => Free(slice, p, 1.0) && !DoorWay(p, 3.0, 1.6));
+                foreach (var q in pools) res.KeepOut.Add((q.at, Math.Max(0.5, q.radius * 0.7)));
+                LaneStone(mb, slice, seed, gf, flags);
+                Meadow(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 0.8));
+            }
             res.KeepOut.Add((olive, 1.1)); res.KeepOut.Add((stallAt, 2.4)); foreach (var q in boulders) res.KeepOut.Add((q, 0.45));
             Dream.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);
             Overgrowth.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);   // trees, climbers, undergrowth (Overgrowth.cs)
@@ -285,6 +293,22 @@ namespace Tekton
                 var p = new V2(q.At.X, q.At.Z);
                 if (q.Kind == "grass") { Plants.Tuft(mb, new V3(p.X, gf.Height(p) - 0.02, p.Y), 0.4 * q.Scale, r); continue; }
                 q.At = new V3(p.X, q.At.Y - hf.At(p) + gf.Height(p), p.Y);      // from the raw terrain to the finished ground
+                if (q.Kind == "rock")
+                {
+                    // a big stone never stands in the way out of a door, nor in the long look from the home's door
+                    bool inWay = false;
+                    foreach (var d in res.Doors) { var a = new V2(d.at.X, d.at.Z); var o = new V2(d.outward.X, d.outward.Z); bool mine = d.id == slice.HomeId; if (Geo.SegDist(p, a, a + o * (mine ? 26 : 11), out _) < (mine ? 5.5 : 2.6) + q.Scale) { inWay = true; break; } }
+                    if (inWay) continue;
+                    // it has lain here long: rank grass and small stones gathered at its foot, thickest on one side
+                    double foot = 0.55 * q.Scale + 0.25, a0 = r.Range(0, 6.28); int n = 7 + r.Int(6);
+                    for (int k = 0; k < n; k++)
+                    {
+                        double a = a0 + r.Range(-1.5, 1.5) * (k < n * 2 / 3 ? 1 : 2.1), d = foot * r.Range(0.85, 1.5); var t = p + new V2(Math.Cos(a), Math.Sin(a)) * d;
+                        if (gf.At(t).Track > 0.2) continue;
+                        if (k % 3 == 2) Props.Rock(mb, new V3(t.X, gf.Height(t) + 0.01, t.Y), r.Range(0.05, 0.16), r, 7, 4);
+                        else Plants.Tuft(mb, new V3(t.X, gf.Height(t) - 0.02, t.Y), r.Range(0.16, 0.34), r, 0.5, gf.Height);
+                    }
+                }
                 res.Placed.Add(q);
             }
         }
@@ -302,7 +326,7 @@ namespace Tekton
             {
                 var q = Pick(hw + 1.5, out _); double size = r.Range(0.012, 0.05), keep = r.Next();
                 if (nz.At(q.X * 0.45, q.Y * 0.45) * nz.At(q.X * 1.7 + 3, q.Y * 1.7) < 0.22) continue;
-                var g = gf.At(q); if (keep < g.Rut * 0.9 || !Free(slice, q, 0.03)) continue;
+                var g = gf.At(q); if (keep < g.Rut * 0.9 || g.Track > 0.35 + 0.3 * keep || !Free(slice, q, 0.03)) continue;   // feet clear the worn track of loose stone
                 Props.Rock(mb, new V3(q.X, g.H + size * 0.1, q.Y), size, r, 5, 3, 0.2, 0.7);
             }
             for (int k = 0; k < 260; k++)
@@ -351,7 +375,9 @@ namespace Tekton
             for (int k = 0; k < 52000; k++)
             {
                 double rad = reach * Math.Pow(r.Next(), 0.62), ang = r.Range(0, 6.2832); var p = at + new V2(Math.Cos(ang), Math.Sin(ang)) * rad;
-                double pick = r.Next(), kind = r.Next();
+                double pick = r.Next(), kind = r.Next(), fray = r.Next();
+                // no rim: the sward thins out raggedly, far in one place and near in another
+                if (rad > reach * (0.55 + 0.45 * nz.At(p.X * 0.13 + 7, p.Y * 0.13)) * (0.45 + 0.55 * fray)) continue;
                 var g = gf.At(p); if (g.Track > 0.55) continue;
                 // thick in the heart of a damp patch, ragged and thin at its edge; a little everywhere off the track
                 double d = g.Damp + (nz.At(p.X * 1.3, p.Y * 1.3) - 0.5) * 0.7 + (nz.At(p.X * 5.5 + 3, p.Y * 5.5) - 0.5) * 0.45 - g.Track * 0.8;
@@ -385,6 +411,49 @@ namespace Tekton
             }
         }
 
+        /// Stone in the stretches of the hero lane that are stone-set (fitted flags across the track) or bare rock
+        /// (the bedrock showing in the track, in patches).
+        static void LaneStone(MeshBuilder mb, Slice slice, ulong seed, GroundField gf, List<(V2 p, double r)> placed)
+        {
+            var st = slice.Street; var r = Rng.For("lanestone:" + st.Id, seed, Purpose.Wear); var nz = new ValueNoise(seed ^ 0x57E7); double len = Geo.Length(st.Line);
+            for (double s = Math.Max(0, slice.S0 - 40); s < Math.Min(len, slice.S1 + 40); s += r.Range(0.35, 0.8))
+            {
+                var ls = gf.StretchAt(st, s); double lat = r.Range(-1, 1), l = r.Range(0.5, 1.3), wr = r.Range(0.5, 0.8), turn = r.Range(-0.5, 0.5);
+                if (ls == null || (ls.Surface != "stone-set" && ls.Surface != "bare-rock")) continue;
+                double into = Math.Min(s - ls.S0, ls.S1 - s); if (into < 2.5 * r.Next()) continue;                // the setting breaks up toward its ends
+                if (ls.Surface == "bare-rock" && nz.At(s * 0.3, 5.5) < 0.5) continue;
+                var c = Geo.At(st.Line, s, out var dir); var p = c + dir.Perp * (gf.TrackOffset(st, s) + lat * ls.Width * 0.55);
+                if (ls.Surface == "bare-rock") l *= 1.5;
+                if (!Free(slice, p, 0.3)) continue;
+                bool clash = false; foreach (var q in placed) if ((q.p - p).Len < (q.r + l / 2) * 0.9) { clash = true; break; }
+                if (clash) continue;
+                Props.Flag(mb, gf, p, (dir + dir.Perp * turn).Norm, l, l * wr, r); placed.Add((p, l / 2));
+            }
+        }
+
+        /// Deep grass where nobody walks, round the home and down the lane: dense-cored drifts with bare ground
+        /// between, rank at the damp places, none on the worn track or in a door's way, thinning with distance.
+        static void Meadow(MeshBuilder mb, Slice slice, ulong seed, GroundField gf, V2 about, List<(V2 at, double radius)> pools, Func<V2, bool> doorWay)
+        {
+            var r = Rng.For("meadow:" + slice.HomeId, seed, Purpose.Vegetation); var nz = new ValueNoise(seed ^ 0x3EAD0);
+            int start = mb.Triangles; const double Reach = 52;
+            for (int k = 0; k < 60000 && mb.Triangles - start < 750000; k++)
+            {
+                double rad = Reach * Math.Pow(r.Next(), 0.72), ang = r.Range(0, 6.2832), pick = r.Next(), hr = r.Range(0.7, 1.3); var p = about + new V2(Math.Cos(ang), Math.Sin(ang)) * rad;
+                double drift = nz.At(p.X * 0.085, p.Y * 0.085), fine = nz.At(p.X * 0.45 + 9, p.Y * 0.45);
+                double want = Sm01((drift - 0.38) / 0.2) * (0.35 + 0.65 * fine);
+                if (want < 0.02 && pick > 0.3) continue;
+                var g = gf.At(p); if (g.Track > 0.1) continue;
+                want = Math.Max(want, g.Damp * 0.8) * (1 - 0.8 * Sm01((rad - 26) / 26));
+                if (pick > want || !Free(slice, p, 0.2) || doorWay(p)) continue;
+                bool wet = false; foreach (var q in pools) if ((q.at - p).Len < q.radius * 0.75) { wet = true; break; }
+                if (wet) continue;
+                double h = (0.2 + 0.42 * Sm01((drift - 0.46) / 0.25) + 0.15 * g.Damp) * hr;
+                Plants.Tuft(mb, new V3(p.X, g.H - 0.02, p.Y), h, r, rad < 9 ? 0.7 : rad < 20 ? 0.45 : rad < 34 ? 0.3 : 0.2, gf.Height);
+            }
+        }
+        static double Sm01(double x) { x = Clamp01(x); return x * x * (3 - 2 * x); }
+
         static void FarStreets(MeshBuilder mb, Plan plan, V2 c, double r0, double r1)
         {
             // Five points across: packed earth in the middle, the land's own ground at the edges (weight y),
@@ -399,14 +468,17 @@ namespace Tekton
                 {
                     var a = Geo.At(st.Line, Math.Min(s, len), out var da); double ra = (a - c).Len;
                     if (ra < r0 || ra > r1) { prev = -1; continue; }
-                    double rise = Clamp01((ra - r0) / 8), wid = hw * (0.85 + 0.3 * nzs.At(a.X * 0.05, a.Y * 0.05));
+                    // a far lane is a worn thread: it strays inside the mapped width, swells and narrows, and is lost under turf in stretches
+                    double stray = Math.Max(0, Math.Min(3.2, st.Width / 2 - 1.6)) * 2 * (nzs.At(s * 0.045, (Rng.Hash(st.Id) % 4096) * 0.37) - 0.5) + (nzs.At(s * 0.19, 3.3 + len) - 0.5) * 1.2;
+                    a = a + da.Perp * stray;
+                    double rise = Clamp01((ra - r0) / 8), wid = hw * (0.35 + 0.75 * nzs.At(a.X * 0.05, a.Y * 0.05)), lost = Sm01(nzs.At(s * 0.03, 9.1 + len * 0.01) * 3.2 - 1.9);
                     int i0 = part.P.Count;
                     for (int k = -2; k <= 2; k++)
                     {
                         double off = k == 0 ? 0 : Math.Sign(k) * (Math.Abs(k) == 1 ? wid * 0.6 : wid + 1.6);
                         var p = a + da.Perp * off; bool rim = Math.Abs(k) == 2;
                         double y = hf.At(p) + (rim ? 0.015 : (k == 0 ? 0.1 : 0.085) * rise + 0.02);
-                        part.P.Add(new V3(p.X, y, p.Y)); part.N.Add(new V3(0, 1, 0)); part.UV.Add(p); part.W.Add(rim ? new V3(0, 1, 0) : new V3(1, 0, 0));
+                        part.P.Add(new V3(p.X, y, p.Y)); part.N.Add(new V3(0, 1, 0)); part.UV.Add(p); part.W.Add(rim ? new V3(0, 1, 0) : new V3(1 - lost, lost, 0));
                     }
                     if (prev >= 0)
                         for (int k = 0; k < 4; k++)

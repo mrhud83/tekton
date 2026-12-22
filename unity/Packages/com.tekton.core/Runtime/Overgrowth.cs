@@ -225,6 +225,13 @@ namespace Tekton
                 placed.Add((s.p, s.kind == TreeKind.Cypress ? 0.6 : crown));
                 chosen.Add((s.p, s.kind, s.size, s.id, s.wall, c.home == null ? Math.Max(0, Geo.LineDist(s.p, slice.Street.Line, out _, out _)) : (s.p - c.homeDoor).Len * 0.9));
             }
+            // a cypress is planted company: one left standing alone becomes a low thorn-like oak instead
+            for (int i = 0; i < chosen.Count; i++)
+            {
+                if (chosen[i].kind != TreeKind.Cypress) continue; bool company = false;
+                for (int j = 0; j < chosen.Count; j++) if (j != i && chosen[j].kind == TreeKind.Cypress && (chosen[j].p - chosen[i].p).Len < 7) { company = true; break; }
+                if (!company) chosen[i] = (chosen[i].p, TreeKind.Oak, 3.2 + chosen[i].size * 0.22, chosen[i].id, chosen[i].wall, chosen[i].dist);
+            }
             // detail falls with distance from the street; if the budget would be passed, every tree steps down together
             double scale = 1;
             for (int pass = 0; pass < 6; pass++)
@@ -235,7 +242,7 @@ namespace Tekton
             if (c.great is V2 gt)
             {
                 var r = Rng.For("great:" + slice.HomeId, c.seed, Purpose.Vegetation, 5);
-                Trees.Build(mb, TreeKind.Pine, c.On(gt), 14.5, r, 1.0, c.greatLean, null, true);
+                Trees.Build(mb, TreeKind.Pine, c.On(gt), 13.5, r, 1.0, (wind + c.greatLean * 0.3).Norm, null, true);   // it leans from the sea, a little over the way out
                 c.trees.Add((gt, 3.5)); c.keepOut.Add((gt, 1.1));
                 // the stones its roots hold, each with moss on its north side
                 var stone = mb.Of(Mat.Stone); var mossP = mb.Of(Moss); double a = r.Range(0, 6.28);
@@ -393,7 +400,7 @@ namespace Tekton
             foreach (var s in stems) { if (s.R[0] < 0.0045 || s.P.Count < 3) continue; stemTris += Tube(bark, s.P, s.R, s.R[0] > 0.014 ? 4 : 3, s.Far > 30 ? 4 : 2, s.Out, new V3(0, 0, s.Kind == 2 ? 0.6 : 0.25)); }
             double want = 0;
             foreach (var s in stems) for (int i = 1; i < s.P.Count; i++) want += LeafCount(s, i) * (s.Kind == 1 || s.Far > 30 ? 1 : 3);
-            double keep = Math.Min(1.0, (IvyBudget - stemTris) * 0.97 / Math.Max(1, want)), grow = 1 / Math.Sqrt(keep);
+            double keep = Math.Min(1.0, (IvyBudget - stemTris) * 0.97 / Math.Max(1, want)), grow = Math.Min(1.35, 1 / Math.Sqrt(keep));
             if (Dbg) { int sg = 0; foreach (var q in stems) sg += q.P.Count; Console.Error.WriteLine($"climb: stems {stems.Count} points {sg} want {want:0} keep {keep:0.00} plants {Plants_}"); }
             var part = mb.Of(Trees.Broadleaf); var lr = Rng.For("ivyleaf:" + slice.Street.Id, c.seed, Purpose.Vegetation);
             double acc = 0;
@@ -408,12 +415,12 @@ namespace Tekton
                     {
                         var p = V3Lerp(s.P[i - 1], s.P[i], lr.Next());
                         // a loose spray: leaves stand off the stem on their stalks, overlapping like tiles, tips down and out
-                        var basep = p + along * lr.Range(-0.13, 0.13) + Up * lr.Range(-0.09, 0.09) + s.Out * (0.025 + 0.1 * lr.Next() * lr.Next() + (s.Hang ? 0.02 : 0));
-                        var d = (Up * -lr.Range(0.3, 1.0) + along * lr.Range(-0.9, 0.9) + s.Out * lr.Range(0.15, 0.6)).Norm;
+                        var basep = p + along * lr.Range(-0.13, 0.13) + Up * lr.Range(-0.09, 0.09) + s.Out * (0.012 + 0.05 * lr.Next() * lr.Next() + (s.Hang ? 0.02 : 0));
+                        var d = (Up * -lr.Range(0.3, 1.0) + along * lr.Range(-0.9, 0.9) + s.Out * lr.Range(0.05, 0.3)).Norm;   // the leaves lie close on the wall, like tiles
                         var side = V3.Cross(d, (s.Out + new V3(lr.Range(-0.35, 0.35), lr.Range(-0.35, 0.35), lr.Range(-0.35, 0.35))).Norm).Norm;
-                        double size = (s.Kind == 0 ? 0.085 : s.Kind == 1 ? 0.07 : 0.12) * lr.Range(0.7, 1.25) * grow * (0.8 + 0.3 * (1 - young));
+                        double size = (s.Kind == 0 ? 0.06 : s.Kind == 1 ? 0.05 : 0.085) * lr.Range(0.7, 1.25) * grow * (0.8 + 0.3 * (1 - young));
                         var w = new V3(lr.Next(), (1 - young) * lr.Next() * 0.8, s.Kind == 2 ? 0.85 : s.Kind == 1 ? 0.35 : 0.5);
-                        if (s.Kind == 1 || s.Far > 30) Trees.Blade(part, basep, d, side, size * 1.25, size * 1.05, w);
+                        if (s.Far > 30) Trees.Blade(part, basep, d, side, size * 1.25, size * 1.05, w);
                         else Trees.FigLeaf(part, basep, d, side, size, size * 1.5, w);
                     }
                 }
