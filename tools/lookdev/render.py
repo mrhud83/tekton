@@ -24,8 +24,21 @@ os.makedirs(OUT, exist_ok=True)
 frames = json.load(open(os.path.join(SLICE, "frames.json")))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+# TEKTON_DEVICE=GPU renders on the machine's GPU (Metal, OptiX, CUDA...: the first kind that has a device)
+DEVICE = os.environ.get("TEKTON_DEVICE", "CPU")
+if DEVICE == "GPU":
+    _p = bpy.context.preferences.addons["cycles"].preferences
+    for _kind in ("METAL", "OPTIX", "CUDA", "HIP", "ONEAPI"):
+        try: _p.compute_device_type = _kind
+        except TypeError: continue
+        _p.get_devices()
+        if any(d.type == _kind for d in _p.devices):
+            for d in _p.devices: d.use = True
+            break
+# TEKTON_PYLIB: a folder with Pillow, for Blender builds whose Python lacks it
+if os.environ.get("TEKTON_PYLIB"): sys.path.insert(0, os.environ["TEKTON_PYLIB"])
 scene = bpy.context.scene
-scene.render.engine = "CYCLES"; scene.cycles.device = "CPU"; scene.cycles.samples = SAMPLES
+scene.render.engine = "CYCLES"; scene.cycles.device = DEVICE; scene.cycles.samples = SAMPLES
 scene.cycles.use_denoising = True; scene.cycles.max_bounces = 6; scene.cycles.diffuse_bounces = 3
 scene.render.resolution_x = WIDTH; scene.render.resolution_y = int(WIDTH * 941 / 1672)
 scene.view_settings.view_transform = "Standard"   # frames are written linear and graded below (grade.py)
@@ -49,6 +62,10 @@ far = None   # the generator now builds the land beyond the map
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import materials
 materials.apply(objs, far, MODE, paint=PAINT)
+# scanned objects from the private library ($TEKTON_FAB), at the generator's positions
+import scans
+_cam_points = [Vector((c["at"][0], -c["at"][2], c["at"][1])) for c in frames["cameras"] if c["name"] in CAMS]
+print("scans", scans.load(scene, SLICE, _cam_points, finish=(__import__("look").aerial if MODE == "look" else None)))
 
 # ---- light: one sun and a gradient sky, values from grade.LIGHT (docs/LIGHTING.md) ----
 import grade
