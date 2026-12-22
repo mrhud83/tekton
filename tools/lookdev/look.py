@@ -47,7 +47,20 @@ def gain(key):
     _gain_cache[key] = g
     return g
 
+# Private surfaces: when the owner's Fab library is on this machine ($TEKTON_FAB) these replace the CC0
+# scans above. Files stay in private/; without them the CC0 family renders unchanged.
+FAB = os.environ.get("TEKTON_FAB")
+FAB_SRC = {"lime": "cob_wall", "dust": "dry_soil_ground", "awning": "fabric_clothes_cotton_plain_weave_white", "ashlar": "roman_limestone_wall"}
+FAB_FILE = {"diff": "base.jpg", "nor_gl": "normal.jpg", "rough": "rough.jpg", "disp": "ao.jpg"}   # no height map in the packs: occlusion stands in
+# how far a scan's variation round its mean is stretched (the cob wall is lit nearly white, so its stains come out faint)
+CONTRAST = {}
+if FAB:
+    for _k, _a in FAB_SRC.items():
+        if os.path.isdir(os.path.join(FAB, _a)): SRC[_k] = "fab:" + _a
+    if SRC["lime"].startswith("fab:"): CONTRAST["lime"] = 2.6
+
 def tex_path(asset, kind):
+    if asset.startswith("fab:"): return os.path.join(FAB, asset[4:], FAB_FILE[kind])
     d = os.path.join(CACHE, asset, RES)
     for f in os.listdir(d):
         if f"_{kind}_" in f: return os.path.join(d, f)
@@ -77,13 +90,25 @@ class G:
     def image(self, asset, kind, vec, data=False):
         t = self.node("ShaderNodeTexImage"); t.image = bpy.data.images.load(tex_path(asset, kind), check_existing=True)
         t.image.colorspace_settings.name = "Non-Color" if data else "sRGB"; t.interpolation = "Cubic"
-        self.link(vec, 0, t, "Vector"); return t
+        self.link(vec, 0, t, "Vector")
+        if kind == "nor_gl" and asset.startswith("fab:"):      # these packs carry DirectX normals: green points the other way
+            sp = self.node("ShaderNodeSeparateColor"); self.link(t, "Color", sp, "Color"); inv = self.math("SUBTRACT", 1.0, (sp, "Green"))
+            cb = self.node("ShaderNodeCombineColor"); self.link(sp, "Red", cb, "Red"); self.link(inv, 0, cb, "Green"); self.link(sp, "Blue", cb, "Blue")
+            return cb
+        return t
     def graded(self, key, vec):
         """The scan's colour times its anchor gain."""
         t = self.image(SRC[key], "diff", vec)
         g = gain(key); mul = self.node("ShaderNodeVectorMath", operation="MULTIPLY")
         mul.inputs[1].default_value = g
         self.link(t, "Color", mul, 0)
+        k = CONTRAST.get(key)
+        if k:      # anchor + k * (colour - anchor), kept above black
+            an = tuple(lin(v) for v in ANCHOR[key])
+            sc = self.node("ShaderNodeVectorMath", operation="SCALE"); sc.inputs["Scale"].default_value = k; self.link(mul, 0, sc, 0)
+            ad = self.node("ShaderNodeVectorMath", operation="ADD"); ad.inputs[1].default_value = tuple(a * (1 - k) for a in an); self.link(sc, 0, ad, 0)
+            mx = self.node("ShaderNodeVectorMath", operation="MAXIMUM"); mx.inputs[1].default_value = tuple(0.18 * a for a in an); self.link(ad, 0, mx, 0)
+            return t, mx
         return t, mul
     def math(self, op, a=None, b=None, clamp=False):
         m = self.node("ShaderNodeMath", operation=op, use_clamp=clamp)
@@ -300,45 +325,162 @@ def simple_scan(mat, key, scale, rough=0.85, normal=0.8, rot=0.0, macro_amt=0.05
     n = g.image(SRC[key], "nor_gl", uv, data=True); nm = g.normal_map(n, normal); g.link(nm, 0, g.bsdf, "Normal")
     return g
 
+def _gain_tint(self, key, bw):
+    """A grey value as the anchor's colour at that brightness (inside ground() only)."""
+    a = [lin(c) for c in ANCHOR[key]]; lum = 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]
+    v = self.node("ShaderNodeVectorMath", operation="SCALE"); v.inputs[0].default_value = [c / max(lum, 1e-4) for c in a]
+    self.link(bw, "Val", v, "Scale"); return v
+G.gain_tint = _gain_tint
+
 def ground(mat):
+    """The walked ground, blended by the generator's weights (R track, G verge, B wheel paths; rock
+    set in the ground has R = G = 0 and B is the dust lying on it) and by the scans' own heights.
+
+    No scan is ever seen alone or on one grid: each layer is two samples at different scales,
+    rotations and offsets mixed by a world noise, all relief comes from the blended heights (so a
+    rotated sample still lights correctly), and value and warmth drift at 3, 14 and 40 m.
+    """
+    ANCHOR.setdefault("slab", (194, 181, 160)); SRC.setdefault("slab", "rock_boulder_dry")
+    ANCHOR.setdefault("earth", (160, 138, 112)); SRC.setdefault("earth", "baseball_playground")
+    ANCHOR.setdefault("verge2", (150, 132, 110)); SRC.setdefault("verge2", "rocks_ground_06")
+    ANCHOR.setdefault("gravel", (174, 152, 128)); SRC.setdefault("gravel", "rocky_trail")
+    ANCHOR.setdefault("lane", (192, 162, 132)); SRC.setdefault("lane", "baseball_playground")
     g = G(mat); w = g.attr()
-    uvd = g.uv(4.0); uva = g.uv(3.0, 0.7, (0.3, 0.1)); uvv = g.uv(3.0, 1.9)
-    _, dust = g.graded("dust", uvd); _, agg = g.graded("aggregate", uva); _, verge = g.graded("verge", uvv)
-    patches = g.world_noise(0.35, 3.0)
-    pm = g.math("SUBTRACT", (patches, "Fac"), 0.42); pm2 = g.math("MULTIPLY", (pm, 0), 3.0, clamp=True)
-    road = g.mix((pm2, 0), (dust, 0), (agg, 0))
-    # verges: drier, stonier ground away from the trodden lane
-    vm = g.math("MULTIPLY", (w, "Green"), 1.0); vnoise = g.world_noise(0.8, 2.0)
-    vm2 = g.math("ADD", (vm, 0), (vnoise, "Fac")); vm3 = g.math("SUBTRACT", (vm2, 0), 0.75); vm4 = g.math("MULTIPLY", (vm3, 0), 2.5, clamp=True)
-    base0 = g.mix((vm4, 0), (road, "Result"), (verge, 0))
-    cam = g.node("ShaderNodeCameraData"); fd = g.math("SUBTRACT", (cam, "View Distance"), 25.0); fd2 = g.math("DIVIDE", (fd, 0), 60.0); fd3 = g.math("MULTIPLY", (fd2, 0), 0.85, clamp=True)
-    base = g.mix((fd3, 0), (base0, "Result"), (lin(186), lin(168), lin(142), 1))
-    # the trodden middle is paler and smoother
-    wear = g.math("MULTIPLY", (w, "Blue"), 0.18)
-    worn = g.mix((wear, 0), (base, "Result"), (1.12, 1.08, 1.02, 1), blend="MULTIPLY")
-    c = macro(g, (worn, "Result"), 0.07)
-    g.link(c, 0, g.bsdf, "Base Color")
-    g.bsdf.inputs["Roughness"].default_value = 0.93
-    n = g.image(SRC["aggregate"], "nor_gl", uva, data=True); nm = g.normal_map(n, 0.7); g.link(nm, 0, g.bsdf, "Normal")
+    def weight(ch):
+        """The OBJ importer reads vertex colours as sRGB and hands them over linear: undo that, so
+        the weights are the generator's own numbers (and 1 - R - G is 0 on plain dirt)."""
+        p = g.math("POWER", (w, ch), 1 / 2.4); m = g.math("MULTIPLY", (p, 0), 1.055); return (g.math("SUBTRACT", (m, 0), 0.055, clamp=True), 0)
+    R, Gn, B = weight("Red"), weight("Green"), weight("Blue")
+    def sm(x, lo, hi):
+        a = g.math("SUBTRACT", x, lo); return (g.math("MULTIPLY", (a, 0), 1.0 / (hi - lo), clamp=True), 0)
+    def nz(scale, detail=2.0, seed=0.0):
+        tc = g.node("ShaderNodeTexCoord"); mp = g.node("ShaderNodeMapping"); mp.inputs["Location"].default_value = (seed * 37.1, seed * 11.3, seed * 5.7)
+        n = g.node("ShaderNodeTexNoise", in_Scale=scale, in_Detail=detail)
+        g.link(tc, "Object", mp, "Vector"); g.link(mp, 0, n, "Vector"); return (n, "Fac")
+    def fmix(f, a, b):
+        d = g.math("SUBTRACT", b, a); m = g.math("MULTIPLY", (d, 0), f); return (g.math("ADD", a, (m, 0)), 0)
+    def add(*xs):
+        r = xs[0]
+        for x in xs[1:]: r = (g.math("ADD", r, x), 0)
+        return r
+    def mul(a, b): return (g.math("MULTIPLY", a, b), 0)
+    def layer(key, scale, depth, k, desat=0.0):
+        """Colour and height (metres) of one scan, two samples mixed in 5-10 m patches."""
+        uv1 = g.uv(scale, 0.35 * k, (0.13 * k, 0.29 * k)); uv2 = g.uv(scale * 1.37, 2.2 + 0.5 * k, (0.37, 0.61 + 0.2 * k))
+        m = sm(nz(0.13 + 0.02 * k, 3.0, k + 1.0), 0.42, 0.58)
+        _, c1 = g.graded(key, uv1); _, c2 = g.graded(key, uv2)
+        col = g.mix(m, (c1, 0), (c2, 0))
+        if desat:
+            bw = g.node("ShaderNodeRGBToBW"); g.link(col, "Result", bw, "Color"); gk = g.gain_tint(key, bw)
+            col = g.mix(desat, (col, "Result"), (gk, 0))
+        h1 = g.image(SRC[key], "disp", uv1, data=True); h2 = g.image(SRC[key], "disp", uv2, data=True)
+        h = fmix(m, (h1, "Color"), (h2, "Color"))
+        return (col, "Result"), h, mul((g.math("SUBTRACT", h, 0.5), 0), depth)
+    dust, dust_h, dust_m = layer("lane", 3.2, 0.02, 0)
+    agg, agg_h, agg_m = layer("gravel", 2.6, 0.04, 1, desat=0.35)
+    verge, verge_h, verge_m = layer("verge2", 3.0, 0.05, 2)
+    scree, scree_h, scree_m = layer("earth", 4.1, 0.015, 3)
+    slab, slab_h, slab_m = layer("slab", 2.2, 0.06, 4)
+
+    # the lane: packed dust, stones showing on the crown and the track's edges, paler wheel paths
+    crown = mul(R, (g.math("SUBTRACT", 1.0, mul(B, 0.85)), 0))
+    stony = sm(add(mul(crown, 0.3), nz(0.55, 3.0, 5.0), mul(agg_h, 0.25)), 0.8, 0.95)
+    # grit through the dust everywhere, loose stones where the mask opens
+    grit = (g.math("MAXIMUM", stony, 0.42), 0)
+    road = g.mix(grit, dust, agg); road_m = fmix(grit, dust_m, agg_m)
+    paths = mul(B, 0.55)
+    road = g.mix(paths, (road, "Result"), (lin(206), lin(186), lin(158), 1))
+    # the verges: stony dry ground in two kinds, coming in over the lane's edge by height
+    cam = g.node("ShaderNodeCameraData"); dist = (cam, "View Distance")
+    vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", nz(0.045, 2.0, 14.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.52, 0.66)
+    # from far off the stony patches thin out to plain earth: their stones are too small to carry there
+    vkind = mul(vkind, (g.math("SUBTRACT", 1.0, mul(sm(dist, 45.0, 120.0), 0.75)), 0))
+    vcol = g.mix(vkind, verge, scree); v_m = fmix(vkind, verge_m, scree_m); v_h = fmix(vkind, verge_h, scree_h)
+    vmask = sm(add(Gn, mul((g.math("SUBTRACT", nz(0.9, 3.0, 7.0), 0.5), 0), 0.9)), 0.4, 0.62)
+    base = g.mix(vmask, (road, "Result"), (vcol, "Result")); base_m = fmix(vmask, road_m, v_m)
+    # rock set in the ground, the dust drifted over its low parts and its rim
+    rock = (g.math("SUBTRACT", (g.math("SUBTRACT", 1.0, R), 0), Gn, clamp=True), 0)
+    rmask = sm(add(rock, mul((g.math("SUBTRACT", nz(2.5, 3.0, 8.0), 0.5), 0), 0.3)), 0.4, 0.55)
+    drift = sm(add(B, mul((g.math("SUBTRACT", nz(3.0, 4.0, 9.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, slab_h), 0), 0.9)), 0.56, 0.72)
+    rcol = g.mix(drift, slab, dust); r_m = fmix(drift, slab_m, dust_m)
+    # fine grit over all the dirt: the same gravel heights at a third of the size
+    fine_h = g.image(SRC["gravel"], "disp", g.uv(0.9, 1.1, (0.21, 0.47)), data=True)
+    base_m = add(base_m, mul((g.math("SUBTRACT", (fine_h, "Color"), 0.5), 0), 0.014))
+    col = g.mix(rmask, (base, "Result"), (rcol, "Result")); h_m = fmix(rmask, base_m, r_m)
+    # a dark seam of damp dirt where the stone meets the ground
+    seam = mul(mul(rmask, (g.math("SUBTRACT", 1.0, rmask), 0)), 2.4)
+    col = g.mix(seam, (col, "Result"), (lin(120), lin(100), lin(80), 1))
+    # value and warmth drift at three scales
+    v1 = g.math("SUBTRACT", nz(0.3, 2.0, 10.0), 0.5); v2 = g.math("SUBTRACT", nz(0.07, 1.0, 11.0), 0.5); v3 = g.math("SUBTRACT", nz(0.025, 1.0, 12.0), 0.5)
+    v0 = g.math("SUBTRACT", nz(1.1, 3.0, 13.0), 0.5)
+    val = add(1.0, mul((v0, 0), 0.14), mul((v1, 0), 0.26), mul((v2, 0), 0.2))
+    sc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(col, "Result", sc, 0); g.link(val[0], val[1], sc, "Scale")
+    warm = g.mix(sm((v3, 0), -0.12, 0.12), (1.05, 1.0, 0.93, 1), (0.96, 1.0, 1.06, 1))
+    out = g.mix(1.0, (sc, 0), (warm, "Result"), blend="MULTIPLY")
+    g.link(out, "Result", g.bsdf, "Base Color")
+    rough = fmix(rmask, 0.94, 0.84); g.link(rough[0], rough[1], g.bsdf, "Roughness")
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.25
+    # relief in metres; it fades with distance where it would only alias
+    near = g.math("SUBTRACT", 1.0, sm(dist, 18.0, 60.0))
+    b = g.node("ShaderNodeBump", in_Distance=1.0); g.link(h_m[0], h_m[1], b, "Height"); g.link(near, 0, b, "Strength")
+    g.link(b, 0, g.bsdf, "Normal")
 
 def flat(mat, rgb, rough=0.85):
     g = G(mat); g.bsdf.inputs["Base Color"].default_value = (*[lin(c) for c in rgb], 1); g.bsdf.inputs["Roughness"].default_value = rough
     return g
 
 def pottery(mat):
-    g = flat(mat, (168, 98, 64), 0.78)
-    nz = g.world_noise(18.0, 3.0); b = g.node("ShaderNodeBump", in_Strength=0.15, in_Distance=0.002); g.link(nz, "Fac", b, "Height"); g.link(b, 0, g.bsdf, "Normal")
-    # paler fired bloom and dust low on the body
-    mixc = g.mix((nz, "Fac"), (lin(168) * 1.0, lin(98), lin(64), 1), (lin(186), lin(132), lin(96), 1))
-    g.link(mixc, "Result", g.bsdf, "Base Color")
+    """Low-fired coarse ware, long in use: mottled red-buff body, pale bloom in patches, faint
+    throwing ridges, and dust and splash up from the foot (weight G)."""
+    g = G(mat); w = g.attr(); tc = g.node("ShaderNodeTexCoord")
+    mott = g.world_noise(4.5, 6.0); blot = g.world_noise(2.2, 3.0); fine = g.world_noise(60.0, 3.0)
+    m1 = g.math("SUBTRACT", (mott, "Fac"), 0.36); m2 = g.math("MULTIPLY", (m1, 0), 3.4, clamp=True)
+    body = g.mix((m2, 0), (lin(104), lin(72), lin(54), 1), (lin(170), lin(124), lin(96), 1))
+    bm = g.math("SUBTRACT", (blot, "Fac"), 0.5); bm2 = g.math("MULTIPLY", (bm, 0), 5.0, clamp=True); bm3 = g.math("MULTIPLY", (bm2, 0), 0.7)
+    bloom = g.mix((bm3, 0), (body, "Result"), (lin(192), lin(170), lin(146), 1))
+    dn = g.math("MULTIPLY", (mott, "Fac"), 0.8); d1 = g.math("ADD", (w, "Green"), (dn, 0)); d2 = g.math("SUBTRACT", (d1, 0), 0.5); d3 = g.math("MULTIPLY", (d2, 0), 2.2, clamp=True); d4 = g.math("MULTIPLY", (d3, 0), 0.85)
+    col = g.mix((d4, 0), (bloom, "Result"), (lin(180), lin(160), lin(136), 1))
+    # a film of the lane's dust over everything, thicker in drifts
+    film = g.world_noise(1.6, 5.0); f1 = g.math("SUBTRACT", (film, "Fac"), 0.3); f2 = g.math("MULTIPLY", (f1, 0), 1.6, clamp=True); f3 = g.math("MULTIPLY", (f2, 0), 0.45)
+    col = g.mix((f3, 0), (col, "Result"), (lin(176), lin(156), lin(134), 1))
+    g.link(col, "Result", g.bsdf, "Base Color")
+    r = g.math("MULTIPLY", (fine, "Fac"), 0.2); r2 = g.math("ADD", (r, 0), 0.7); g.link(r2, 0, g.bsdf, "Roughness")
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.3
+    ridge = g.node("ShaderNodeTexWave", wave_type="BANDS", bands_direction="Z", in_Scale=14.0, in_Distortion=0.6); ridge.inputs["Detail"].default_value = 1.0
+    g.link(tc, "Object", ridge, "Vector")
+    b1 = g.node("ShaderNodeBump", in_Strength=0.25, in_Distance=0.004); g.link(ridge, "Fac", b1, "Height")
+    pit = g.math("ADD", (fine, "Fac"), (mott, "Fac"))
+    b2 = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=0.004); g.link(pit, 0, b2, "Height"); g.link(b1, 0, b2, "Normal")
+    g.link(b2, 0, g.bsdf, "Normal")
 
 def basket(mat):
-    g = G(mat); tc = g.node("ShaderNodeTexCoord")
-    wave = g.node("ShaderNodeTexWave", wave_type="BANDS", in_Scale=60.0, in_Distortion=2.0)
-    g.link(tc, "Object", wave, "Vector")
-    c = g.mix((wave, "Fac"), (lin(120), lin(88), lin(52), 1), (lin(176), lin(142), lin(92), 1))
+    """Coiled basketry: the coils are modelled; the stitches that bind them run slanting round the
+    lathe UVs (u round the body, v up it), straw where they catch the light, darker between."""
+    g = G(mat); tc = g.node("ShaderNodeTexCoord"); sep = g.node("ShaderNodeSeparateXYZ"); g.link(tc, "UV", sep, "Vector")
+    u = g.math("MULTIPLY", (sep, "X"), 120.0); v = g.math("MULTIPLY", (sep, "Y"), 150.0)
+    ph = g.math("ADD", (u, 0), (v, 0)); st = g.math("SINE", (ph, 0)); st2 = g.math("MULTIPLY", (st, 0), 0.5); st3 = g.math("ADD", (st2, 0), 0.5)
+    nz = g.world_noise(9.0, 3.0); age = g.world_noise(2.5, 2.0)
+    straw = g.mix((age, "Fac"), (lin(200), lin(170), lin(120), 1), (lin(166), lin(134), lin(90), 1))
+    c = g.mix((st3, 0), (lin(124), lin(96), lin(62), 1), (straw, "Result"))
+    k = g.math("MULTIPLY", (nz, "Fac"), 0.3); c2 = g.mix((k, 0), (c, "Result"), (lin(132), lin(104), lin(70), 1))
+    g.link(c2, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.82
+    b = g.node("ShaderNodeBump", in_Strength=0.9, in_Distance=0.003); g.link(st3, 0, b, "Height"); g.link(b, 0, g.bsdf, "Normal")
+
+def linen(mat):
+    """Sun-bleached plain-weave cloth in a single sheet: the weave from a scan at true size, faint
+    stains and seams of dust, and light coming through it (a third of the surface is translucent)."""
+    ANCHOR.setdefault("awning", (216, 204, 180)); SRC.setdefault("awning", "rough_linen")
+    g = G(mat); uv = g.uv(0.7, 0.2)
+    _, col = g.graded("awning", uv)
+    stain = g.world_noise(1.3, 4.0); s1 = g.math("SUBTRACT", (stain, "Fac"), 0.45); s2 = g.math("MULTIPLY", (s1, 0), 2.0, clamp=True); s3 = g.math("MULTIPLY", (s2, 0), 0.22)
+    c = g.mix((s3, 0), (col, 0), (lin(170), lin(150), lin(120), 1))
     g.link(c, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.9
-    b = g.node("ShaderNodeBump", in_Strength=0.6, in_Distance=0.004); g.link(wave, "Fac", b, "Height"); g.link(b, 0, g.bsdf, "Normal")
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.15
+    h = g.image(SRC["awning"], "disp", uv, data=True)
+    b = g.node("ShaderNodeBump", in_Strength=0.6, in_Distance=0.004); g.link(h, "Color", b, "Height"); g.link(b, 0, g.bsdf, "Normal")
+    tr = g.node("ShaderNodeBsdfTranslucent"); g.link(c, "Result", tr, "Color"); g.link(b, 0, tr, "Normal")
+    mixs = g.node("ShaderNodeMixShader"); mixs.inputs[0].default_value = 0.38
+    g.link(g.bsdf, 0, mixs, 1); g.link(tr, 0, mixs, 2); g.link(mixs, 0, g.out, 0)
 
 def _translucent(g, color, amount):
     """Thin blades pass light: mix a translucent lobe into the surface (keeps the output link for aerial())."""
@@ -518,7 +660,7 @@ def apply(objs, far, paint=0.0):
         "interior": lambda m: flat(m, (14, 11, 9), 0.95),
         "pottery": lambda m: pottery(m),
         "basket": lambda m: basket(m),
-        "linen": lambda m: simple_scan(m, "linen", 0.6, 0.92, 0.5),
+        "linen": lambda m: linen(m),
         "bark": lambda m: bark(m),
         "leaf": lambda m: leaf(m),
         "grass": lambda m: grass(m),
