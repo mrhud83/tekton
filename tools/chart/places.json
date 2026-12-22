@@ -31,9 +31,9 @@
    {"n": 25, "name": "Lastlight", "kind": "ruin", "x": 0.106, "y": 0.824, "size": "small"},
    {"n": 26, "name": "Clearhead", "kind": "isle", "x": 0.795, "y": 0.25, "size": "small"},
    {"name": "The Near Water", "kind": "region", "x": 0.275, "y": 0.625},
-   {"name": "The Rainward Sound", "kind": "region", "x": 0.29, "y": 0.415},
+   {"name": "The Rainward Sound", "kind": "region", "x": 0.215, "y": 0.4},
    {"name": "The Ochre Shoals", "kind": "region", "x": 0.49, "y": 0.455},
-   {"name": "The Black Banks", "kind": "region", "x": 0.115, "y": 0.47},
+   {"name": "The Black Banks", "kind": "region", "x": 0.1, "y": 0.61},
    {"name": "The Glare", "kind": "region", "x": 0.31, "y": 0.72},
    {"name": "The Stair Sea", "kind": "region", "x": 0.63, "y": 0.775},
    {"name": "The Unsettled", "kind": "region", "x": 0.8, "y": 0.13}
