@@ -27,6 +27,7 @@ if (outDir != null)
 {
     Directory.CreateDirectory(outDir);
     var t0 = DateTime.Now;
+    Landscape.FallbackBoats = Environment.GetEnvironmentVariable("TEKTON_FAB") == null;   // the scanned boats stand in for the built hulls
     var town = Town.BuildSlice(plan, slice, seed, density: density);
     town.Mesh.WriteObj(Path.Combine(outDir, "slice.obj"), town.Origin);
     var ci = CultureInfo.InvariantCulture; var o = town.Origin;

@@ -47,3 +47,66 @@ The owner: "we don't need to think of this as troy. this is ancient greece".
 
 The owner: "if anything looks too digital or straight or awkward you need to adjust and make it feel
 organic, natural. nothing out of place". Every frame is checked for this before it counts as done.
+
+## Closer to the world of Earthsea (owner, 2026-12-22)
+
+The owner: "we are adjusting the general idea to fit more with the world of earthsea".
+
+Our reading, until the owner says otherwise:
+
+- It blends with ancient Greece; it does not replace it. Market stays the bar for the streets.
+- We take the feeling: an archipelago of many isles, small harbours and boats, sea light, mist and
+  weather, weathered stone and timber, and a quiet sense of old magic.
+- The world stays our own. No names, places, maps, characters, runes or scenes from the books, their
+  illustrations or their adaptations.
+- Fiction still lives beyond the map. The mapped streets and buildings stay true.
+
+## Mist, closer to the land, and learning magic (owner, 2026-12-22)
+
+The owner: "yes, lots of mist - resuse all the ancient greece to feel more in line with earthsea";
+"everything is still closer to the land, more organic, more free....but with some magic here and
+there"; "you are learning magic".
+
+- This confirms the blend: everything built for ancient Greece stays and is reshaped to that feeling.
+- **Mist is a main element**: over the sea, between the isles, in the hollows and drifting into the
+  town's edges. The clear late-morning light of Market stays as a second weather, and it is still the
+  light we calibrate materials against.
+- **Closer to the land**: buildings grow out of rock and slope, roofs and walls follow the ground,
+  paths wander, planting is looser and wilder. Mapped streets and outlines stay where the map has them.
+- **Magic here and there**: rare and quiet, never a spectacle. Our reading: a faint light in the mist,
+  an old standing stone, a lamp burning where nobody is.
+- **You are learning magic**: our reading is that the player is a newcomer who slowly learns magic, so
+  the quiet signs are things to notice and come to understand. The magic is our own design. The look
+  comes first; no play systems are built yet.
+
+## A humble village, shared with other learners (owner, 2026-12-22)
+
+The owner: "you are in a humble greek-inspired village. fellow players are also experimenting with
+magic for better or for worse".
+
+- Home is a humble village. Palaces and temples are rare landmarks, kept to the map's biggest buildings.
+- Other players share the world and their magic can go well or badly. Our reading: its results can
+  leave marks on the place, so the look should allow for places touched by magic, good and bad.
+- Open: how other players appear. The standing rule is no animated people. The owner decides later
+  between visible figures and only the traces their magic leaves.
+
+## An island, and mystery over grandeur (owner, 2026-12-22)
+
+The owner: "don't worry too much about temples and the like. we are on an island in a fantasy world.
+design them with an air of mystery - ancient, overgrown, perhaps. the more mysterious the better".
+
+- The player's land is an island: beyond the map there is shore and sea on every side.
+- This replaces "design them epically". Temples and palaces are low priority and rare; those that
+  exist are ancient, part-ruined, overgrown and mysterious, and so is the citadel.
+- The effort goes into the island, the village and the mist.
+
+## What the game is about (owner, 2026-12-22): for later, the look comes first
+
+The owner: "the game is about practice, learning, becoming wise. and then being challenged when you
+have enough skills to meet the moment. your island is ambushed, there's a dragon, etc"; then "but keep
+focusing on the look, that greek mythological/earthsea look".
+
+- Long quiet stretches of practice, then a moment that tests what you have learned. Nothing of this is
+  built yet; it only shapes the island: a harbour raiders could enter, crags and ruins a dragon could claim.
+- Creatures and events will be our own designs. Our reading: a dragon is an exception to "no animals".
+- The focus is the look: Greek myth and the feeling of Earthsea.

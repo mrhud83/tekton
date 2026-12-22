@@ -19,7 +19,7 @@ KINDS = {
     "tool": ["farm_tool"], "stool": ["wooden_stool"], "bench": ["wooden_bench"], "trough": ["trough"], "millstone": ["millstone"],
     "cart": ["farm_cart"], "rock": ["limestone_rocks", "limestone_slab"], "stone": ["small_limestone_rock"], "rubble": ["limestone_rubble"],
     "grass": ["dry_grass"], "tallgrass": ["wheat_grass", "dry_grass"], "shrub": ["dead_shrubs"],
-    "statue": ["statue"], "plinth": ["plinth"], "capital": ["capital"], "stair": ["stair_stone"],
+    "statue": ["statue"], "plinth": ["plinth"], "capital": ["capital"], "stair": ["stair_stone"], "boat": ["wooden_boat"], "standing": ["limestone_slab"],
 }
 # kinds whose base colour is brought to an anchor (sRGB), so quarries and fields match the palette
 GRADE = {"rock": (172, 158, 136), "stone": (172, 158, 136), "rubble": (166, 152, 130), "grass": (186, 164, 112), "tallgrass": (190, 170, 118), "shrub": (128, 112, 88)}
@@ -29,11 +29,15 @@ NEAR, MID = 14.0, 45.0
 # says so; a basket 41 "metres" across is 41 cm. Checked by kind, since a cliff really can be 14 m.
 LARGEST = {"pot": 2, "pitcher": 1, "basket": 1.5, "sack": 1.5, "rope": 2.5, "firewood": 2, "ladder": 6, "spear": 3.5, "tool": 2.5, "stool": 1,
            "bench": 3, "trough": 4, "millstone": 2, "cart": 5, "rock": 6, "stone": 1, "rubble": 6, "grass": 1.5, "tallgrass": 2, "shrub": 3,
-           "statue": 5, "plinth": 3, "capital": 2.5, "stair": 6}
+           "statue": 5, "plinth": 3, "capital": 2.5, "stair": 6, "boat": 12, "standing": 4}
+# set pieces are brought to a true size, whatever the scan was: (which axis, metres at scale 1)
+TRUE_SIZE = {"statue": (2, 1.75), "plinth": (2, 1.0), "boat": (1, 5.2), "standing": (1, 2.1)}
+UPRIGHT = {"standing"}      # a slab stood on end, its foot in the earth
 
 
 def unit_scale(item, variant, kind):
     """1, or 0.01 for a pack in centimetres. Raises if neither gives a believable size."""
+    if kind in TRUE_SIZE: axis, metres = TRUE_SIZE[kind]; return metres / item["variants"][variant]["size_m"][axis]
     size = max(item["variants"][variant]["size_m"]); limit = LARGEST[kind]
     for k in (1.0, 0.01):
         if size * k <= limit: return k
@@ -112,6 +116,20 @@ def _mesh(lib, item, variant, lod):
     return mesh
 
 
+def _lamp(coll, inst):
+    """A small oil flame in the open: a point of warm light and the glow it is seen by."""
+    at = Vector((inst["at"][0], -inst["at"][2], inst["at"][1]))
+    l = bpy.data.lights.new("lamp", "POINT"); l.energy = 14.0; l.color = (1.0, 0.56, 0.22); l.shadow_soft_size = 0.03
+    o = bpy.data.objects.new("lamp", l); coll.objects.link(o); o.location = at + Vector((0, 0, 0.12))
+    m = bpy.data.materials.get("flame")
+    if not m:
+        m = bpy.data.materials.new("flame"); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]
+        b.inputs["Emission Color"].default_value = (1.0, 0.5, 0.16, 1); b.inputs["Emission Strength"].default_value = 9.0
+    import bmesh
+    me = bpy.data.meshes.new("flame"); bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.02); bmesh.ops.scale(bm, vec=(1, 1, 2.2), verts=bm.verts); bm.to_mesh(me); bm.free()
+    me.materials.append(m); f = bpy.data.objects.new("flame", me); coll.objects.link(f); f.location = at + Vector((0, 0, 0.05))
+
+
 def load(scene, slice_dir, cam_points, finish=None):
     """Adds the instances to the scene. cam_points: camera positions in Blender axes. finish(material)
     lets the caller add its aerial perspective. Returns the number placed by kind."""
@@ -121,6 +139,7 @@ def load(scene, slice_dir, cam_points, finish=None):
     by_kind = {k: [i for i in items if any(f in i["name"] for f in frags)] for k, frags in KINDS.items()}
     coll = bpy.data.collections.new("scans"); scene.collection.children.link(coll); count = {}
     for n, inst in enumerate(json.load(open(path))):
+        if inst["kind"] == "lamp": _lamp(coll, inst); count["lamp"] = count.get("lamp", 0) + 1; continue
         pool = by_kind.get(inst["kind"])
         if not pool: continue
         item = pool[inst["pick"] % len(pool)]; names = sorted(item["variants"]); variant = names[(inst["pick"] // 7) % len(names)]
@@ -131,5 +150,6 @@ def load(scene, slice_dir, cam_points, finish=None):
         o = bpy.data.objects.new(f"scan_{inst['kind']}_{n}", mesh); coll.objects.link(o)
         o.location = at; o.scale = (inst["scale"] * unit_scale(item, variant, inst["kind"]),) * 3
         o.rotation_euler = Euler((inst.get("tilt", 0.0), 0.0, inst["yaw"]), "ZXY")
+        if inst["kind"] in UPRIGHT: o.rotation_euler = Euler((math.radians(84), 0.0, inst["yaw"]), "ZXY"); o.location.z += 0.75
         count[inst["kind"]] = count.get(inst["kind"], 0) + 1
     return count

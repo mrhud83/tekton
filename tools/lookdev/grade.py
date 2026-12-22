@@ -30,6 +30,17 @@ LIGHT = {
     "knee": 0.8,
 }
 
+# Weathers. "clear" is LIGHT itself, the calibrated late morning. "mist": the same sun through sea mist, so it
+# is weaker and wide, and the pale sky does more of the lighting. mist.py adds the mist itself.
+WEATHER = {
+    "clear": {},
+    "mist": {
+        "sun_strength": 2.5, "sun_color": (1.0, 0.86, 0.72), "sun_angle": 5.0,
+        "sky_horizon": tuple(srgb8(c) for c in (205, 211, 214)), "sky_zenith": tuple(srgb8(c) for c in (142, 165, 188)),
+        "ambient_tint": (0.92, 0.90, 0.86), "haze": tuple(srgb8(c) for c in (196, 203, 207)),
+    },
+}
+
 def grade(lin, L=LIGHT):
     """lin: numpy float array (..., 3) scene-linear -> uint8 sRGB."""
     import numpy as np
@@ -46,6 +57,7 @@ def load_exr(path):
     bpy.data.images.remove(im)
     return a.reshape(h, w, 4)[::-1, :, :3]
 
-def exr_to_png(exr, png, L=LIGHT):
+def exr_to_png(exr, png, L=LIGHT, post=None):
     from PIL import Image
-    Image.fromarray(grade(load_exr(exr), L)).save(png)
+    lin = load_exr(exr)
+    Image.fromarray(grade(post(lin) if post else lin, L)).save(png)
