@@ -68,7 +68,7 @@ namespace Tekton
                     continue;
                 }
                 bool gal = b == galleryHouse || Rng.For(b.Id, seed, Purpose.Structure, 77).Chance(0.15);
-                var r = House.Build(mb, plan, plan.Site(b), seed, gallery: gal, home: b.Id == slice.HomeId);
+                var r = House.Build(mb, plan, plan.Site(b), seed, gallery: gal && b.Id != slice.HomeId, home: b.Id == slice.HomeId);
                 // fires are lit at home and under about one roof in five
                 if (b.Id == slice.HomeId || Rng.For(b.Id, seed, Purpose.Props, 881).Chance(0.2)) res.Hearths.Add(V3.Plan(Geo.Centroid(b.Ring), r.Eave + 0.2));
                 foreach (var d in r.Doors) { doors.Add((d.at, d.outward, d.width, b)); res.Doors.Add((d.at, d.outward, d.width, b.Id)); }
