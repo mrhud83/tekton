@@ -99,6 +99,36 @@ namespace Tekton
                 spots.Add((o + away * 2.4 + away.Perp * 0.6, "olive"));
             }
 
+            // from the home's doorstep one wonder is just caught, far down the way the door looks: a great leaning
+            // stone, twice a person's height, its foot faintly lit where the mist lies against it
+            if (slice.HomeId != null)
+            {
+                V2 d2 = slice.HomeFront, o = slice.HomeOut.Norm; double bd = 1e9;
+                foreach (var d in doors) if (d.id == slice.HomeId) { var a = new V2(d.at.X, d.at.Z); double dd = (a - slice.HomeFront).Len + 12 * (1 - V2.Dot(new V2(d.outward.X, d.outward.Z), slice.HomeOut.Norm)); if (dd < bd) { bd = dd; d2 = a; o = new V2(d.outward.X, d.outward.Z).Norm; } }
+                V2 Turn(V2 v, double deg) { double a = deg * Math.PI / 180, cs = Math.Cos(a), sn = Math.Sin(a); return new V2(v.X * cs - v.Y * sn, v.X * sn + v.Y * cs); }
+                var step = d2 + o * 0.75; var way = o; double best = double.NegativeInfinity;
+                for (double a = -55; a <= 55; a += 5)
+                {
+                    var w = Turn(o, a); double far = 0; while (far < 45 && WallClear(step + w * (far + 1)) > 0.2) far += 1;
+                    double s = far / 12 - Math.Abs(Math.Abs(a) - 30) / 30; if (s > best + 1e-9) { best = s; way = w; }
+                }
+                bool done = false;
+                foreach (double dist in new[] { 34.0, 31, 37, 28, 40, 25 })
+                {
+                    foreach (double lat in new[] { 3.5, -3.5, 5.5, -5.5, 2.0, -2.0, 8, -8 })
+                    {
+                        var p = step + way * dist + way.Perp * lat; if ((p - c).Len > slice.Radius - 10 || WallClear(p) < 1.8 || !DoorClear(p, 1.5)) continue;
+                        bool seen = true;
+                        for (double t = 0.05; t < 1 && seen; t += 0.03) if (WallClear(V2.Lerp(step, p, t)) < 0.4) seen = false;
+                        bool kept = false; foreach (var k in keepOut) if ((k.at - p).Len < k.radius + 1.6) kept = true;
+                        if (!seen || kept) continue;
+                        var w = MistStone(mb, p, ground, Rng.For("homestone:" + slice.HomeId, seed, Purpose, 1), 2.1);
+                        res.Add(w); keepOut.Add((p, 1.6)); done = true; break;
+                    }
+                    if (done) break;
+                }
+            }
+
             // the order of kinds changes with the seed, so no slice always gets the same ones first
             var kinds = new List<string> { "miststone", "salt", "hush", "shadow", "brimwater" };   // "seam" is built (Seam) but not placed until its cut reads in a frame
             var ro = Rng.For(slice.Street.Id, seed, Purpose, 0);
@@ -106,7 +136,8 @@ namespace Tekton
 
             foreach (var kind in kinds)
             {
-                if (res.Count >= Most) break;
+                if (res.Count >= (slice.HomeId != null ? 2 : Most)) break;   // round a home: the old stone, and at most one quiet thing that is slightly wrong
+                if (kind == "miststone" && res.Exists(q => q.Kind == "miststone")) continue;
                 if (kind == "salt" || kind == "shadow")
                 {
                     (double score, Action make)? best = null;
@@ -237,11 +268,11 @@ namespace Tekton
         /// An uncarved standing stone, man-high and leaning a little, older than the houses. Its lower
         /// half is damp and carries a faint sea-pale light inside the stone, strongest low down where
         /// the mist lies against it and gone by shoulder height. Weights: R light, G damp, B height.
-        public static Wonder MistStone(MeshBuilder mb, V2 at, Func<V2, double> ground, Rng r)
+        public static Wonder MistStone(MeshBuilder mb, V2 at, Func<V2, double> ground, Rng r, double big = 1)
         {
-            double h = r.Range(1.55, 1.95), wide = r.Range(0.36, 0.46), deep = r.Range(0.23, 0.3), yaw = r.Range(0, Math.PI), g = ground(at);
+            double h = r.Range(1.55, 1.95) * big, wide = r.Range(0.36, 0.46) * big, deep = r.Range(0.23, 0.3) * big, yaw = r.Range(0, Math.PI), g = ground(at);
             var ax = new V3(Math.Cos(yaw), 0, Math.Sin(yaw)); var az = new V3(-Math.Sin(yaw), 0, Math.Cos(yaw));
-            double leanA = r.Range(-0.07, 0.07), leanB = r.Range(0.03, 0.09) * (r.Chance(0.5) ? 1 : -1), bury = 0.35;
+            double leanA = r.Range(-0.07, 0.07), leanB = r.Range(0.03, 0.09) * (r.Chance(0.5) ? 1 : -1) * (big > 1 ? 1.8 : 1), bury = 0.35 * big;
             var up = (new V3(0, 1, 0) + ax * leanA + az * leanB).Norm;
             var vn = new ValueNoise(r.NextU()); double shoulder = r.Range(-0.5, 0.5), twist = r.Range(-0.25, 0.25);
             double half = (h + bury) / 2; var c = new V3(at.X, g - bury + half, at.Y) + (ax * leanA + az * leanB) * half;
@@ -259,9 +290,10 @@ namespace Tekton
                 (p, v) =>
                 {
                     double y = p.Y - g, n = vn.At3(p.X * 2.2, p.Y * 1.3, p.Z * 2.2);
-                    double mistTop = 0.95 + (n - 0.5) * 0.7;   // an uneven line, like a tide mark
+                    double mistTop = 0.95 * big + (n - 0.5) * 0.7;   // an uneven line, like a tide mark
                     double light = Smooth(mistTop, mistTop - 0.75, y) * Smooth(-0.05, 0.12, y);
-                    return new V3(light, Smooth(mistTop + 0.25, mistTop - 0.3, y), Clamp01(y / h));
+                    // the great stone by the home is only a stone: old, dark, wet at the foot; nothing in it shines
+                    return new V3(big > 1 ? 0 : light, Smooth(mistTop + 0.25, mistTop - 0.3, y), Clamp01(y / h));
                 });
             Pebbles(mb, ground, at, 0.3, 1.1, 7 + r.Int(5), r);
             // two bedded stones at the foot, where it was once wedged upright

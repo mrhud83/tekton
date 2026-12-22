@@ -22,6 +22,7 @@ namespace Tekton
     {
         readonly HeightField hf; readonly Slice slice; readonly Landscape land; readonly double R; readonly V2 c;
         readonly List<Street> streets = new List<Street>(); readonly List<double[]> cum = new List<double[]>(); readonly List<double> key = new List<double>();
+        readonly List<List<LaneStretch>> lanes = new List<List<LaneStretch>>(); readonly ulong seed;
         readonly ValueNoise nz; readonly V2 toSun;
         readonly List<(V2 a, V2 b)> walls = new List<(V2, V2)>();
         readonly Dictionary<long, List<int>> wallGrid = new Dictionary<long, List<int>>();
@@ -29,7 +30,7 @@ namespace Tekton
 
         public GroundField(Plan plan, Slice slice, ulong seed, double radius, Landscape land)
         {
-            hf = plan.World.Height; this.slice = slice; this.land = land; R = radius; c = slice.Centre;
+            hf = plan.World.Height; this.slice = slice; this.seed = seed; this.land = land; R = radius; c = slice.Centre;
             nz = new ValueNoise(seed ^ 0x51ED);
             double az = Math.Atan2(slice.Dir.Y, slice.Dir.X) - 55.0 * Math.PI / 180; toSun = new V2(Math.Cos(az), Math.Sin(az));   // as Town sets the sun
             foreach (var st in plan.World.Streets)
@@ -37,7 +38,7 @@ namespace Tekton
                 if (Geo.LineDist(c, st.Line, out _, out _) > R + 60) continue;
                 streets.Add(st);
                 var cu = new double[st.Line.Count]; for (int i = 1; i < cu.Length; i++) cu[i] = cu[i - 1] + (st.Line[i] - st.Line[i - 1]).Len;
-                cum.Add(cu); key.Add(Rng.Hash(st.Id) % 4096 * 0.37);
+                cum.Add(cu); key.Add(Rng.Hash(st.Id) % 4096 * 0.37); lanes.Add(Lanes.Of(st, seed));
             }
             foreach (var b in slice.Around)
             {
@@ -74,9 +75,34 @@ namespace Tekton
         /// Where the worn track's centre runs at arc length s: it wanders inside the carriageway.
         public double TrackOffset(Street st, double s)
         {
-            int i = streets.IndexOf(st); double k = i < 0 ? 0 : key[i]; Half(st, out double hw, out double tw);
-            return (nz.At(s * 0.045, k) - 0.5) * 2 * Math.Min(1.0, Math.Max(0, hw - tw - 0.2));
+            int i = streets.IndexOf(st); double k = i < 0 ? 0 : key[i];
+            return (nz.At(s * 0.045, k) - 0.5) * 2 * Wander(st);
         }
+        /// How far the worn track may stray from the mapped centre line: it keeps inside the mapped width.
+        static double Wander(Street st) { Half(st, out double hw, out _); return Math.Max(0, Math.Min(3.2, hw - 1.6)); }
+
+        /// The lane at arc length s of street i, eased over 3 m into the stretch next to it: half the worn track's
+        /// width, how far turf has taken the track (0..1), mud (0..1), and a bank (+) or ditch (-) on one side.
+        void Lane(int i, double s, out double tw, out double turfed, out double mud, out double form, out int side)
+        {
+            var l = lanes[i]; int k = 0; while (k + 1 < l.Count && s >= l[k].S1) k++;
+            var a = l[k]; Scal(a, out tw, out turfed, out mud, out form); side = a.Side;
+            double d0 = s - a.S0, d1 = a.S1 - s; int o = d0 < d1 ? k - 1 : k + 1; double d = Math.Min(d0, d1);
+            if (d < 3 && o >= 0 && o < l.Count)
+            {
+                Scal(l[o], out double tw2, out double t2, out double m2, out double f2); double w = 0.5 * (1 - Sm(d / 3));
+                tw += (tw2 - tw) * w; turfed += (t2 - turfed) * w; mud += (m2 - mud) * w; form = form * (1 - w) + (l[o].Side == a.Side ? f2 : 0) * w;
+            }
+            if (streets[i].Kind == "trail") tw = Math.Min(tw, 0.8);
+            Half(streets[i], out double hw, out _); tw = Math.Min(tw, hw * 0.85);
+        }
+        static void Scal(LaneStretch a, out double tw, out double turfed, out double mud, out double form)
+        {
+            tw = a.Width / 2; turfed = a.Surface == "turf" ? 0.55 : 0; mud = a.Surface == "mud" || a.Surface == "duckboard" ? 1 : a.Surface == "turf" ? 0.4 : 0.15;
+            form = a.Edge == "bank" ? 1 : a.Edge == "ditch" ? -1 : 0;
+        }
+        /// The stretch of the hero street at arc length s (Town uses it to dress the lane).
+        public LaneStretch StretchAt(Street st, double s) { int i = streets.IndexOf(st); if (i < 0) return null; var l = lanes[i]; int k = 0; while (k + 1 < l.Count && s >= l[k].S1) k++; return l[k]; }
         static void Half(Street st, out double hw, out double tw)
         {
             hw = st.Width / 2; if (st.Kind == "trail") hw *= 0.8;
@@ -87,34 +113,48 @@ namespace Tekton
 
         public GroundSample At(V2 p)
         {
-            double track = 0, rutW = 0, cut = 0, dh = 0, berm = 0;
+            double track = 0, rutW = 0, cut = 0, dh = 0, berm = 0, sink = 0, edgeForm = 0;
             for (int i = 0; i < streets.Count; i++)
             {
                 var st = streets[i]; Half(st, out double hw, out double tw);
                 double d = Project(st, cum[i], p, out double s, out double lat);
-                if (d > hw + 4) continue;
+                if (d > hw + 6) continue;
                 double k = key[i];
-                double x = lat - (nz.At(s * 0.045, k) - 0.5) * 2 * Math.Min(1.0, Math.Max(0, hw - tw - 0.2)), ax = Math.Abs(x);
+                Lane(i, s, out tw, out double turfed, out double mud, out double form, out int lside);
+                double x = lat - (nz.At(s * 0.045, k) - 0.5) * 2 * Wander(st), ax = Math.Abs(x);
                 // the track's edge frays and wanders at three scales
                 double wob = (nz.At(p.X * 0.21, p.Y * 0.21) - 0.5) * 1.4 + (nz.At(p.X * 0.9 + 9, p.Y * 0.9) - 0.5) * 0.7 + (nz.At(p.X * 2.7, p.Y * 2.7 + 4) - 0.5) * 0.3;
-                double tr = Sm((tw + 0.7 + wob - ax) / 1.7);
+                double tr = Sm((tw + 0.45 + wob - ax) / 1.3) * (1 - turfed * Sm(nz.At(p.X * 0.5 + 60, p.Y * 0.5) * 2.2 - 0.3));
                 int sideK = x > 0 ? 1 : 2;
                 // each wheel path wanders on its own, fades out and comes back: never a ruled line
                 double g = Math.Min(0.62, tw * 0.5) + (nz.At(s * 0.085, k + 17 * sideK) - 0.5) * 0.5 + (nz.At(s * 0.31, k + 23 * sideK) - 0.5) * 0.14;
                 double rut = Math.Exp(-Sq((ax - g) / 0.17));
                 double along = Sm(nz.At(s * 0.07, k + 31 * sideK) * 2.6 - 0.85) * Sm(nz.At(s * 0.021, k + 41 * sideK) * 2.2 - 0.35);
-                double depth = (0.03 + 0.035 * nz.At(s * 0.13, k + 7 * sideK)) * along;
+                along = Math.Min(1, along + mud * 0.6 * Sm(nz.At(s * 0.11, k + 61 * sideK) * 2.4 - 0.5));
+                double depth = (0.03 + 0.035 * nz.At(s * 0.13, k + 7 * sideK)) * along * (1 + 1.3 * mud);
                 double crown = 0.022 * Math.Max(0, 1 - Sq(x / g)) * (0.5 + nz.At(s * 0.2, k + 99));
                 double hump = (nz.At(s * 0.22, k + 55) - 0.5) * 0.05;
                 double b = 0.014 * Math.Exp(-Sq((ax - (tw + 0.45 + wob)) / 0.32)) * (0.4 + 1.2 * nz.At(s * 0.3, k + 13 * sideK));
-                double kc = Sm((hw + 0.8 - d) / 1.6);
+                // the mapped edge is no kerb: the cut eases out over metres and its line wanders
+                double kc = Sm((hw + 0.8 + (nz.At(p.X * 0.13 + 31, p.Y * 0.13) - 0.5) * 4.5 - d) / 3.2);
                 if (kc > cut) cut = kc;
+                // the lane is worn down into the land, deepest under the track
+                double sk = Sm((tw + 2.8 + wob * 2 - ax) / 3.4); if (sk > sink) sink = sk;
+                if (form != 0)
+                {   // a bank thrown up, or a ditch dug, along one side of the track, coming and going
+                    // its line wanders and it comes and goes, so it is never a ruled trench or a graded mound
+                    double off = x * lside - (tw + 1.7 + wob + (nz.At(p.X * 0.16 + 51, p.Y * 0.16) - 0.5) * 2.6 + (nz.At(p.X * 0.6, p.Y * 0.6 + 77) - 0.5) * 0.8);
+                    double e = Math.Exp(-Sq(off / (form > 0 ? 1.1 : 0.85))) * Sm(nz.At(p.X * 0.11 + 5, p.Y * 0.11 + 15) * 2.6 - 0.7);
+                    double fv = form > 0 ? 0.3 * e : -0.26 * e; if (Math.Abs(fv) > Math.Abs(edgeForm)) edgeForm = fv;
+                }
                 if (tr > track) { track = tr; dh = tr * (-rut * depth + crown + hump); rutW = Math.Exp(-Sq((ax - g) / 0.3)) * along * tr; berm = b; }
             }
             double dw = WallDist(p);
             cut *= 0.35 + 0.65 * Sm(dw / 1.5);
-            double h = hf.At(p) - cut * 0.18 + dh + berm
-                + (1 - track) * Sm(dw / 2.5) * (nz.At(p.X * 0.11 + 70, p.Y * 0.11) - 0.5) * 0.55   // rises and dips off the track, level at the walls
+            double open = Sm((dw - 0.8) / 3.0);
+            double h = hf.At(p) - cut * 0.18 + dh + berm - sink * open * 0.34 + edgeForm * Sm((dw - 1.2) / 2.0)
+                + (1 - track * 0.6) * Sm((dw - 1.0) / 6.0) * (nz.At(p.X * 0.034 + 13, p.Y * 0.034 + 90) - 0.5) * 2.2   // the land's own slow swell: a metre up, a metre down
+                + (1 - track) * Sm(dw / 2.5) * (nz.At(p.X * 0.11 + 70, p.Y * 0.11) - 0.5) * 0.8   // rises and dips off the track, level at the walls
                 + (1 - track) * ((nz.At(p.X * 0.33, p.Y * 0.33) - 0.5) * 0.2 + (nz.At(p.X * 0.7 + 3, p.Y * 0.7 + 8) - 0.5) * 0.12 + (nz.At(p.X * 1.1 + 17, p.Y * 1.1) - 0.5) * 0.06)
                 + (nz.At(p.X * 3.1, p.Y * 3.1 + 5) - 0.5) * 0.014;
             // dirt and fallen render built up against the wall bases
@@ -208,6 +248,56 @@ namespace Tekton
                 part.N[a] = part.N[a] + fn; part.N[b] = part.N[b] + fn; part.N[d] = part.N[d] + fn;
             }
             foreach (var v in index.Values) part.N[v] = part.N[v].Norm;
+        }
+
+        /// Standing water: where the finished ground has a hollow, a flat sheet at the level the hollow would hold,
+        /// drawn out to where the ground rises through it, so the earth itself makes the shore. Material "pool".
+        public List<(V2 at, double radius)> Pools(MeshBuilder mb, V2 about, double reach, int most, Func<V2, bool> clear)
+        {
+            var found = new List<(V2 p, double h, double d)>(); const double G = 1.25;
+            int n = (int)(reach / G);
+            for (int i = -n; i <= n; i++) for (int j = -n; j <= n; j++)
+                {
+                    var p = new V2(Math.Round(about.X / G) * G + i * G, Math.Round(about.Y / G) * G + j * G); double d = (p - about).Len;
+                    if (d > reach || (p - c).Len > R - 16 || WallDist(p) < 1.3 || !clear(p)) continue;
+                    double h = Height(p); bool low = true;
+                    for (int a = 0; a < 8 && low; a++) { var q = p + new V2(Math.Cos(a * 0.7854), Math.Sin(a * 0.7854)) * G; if (Height(q) < h) low = false; }
+                    if (low) found.Add((p, h, d));
+                }
+            found.Sort((x, y) => { int k = x.d.CompareTo(y.d); return k != 0 ? k : x.p.X != y.p.X ? x.p.X.CompareTo(y.p.X) : x.p.Y.CompareTo(y.p.Y); });
+            var part = mb.Of("pool"); var made = new List<(V2, double)>(); const int Rays = 40;
+            foreach (var f in found)
+            {
+                if (made.Count >= most) break;
+                var r = Rng.For($"pool:{f.p.X:0.00},{f.p.Y:0.00}", seed, Purpose.Wear, 1);
+                // settle on the true bottom
+                var p0 = f.p; double h0 = f.h;
+                for (int it = 0; it < 30; it++) { bool moved = false; for (int a = 0; a < 8; a++) { var q = p0 + new V2(Math.Cos(a * 0.7854), Math.Sin(a * 0.7854)) * 0.2; double hq = Height(q); if (hq < h0 - 1e-5) { p0 = q; h0 = hq; moved = true; } } if (!moved) break; }
+                bool dup = false; foreach (var m in made) if ((m.Item1 - p0).Len < m.Item2 + 1.5) dup = true; if (dup) continue;
+                for (double depth = r.Range(0.07, 0.11); depth >= 0.03; depth -= 0.02)
+                {
+                    double level = h0 + depth; var ring = new V2[Rays]; bool ok = true; double far = 0, nearest = 1e9;
+                    for (int a = 0; a < Rays && ok; a++)
+                    {
+                        var dir = new V2(Math.Cos(a * 2 * Math.PI / Rays), Math.Sin(a * 2 * Math.PI / Rays)); double t = 0.1;
+                        while (t < 5.5 && Height(p0 + dir * t) < level + 0.012) t += 0.1;
+                        if (t >= 5.5 || WallDist(p0 + dir * t) < 0.4) ok = false;
+                        far = Math.Max(far, t); nearest = Math.Min(nearest, t); ring[a] = p0 + dir * (t + 0.45);
+                    }
+                    if (!ok || far < 0.5 || far > nearest * 4.5) continue;      // a pool is round-ish: never a long sliver
+                    int i0 = part.P.Count; var up = new V3(0, 1, 0);
+                    part.P.Add(new V3(p0.X, level, p0.Y)); part.N.Add(up); part.UV.Add(p0); part.W.Add(new V3(0, 0, 0));
+                    foreach (var q in ring) { part.P.Add(new V3(q.X, level, q.Y)); part.N.Add(up); part.UV.Add(q); part.W.Add(new V3(0, 0, 0)); }
+                    for (int a = 0; a < Rays; a++)
+                    {
+                        int b1 = i0 + 1 + a, b2 = i0 + 1 + (a + 1) % Rays;
+                        var nn = V3.Cross(part.P[b1] - part.P[i0], part.P[b2] - part.P[i0]);
+                        if (nn.Y >= 0) { part.Tri.Add(i0); part.Tri.Add(b1); part.Tri.Add(b2); } else { part.Tri.Add(i0); part.Tri.Add(b2); part.Tri.Add(b1); }
+                    }
+                    made.Add((p0, far)); break;
+                }
+            }
+            return made;
         }
 
         static double Sq(double x) => x * x;
