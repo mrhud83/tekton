@@ -234,7 +234,7 @@ class Chart:
                 out.append((c[0] + dx * reach, c[1] + dy * reach, pref + gap * 0.006, 0 if abs(dy) < 0.6 else (1 if dy > 0 else -1)))
         return out
 
-    def label(self, s, cands, size, hand='italic', sub=None, ink='sepia', track=0.3, rng=None, force=False, a=1.0, rot=0.0, curve=0.0, w=None):
+    def label(self, s, cands, size, hand='italic', sub=None, ink='sepia', track=0.3, rng=None, force=False, a=1.0, rot=0.0, curve=0.0, w=None, shy=9):
         """Letter a name at the best of the candidate spots: on clear water, off the land and off every other name."""
         rng = rng or self.rng
         tw = self.text_width(s, size, track, hand); th = size * (1.5 if hand != 'caps' else 1.25)
@@ -245,16 +245,16 @@ class Chart:
         for cx, cy, pref, side in cands:
             box = (cx - tw / 2 - 5, cy - (th + grow) / 2 - 3, cx + tw / 2 + 5, cy + (th + grow) / 2 + 3)
             if not self.free(box): continue
-            b = self.busy(box); sc = b * 9 + pref
+            b = self.busy(box); sc = b * shy + pref
             if best is None or sc < best[0]: best = (sc, cx, cy, box, side, b)
             if b == 0 and pref < 0.02: break
         if best is None or (best[5] > 0.03 and not force): return False
         _, cx, cy, box, side, _b = best
-        self.boxes.append(box if hand != 'caps' else (box[0] - 14, box[1] - 16, box[2] + 14, box[3] + 16))      # waters keep their distance from each other
+        self.boxes.append(box if hand != 'caps' else (box[0] - 30, box[1] - 44, box[2] + 30, box[3] + 44))      # waters keep their distance from each other
         cv = -curve * side if side else 0.0; rt = rot if side else 0.0
         base = cy - (size * 0.38 if sub else 0) + size * 0.42
-        self.text(s, cx, base, size, ink, track, rt + rng.randn() * 0.012, cv, w=w, rng=rng, a=a, hand=hand)
-        if sub: self.text(sub, cx + rng.randn() * 2, base + size * 0.95, size * 0.7, 'faint', 0.2, rt, cv, rng=rng, a=a, hand='italic')
+        self.text(s, cx, base, size, ink, track, rt + rng.randn() * 0.012, cv, w=w, rng=rng, a=a, hand=hand, faded=ink != 'rust')
+        if sub: self.text(sub, cx + rng.randn() * 2, base + size * 0.95, size * 0.7, 'faint', 0.2, rt, cv, rng=rng, a=a, hand='italic', faded=ink != 'rust')
         return True
 
     def outside(self, p, pad=2):
@@ -523,7 +523,7 @@ class Chart:
         self.pen(chaikin(np.array(left, np.float32), 2), 1.5, taper=(0.5, 0.05), wob=0.3, rng=rng)
         self.pen(right, 1.9, taper=(0.05, 0.35), wob=0.3, rng=rng)
         if shade:
-            n = int(3 + s / 3.2)
+            n = int(2 + s / 4.2)
             for i in range(n):
                 t = (i + 0.6) / (n + 0.6)
                 sx, sy = ax + (rx - ax) * t * 0.92, ay + (y - ay) * t ** 0.8
@@ -585,27 +585,28 @@ class Chart:
             order = np.argsort(-hh, axis=None)
             q = p - c; ev, evec = np.linalg.eigh(np.cov(q.T)); ax = evec[:, 1]
             big = isl['area']
-            nr = 1 if big < 2500 else 1 + rng.randint(0, 2) if big < 12000 else 2 + rng.randint(0, 2) if big < 45000 else 3 + rng.randint(0, 2)
+            nr = 1 if big < 9000 else 1 + rng.randint(0, 2) if big < 25000 else 2 + rng.randint(0, 2) if big < 70000 else 3 + rng.randint(0, 2)
+            reach = int(np.clip(isl['r'] * (0.45 + 0.5 * rng.rand()) / 8, 1, 60))      # a range crosses part of an island, never all of it
             if reg in ('woods', 'home', 'shoals', 'edge') and rng.rand() < 0.55: nr -= 1
             if big < 900 and rng.rand() > {'cinder': 0.8, 'high': 0.6}.get(reg, 0.3): nr = 0
             spines = []; taken = []
             for flat in order[:400]:
                 if len(spines) >= nr: break
                 i, j = divmod(int(flat), hh.shape[1]); tx, ty, th = float(xs[j]), float(ys[i]), float(hh[i, j])
-                if th < hmin + 0.03: break
+                if th < hmin * 0.75: break
                 if not ok(tx, ty) or (isl['closed'] and not self.inside(p, tx, ty)): continue
-                if any(math.hypot(tx - a, ty - b) < 46 for a, b in taken): continue
+                if any(math.hypot(tx - a, ty - b) < 60 for a, b in taken): continue
 
                 def walk(x, y, d):
                     out = []
-                    for _ in range(70):
+                    for _ in range(reach):
                         best = None; a0 = math.atan2(d[1], d[0])
                         for da in (0, -0.35, 0.35, -0.75, 0.75):
                             nx, ny = x + math.cos(a0 + da) * 8, y + math.sin(a0 + da) * 8
                             h = samp(self.height, nx, ny) - abs(da) * 0.025 + rng.randn() * 0.006
                             if best is None or h > best[0]: best = (h, nx, ny, a0 + da)
                         h, x, y, a1 = best
-                        if h < hmin or not ok(x, y) or any(math.hypot(x - a, y - b) < 30 for a, b in taken): break
+                        if h < hmin * 0.5 or not ok(x, y) or any(math.hypot(x - a, y - b) < 30 for a, b in taken): break
                         d = (math.cos(a1), math.sin(a1)); out.append((x, y, h))
                     return out
                 sp = walk(tx, ty, -ax)[::-1] + [(tx, ty, th)] + walk(tx, ty, ax)
@@ -620,43 +621,43 @@ class Chart:
                     h = float(np.interp(pos, cum, S[:, 2])) if n > 1 else S[0, 2]
                     k = min(n - 1, int(np.searchsorted(cum, pos))); t = S[min(k + 1, n - 1), :2] - S[max(k - 1, 0), :2]; tl = np.hypot(*t) + 1e-6; t = t / tl
                     nearest_top = min(abs(pos - tp) for tp in tops)
-                    s = (7.5 + 36 * (h - hmin)) * (1 + 0.75 * math.exp(-(nearest_top / 16.0) ** 2)) * (0.8 + 0.4 * rng.rand())
-                    s = float(np.clip(s, 7, 28)) * (1.12 if reg == 'cinder' else 1)
+                    s = (8.5 + 36 * max(0.0, h - hmin)) * (1 + 0.75 * math.exp(-(nearest_top / 16.0) ** 2)) * (0.8 + 0.4 * rng.rand())
+                    s = float(np.clip(s, 7, max(8.5, min(28, isl['r'] * 0.42)))) * (1.12 if reg == 'cinder' else 1)
                     px_, py_ = x + rng.randn() * 2.2, y + s * 0.5 + rng.randn() * 1.5
                     for _try in range(2):
                         if stand(px_, py_, s): cand.append((py_, 'm', px_, s, reg)); last_s = s; break
                         s *= 0.68
-                    if rng.rand() < 0.45:                                             # a foothill to one side
+                    if rng.rand() < 0.6:                                              # a foothill to one side
                         sd = 1 if rng.rand() < 0.5 else -1; dist = s * (0.9 + 0.9 * rng.rand())
                         fx, fy = x - t[1] * sd * dist + rng.randn() * 3, y + t[0] * sd * dist + s * 0.5 + abs(rng.randn()) * 4
                         fs = 4.2 + 2.8 * rng.rand()
                         if samp(self.height, fx, fy) > 0.035 and stand(fx, fy, fs) and ok(fx, fy): cand.append((fy, 'f', fx, fs, reg))
-                    pos += max(6.0, s * (0.6 + 0.3 * rng.rand()))
+                    pos += max(7.0, s * (0.7 + 0.45 * rng.rand())) + (14 + 18 * rng.rand() if rng.rand() < 0.13 else 0)      # now and then a pass
                     if L == 0: break
-                for _ in range(0 if n < 5 else rng.randint(0, 3)):                    # spurs running off the spine
+                for _ in range(0 if n < 5 else rng.randint(0, 2)):                    # spurs running off the spine
                     k = rng.randint(1, n - 1); t = S[min(k + 1, n - 1), :2] - S[k - 1, :2]; a = math.atan2(t[1], t[0]) + (1 if rng.rand() < 0.5 else -1) * (1.0 + 0.5 * rng.rand())
                     x, y = S[k, 0], S[k, 1]; s = last_s * 0.72
                     for _i in range(2 + rng.randint(0, 3)):
                         x += math.cos(a) * s * 0.8; y += math.sin(a) * s * 0.8; a += rng.randn() * 0.2
                         if samp(self.height, x, y) < 0.05 or not ok(x, y) or not stand(x, y + s * 0.5, s): break
                         cand.append((y + s * 0.5, 'm' if s > 7.5 else 'f', x, max(4.5, s), reg)); s *= 0.76
-                want = 0 if (n < 2 and rng.rand() < 0.6) else 1 + (big > 9000) + (big > 30000 and rng.rand() < 0.6); why = [0, 0, 0]
-                for _ in range(want * 4):                                             # rivers, from the heights to the sea
-                    if want <= 0: break
-                    k = rng.randint(0, n); t = S[min(k + 1, n - 1), :2] - S[max(k - 1, 0), :2]; tl = np.hypot(*t) + 1e-6
-                    sd = 1 if rng.rand() < 0.5 else -1; x, y = S[k, 0] - t[1] / tl * sd * 5, S[k, 1] + t[0] / tl * sd * 5 + 4
-                    pts = [(x, y)]; vx = vy = 0.0; hit = False
-                    for _i in range(300):
-                        gx, gy = samp(self.sgx, x, y), samp(self.sgy, x, y); gl = math.hypot(gx, gy) + 1e-9
-                        vx = 0.62 * vx - 0.38 * gx / gl + rng.randn() * 0.16; vy = 0.62 * vy - 0.38 * gy / gl + rng.randn() * 0.16
-                        vl = math.hypot(vx, vy) + 1e-9; x += vx / vl * 2.4; y += vy / vl * 2.4
-                        if not (8 < x < W - 8 and 8 < y < H - 8): break
-                        pts.append((x, y))
-                        if samp(self.height, x, y) <= 0.004: hit = True; break
-                    if not hit: why[0] += 1
-                    elif len(pts) <= 7: why[1] += 1
-                    elif not ok(*pts[len(pts) // 2]): why[2] += 1
-                    else: rivers.append(np.array(pts, np.float32)); want -= 1
+                for _w in range((big > 1800 and rng.rand() < 0.75) + (big > 9000) + (big > 30000 and rng.rand() < 0.6)):      # rivers, from the heights to the sea
+                    best = None
+                    for _try in range(7):
+                        k = rng.randint(0, n); t = S[min(k + 1, n - 1), :2] - S[max(k - 1, 0), :2]; tl = np.hypot(*t) + 1e-6
+                        sd = 1 if rng.rand() < 0.5 else -1; x, y = S[k, 0] - t[1] / tl * sd * 9, S[k, 1] + t[0] / tl * sd * 9 + 5
+                        pts = [(x, y)]; vx = vy = 0.0; hit = False; ph = rng.rand() * 6.283; wl = 9 + rng.rand() * 9
+                        for _i in range(260):
+                            gx, gy = samp(self.sgx, x, y), samp(self.sgy, x, y); gl = math.hypot(gx, gy) + 1e-9
+                            m = 0.5 * math.sin(_i / wl + ph)                      # it wanders as it falls
+                            dx, dy = -gx / gl, -gy / gl; dx, dy = dx - dy * m, dy + dx * m
+                            vx = 0.6 * vx + 0.4 * dx + rng.randn() * 0.1; vy = 0.6 * vy + 0.4 * dy + rng.randn() * 0.1
+                            vl = math.hypot(vx, vy) + 1e-9; x += vx / vl * 2.4; y += vy / vl * 2.4
+                            if not (8 < x < W - 8 and 8 < y < H - 8): break
+                            pts.append((x, y))
+                            if samp(self.height, x, y) <= 0.004: hit = True; break
+                        if hit and len(pts) >= 14 and ok(*pts[len(pts) // 2]) and (best is None or len(pts) > len(best)) and all(np.hypot(*(np.array(pts[-1]) - r[-1])) > 30 for r in rivers): best = pts
+                    if best: rivers.append(np.array(best, np.float32))
             # woods: one or two stands on low ground, bunched, never spread evenly
             nw = {'woods': 1 + rng.randint(0, 3), 'home': rng.randint(0, 2), 'mainland': 1 + rng.randint(0, 2), 'high': rng.randint(0, 2), 'mist': rng.randint(0, 2), 'edge': rng.randint(0, 2)}.get(reg, 0)
             if big < 900: nw = 1 if rng.rand() < {'woods': 0.55, 'home': 0.3}.get(reg, 0.12) else 0
@@ -682,7 +683,7 @@ class Chart:
                 x, y = x0 + rng.rand() * (x1 - x0), y0 + rng.rand() * (y1 - y0)
                 if samp(self.height, x, y) > 0.06 and ok(x, y) and all(math.hypot(x - a, y - b) > 14 for a, b in taken): cand.append((y, 'g', x, 3, reg))
         for r in rivers:
-            self.pen(r, 1.9, 'sepia', 0.95, taper=(0.55, 0.0), wob=0.3, rng=rng, step=2.0, pool=0)
+            self.pen(r, 1.8, 'sepia', 0.95, taper=(0.6, 0.0), wob=0.25, rng=rng, step=2.0, pool=0)
         self.log['rivers'] = len(rivers); self.log['peaks'] = sum(1 for c in cand if c[1] == 'm')
         cand.sort(key=lambda c: c[0])
         for y, k, x, s, reg in cand:
@@ -717,21 +718,21 @@ class Chart:
         py, px = np.gradient(psi)
         made = 0
         for _ in range(400):
-            if made >= 12: break
+            if made >= 9: break
             x, y = 60 + rng.rand() * (W - 120), 60 + rng.rand() * (H - 120)
             if made % 4 and made: x, y = last[0] + rng.randn() * 16, last[1] + rng.randn() * 16   # streams run in company
             if samp(self.shore, x, y) > 0.002 or self.fade_at(x, y) < 0.7: continue
             last = (x, y); pts = [(x, y)]
-            for _s in range(rng.randint(40, 110)):
+            for _s in range(rng.randint(30, 62)):
                 vx, vy = samp(py, x, y), -samp(px, x, y); vl = math.hypot(vx, vy) + 1e-9
                 if len(pts) > 1 and (vx * (x - pts[-2][0]) + vy * (y - pts[-2][1])) / vl < 2.5: break      # the stream will not double back
                 x += vx / vl * 5; y += vy / vl * 5
                 if not (30 < x < W - 30 and 30 < y < H - 30) or samp(self.shore, x, y) > 0.012: break
                 if samp(self.mist, x, y) > 0.3 or not self.free((x - 7, y - 7, x + 7, y + 7), 0): break      # names are lettered on clear water
                 pts.append((x, y))
-            if len(pts) < 24: continue
+            if len(pts) < 22: continue
             p = np.array(pts, np.float32); ch = p[-1] - p[0]; cl = np.hypot(*ch) + 1e-6
-            if np.abs((p[:, 0] - p[0, 0]) * ch[1] - (p[:, 1] - p[0, 1]) * ch[0]).max() / cl < 0.07 * cl: continue   # no ruled lines at sea
+            if np.abs((p[:, 0] - p[0, 0]) * ch[1] - (p[:, 1] - p[0, 1]) * ch[0]).max() < 0.13 * cl: continue   # no ruled lines at sea
             made += 1; i = 0
             while i < len(p) - 6:                                # a long line, lifted and resumed
                 n = rng.randint(14, 40)
@@ -855,7 +856,7 @@ class Chart:
     def wreck(self, x, y, rng):
         """A hull on a reef: keel, a few ribs and the stump of a mast. Small enough to be missed."""
         a = 0.3 + rng.randn() * 0.15; ca, sa = math.cos(a), math.sin(a)
-        R = lambda u, v: (x + u * ca - v * sa, y + u * sa + v * ca)
+        R = lambda u, v: (x + 1.45 * (u * ca - v * sa), y + 1.45 * (u * sa + v * ca))
         keel = [(-12, 1.5), (-6, 4.6), (2, 4.4), (9, 1.5), (12.5, -2.5)]
         self.pen(chaikin(np.array([R(*q) for q in keel], np.float32), 2), 1.5, taper=(0.3, 0.3), wob=0.3, rng=rng, step=1.5)
         for u, v, h in ((-7, 4.1, 5), (-3.2, 4.8, 6.5), (0.8, 4.6, 6.8), (4.6, 3.4, 5.5), (8, 1.9, 3.6)):
@@ -897,17 +898,19 @@ class Chart:
             if not (0.02 < h < 0.12) or samp(self.height, x, y) > 0 or self.fade_at(x, y) < 0.95 or not self.free((x - 20, y - 16, x + 20, y + 16)): continue
             self.boxes.append((x - 20, y - 16, x + 20, y + 16)); self.wreck(x, y, rng); self.log['wreck'] = [int(x), int(y)]; break
         # at the edge of the fog: a doorway taller than any mountain, begun and left
-        x, y = W * (0.945 + 0.01 * rng.randn()), H * (0.275 + 0.02 * rng.randn()); s = 1.0 + 0.15 * rng.rand()
-        L = [(-33, 0), (-27, -40), (-26, -84), (-19, -118)]; Rr = [(37, 4), (30, -36), (29, -80), (21, -116)]
-        top = [(-21, -118), (-8, -131), (6, -133), (22, -116)]
-        for line, a in ((L, 0.62), (Rr, 0.5), (top, 0.42)):
-            p = chaikin(np.array([(x + u * s, y + v * s) for u, v in line], np.float32), 2); i = 0
-            while i < len(p) - 2:
-                n = rng.randint(2, 6)
-                if rng.rand() < 0.7: self.pen(p[i:i + n + 1], 1.5, 'faint', a, taper=(0.3, 0.4), wob=0.5, rng=rng, faded=False, pool=0)
-                i += n + rng.randint(1, 3)
-        for u, v in ((-18, -30), (-17, -62), (20, -24), (19, -70)):                         # the inner edge, barely touched in
-            self.pen([(x + u * s, y + v * s), (x + (u + 0.8) * s, y + (v - 15) * s)], 1.0, 'faint', 0.3, taper=(0.3, 0.5), wob=0.4, rng=rng, faded=False, pool=0)
+        s = 1.0 + 0.15 * rng.rand(); x, y = W * 0.945, H * 0.275
+        for _ in range(200):                                     # it stands in open water, where nothing else was drawn
+            qx, qy = W * (0.90 + 0.065 * rng.rand()), H * (0.17 + 0.3 * rng.rand()); box = (qx - 80, qy - 150, qx + 70, qy + 36)
+            if self.free(box, 10) and self.busy(box) == 0 and samp(self.mist, qx, qy - 60) > 0.12: x, y = qx, qy; break
+        lean = rng.randn() * 0.03
+        frame = [(-34, 2), (-31, -30), (-29, -64), (-27, -96), (-22, -120), (-10, -134), (4, -137), (18, -128), (26, -108), (29, -70), (31, -34), (35, 3)]
+        inner = [(-22, 0), (-20, -52), (-18, -96), (-12, -113), (2, -119), (14, -110), (18, -90)]
+        for line, a, w in ((frame, 0.55, 1.5), (inner, 0.34, 1.0)):
+            p = chaikin(np.array([(x + (u + v * lean) * s, y + v * s) for u, v in line], np.float32), 3); i = 0
+            while i < len(p) - 3:                                # long soft runs of the pen, lifted where the fog was thick
+                n = rng.randint(7, 22)
+                self.pen(p[i:i + n + 1], w, 'faint', a * (0.7 + 0.5 * rng.rand()), taper=(0.35, 0.45), wob=0.9, rng=rng, faded=False, pool=0)
+                i += n + rng.randint(2, 7)
         for i in range(9):                                                                  # the fog goes through it
             fx, fy = x + rng.randn() * 46, y - rng.rand() * 125 * s; Ln = 18 + rng.rand() * 40
             self.pen([(fx + Ln * k / 4, fy + math.sin(k * 1.3 + i) * 1.4) for k in range(5)], 0.95, 'faint', 0.4, taper=(0.5, 0.5), wob=0.6, rng=rng, faded=False, pool=0)
@@ -965,11 +968,11 @@ class Chart:
                 n = nm.pick(['oul'], ['ombe', 'onde', 'emn', 'ene', 'oura']); marks.append((sunk(x, y), n, None)); self.rec('drowned', n, x, y); break
         self.marks = marks
 
-    def water(self, s, x, y, rng, sub=None, size=18.5):
+    def water(self, s, x, y, rng, sub=None, size=18.5, tight=False):
         """Name a water: large spaced capitals laid across open sea on a slow curve."""
         cands = [(x + dx, y + dy, math.hypot(dx, dy * 1.6) * 0.0022, 1 if rng.rand() < 0.5 else -1)
-                 for dy in sorted(range(-210, 211, 21), key=abs) for dx in sorted(range(-340, 341, 34), key=abs)]
-        return self.label(s, cands, size, 'caps', sub, 'sepia', track=4.2, rng=rng, force=True, a=0.85, curve=0.09 + 0.12 * rng.rand(), w=size * 0.14)
+                 for dy in sorted(range(-231, 232, 21), key=abs) for dx in sorted(range(-374, 375, 34), key=abs)]
+        return self.label(s, cands, size, 'caps', sub, 'sepia', track=(1.6 if tight else 3.6) + 2.6 * rng.rand(), rng=rng, force=True, a=0.85, curve=0.09 + 0.12 * rng.rand(), w=size * 0.14, shy=90)
 
     def note(self, s, x, y, rng, size=10.5, ink='rust', force=False, sub=None):
         """A small note in the italic hand, set near (x, y) where the water is clear."""
@@ -1003,6 +1006,7 @@ class Chart:
         self.boxes.append((W * 0.862 - 150, H * 0.44 - 20, W, H * 0.44 + 30))
         self.boxes.append((W * 0.045 - 10, H * 0.955 - 14, W * 0.045 + 215, H * 0.955 + 26))
         # landmarks first, then the story's isles: every name on clear water
+        pc = self.perch_isle['c']; self.boxes.append((pc[0] - 24, pc[1] - 70, pc[0] + 28, pc[1] + 8))
         for isl, n, sub in self.marks:
             self.name_isle(isl, n[0], sub or n[1], rng, True)
             if 'area' not in isl: q = isl['p']; self.boxes.append((q[:, 0].min(), q[:, 1].min(), q[:, 0].max(), q[:, 1].max()))      # a drowned place keeps its water
@@ -1013,7 +1017,8 @@ class Chart:
             self.name_isle(isl, n[0], n[1], rng, True)
         # the waters
         for g in self.given('region'):
-            n = (g['name'], g.get('meaning')); self.water(n[0], g['x'] * W, g['y'] * H, rng, n[1]); self.rec('region', n, g['x'] * W, g['y'] * H)
+            n = (g['name'], g.get('meaning')); small = g.get('size') == 'small'
+            self.water(n[0], g['x'] * W, g['y'] * H, rng, n[1], 14.5 if small else 21 if g.get('size') == 'large' else 18.5, small); self.rec('region', n, g['x'] * W, g['y'] * H)
         seen = set()
         for r in (self.regions if not self.places else []):
             if r['kind'] in seen or r['kind'] in ('edge',): continue
@@ -1115,7 +1120,7 @@ class Chart:
         self.pen([(x, y), (x + 100, y - 1), (x + 205, y + 0.5)], 1.4, taper=(0.05, 0.1), wob=0.5, rng=rng, faded=False)
         for i, dx in enumerate((0, 49, 103, 152, 205)):
             self.pen([(x + dx, y + 1), (x + dx + rng.randn() * 0.6, y - (8 if i % 2 == 0 else 5))], 1.2, taper=(0, 0.3), wob=0.1, rng=rng, faded=False, step=1.5)
-        self.text('one day under a fair wind', x + 102, y + 19, 11.5, 'faint', 0.2, rng=rng, hand='italic')
+        self.text('one day under a fair wind', x + 102, y + 21, 12, 'faint', 0.2, rng=rng, hand='italic', faded=False)
 
     def generate(self):
         self.rng = seeded(self.seed, 'misc')
