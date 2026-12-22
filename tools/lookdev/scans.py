@@ -18,11 +18,12 @@ KINDS = {
     "rope": ["rope_coil", "rope_hemp", "tangled_rope"], "firewood": ["firewood"], "ladder": ["ladder"], "spear": ["spear"],
     "tool": ["farm_tool"], "stool": ["wooden_stool"], "bench": ["wooden_bench"], "trough": ["trough"], "millstone": ["millstone"],
     "cart": ["farm_cart"], "rock": ["limestone_rocks", "limestone_slab"], "stone": ["small_limestone_rock"], "rubble": ["limestone_rubble"],
-    "grass": ["dry_grass", "grass_clumps"], "tallgrass": ["dry_grass", "toad_rush"], "shrub": ["dead_shrubs"],
+    "grass": ["dry_grass"], "tallgrass": ["wheat_grass", "dry_grass"], "shrub": ["dead_shrubs"],
     "statue": ["statue"], "plinth": ["plinth"], "capital": ["capital"], "stair": ["stair_stone"],
 }
 # kinds whose base colour is brought to an anchor (sRGB), so quarries and fields match the palette
 GRADE = {"rock": (172, 158, 136), "stone": (172, 158, 136), "rubble": (166, 152, 130), "grass": (186, 164, 112), "tallgrass": (190, 170, 118), "shrub": (128, 112, 88)}
+SATURATION = {"grass": 0.75, "tallgrass": 0.75, "shrub": 0.7}      # how much of the scan's own colour stays
 NEAR, MID = 14.0, 45.0
 
 
@@ -45,9 +46,15 @@ def _material(lib, item, kind, finish):
     if base:
         out = base.outputs["Color"]
         if kind in GRADE and item.get("mean_linear"):
+            # pull the scan's own colour most of the way out, then lift it to the anchor's brightness and tint.
+            # (A per-channel gain on a dark scan only amplifies its noise.)
+            keep = SATURATION.get(kind, 0.4)
+            hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = keep; nt.links.new(out, hs.inputs["Color"])
+            lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+            anchor = [lin(v) for v in GRADE[kind]]; k = min(5.0, lum(anchor) / max(lum(item["mean_linear"]), 1e-3))
+            tint = [1 + (a_ / lum(anchor) - 1) * (1 - keep) for a_ in anchor]
             g = nt.nodes.new("ShaderNodeMix"); g.data_type = "RGBA"; g.blend_type = "MULTIPLY"; g.inputs["Factor"].default_value = 1.0
-            gain = [min(4.0, lin(GRADE[kind][i]) / max(item["mean_linear"][i], 1e-3)) for i in range(3)]
-            g.inputs["B"].default_value = (*gain, 1); nt.links.new(out, g.inputs["A"]); out = g.outputs["Result"]
+            g.inputs["B"].default_value = (k * tint[0], k * tint[1], k * tint[2], 1); nt.links.new(hs.outputs["Color"], g.inputs["A"]); out = g.outputs["Result"]
         nt.links.new(out, bsdf.inputs["Base Color"])
     rough = tex("roughness", True) or tex("rough", True)
     if rough: nt.links.new(rough.outputs["Color"], bsdf.inputs["Roughness"])

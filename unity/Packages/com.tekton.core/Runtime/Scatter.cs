@@ -46,8 +46,8 @@ namespace Tekton
                 var outw = new V2(d.outward.X, d.outward.Z).Norm; var along = outw.Perp; var r = Rng.For(d.id, seed, Purpose.Props, 11);
                 for (int sideI = -1; sideI <= 1; sideI += 2)
                 {
-                    if (r.Chance(0.3)) continue;                                       // this side stays bare
-                    double u = d.width / 2 + r.Range(0.45, 0.9); int n = 1 + r.Int(3);
+                    if (r.Chance(0.5)) continue;                                       // this side stays bare
+                    double u = d.width / 2 + r.Range(0.45, 0.9); int n = 1 + r.Int(2);
                     for (int k = 0; k < n; k++)
                     {
                         var p = at + along * (sideI * u) + outw * r.Range(0.28, 0.55);
