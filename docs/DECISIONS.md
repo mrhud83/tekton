@@ -60,3 +60,21 @@ Our reading, until the owner says otherwise:
 - The world stays our own. No names, places, maps, characters, runes or scenes from the books, their
   illustrations or their adaptations.
 - Fiction still lives beyond the map. The mapped streets and buildings stay true.
+
+## Mist, closer to the land, and learning magic (owner, 2026-12-22)
+
+The owner: "yes, lots of mist - resuse all the ancient greece to feel more in line with earthsea";
+"everything is still closer to the land, more organic, more free....but with some magic here and
+there"; "you are learning magic".
+
+- This confirms the blend: everything built for ancient Greece stays and is reshaped to that feeling.
+- **Mist is a main element**: over the sea, between the isles, in the hollows and drifting into the
+  town's edges. The clear late-morning light of Market stays as a second weather, and it is still the
+  light we calibrate materials against.
+- **Closer to the land**: buildings grow out of rock and slope, roofs and walls follow the ground,
+  paths wander, planting is looser and wilder. Mapped streets and outlines stay where the map has them.
+- **Magic here and there**: rare and quiet, never a spectacle. Our reading: a faint light in the mist,
+  an old standing stone, a lamp burning where nobody is.
+- **You are learning magic**: our reading is that the player is a newcomer who slowly learns magic, so
+  the quiet signs are things to notice and come to understand. The magic is our own design. The look
+  comes first; no play systems are built yet.
