@@ -8,7 +8,8 @@ small island marked by a single ink ring. Every coastline, name, letter and symb
 
 ## Run
 
-    python3 tools/chart/chart.py samples/old-town --seed old-town --places tools/chart/places.json --out out/chart
+    dotnet run -c Release --project core/Tekton.Cli -- zoom samples/old-town --out tools/zoom/bake
+    python3 tools/chart/chart.py samples/old-town --seed old-town --places tools/chart/places.json --home-land tools/zoom/bake --out out/chart
 
 Needs numpy and Pillow. Writes a 2400 x 1560 PNG and an SVG; `--scale 0.75` shrinks the PNG. The same
 seed, sample and places give the same chart (checked: two runs, identical PNG).
@@ -24,7 +25,9 @@ days from home. Without `--places` the chart invents every name; `--write-places
 
 - **Lands** (`build_field`): a height field. Each island is a body with capes, a bitten bay and sometimes
   a tail of skerries, laid along arcs and in clusters and bent by a slow warp so no shape is an oval.
-- **Home island**: its shore is a separate input, a polyline (`--home-outline f.json`, format in
+- **Home island, true** (`--home-land`, `homeland.py`): shore, crests, slopes, streams and village from the
+  generator's own terrain; the ring is round the village. The zoom uses the same strokes (`docs/ZOOM.md`).
+- **Home island, invented** (without it): its shore is a separate input, a polyline (`--home-outline f.json`, format in
   `shore.sample.json`), so it can later come from the real terrain for the zoom out from the
   doorstep. With none given, `home_outline` makes one from the sample's buildings, drowning the widest
   streets as inlets. Inside any shore `home_land` draws the owner's "volcanic magical island": one worn
@@ -56,4 +59,4 @@ days from home. Without `--places` the chart invents every name; `--write-places
 | Village | the mapped streets and buildings as their island selves | `Town.cs`, `House.cs`, `Ground.cs` |
 | Lane | one worn track between walls, at eye height | the slice renders in `tools/lookdev` |
 
-**Not done yet.** The home shore is not yet taken from `Landscape.cs`'s terrain; regions do not follow VOYAGE's waters.
+**Not done yet.** Regions do not follow VOYAGE's waters.

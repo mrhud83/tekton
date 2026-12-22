@@ -1,0 +1,107 @@
+// The one continuous zoom: from the outdoor camera over the player, up over the village and the island, out to
+// the hand-drawn chart, and back. Everything here is a plain function of one number, so it runs the same both
+// ways and can stop anywhere. tools/zoom/zoom.js is the same maths for the browser; ZoomTests holds them together.
+//
+// Lengths are plan metres (x east, y north) and heights are metres above the sea. The chart lies on the sea's
+// own surface, so a point of the shore and its place on the chart are one point in space: no camera can part them.
+using System;
+
+namespace Tekton
+{
+    /// Where the home island lies on the great chart (tools/zoom/data/home.json, written by tools/zoom/bake.py).
+    public sealed class ChartPlace
+    {
+        public double W = 2400, H = 1560;          // the sheet, in its own px, y down
+        public V2 Home; public double HomeR = 80;  // the island's middle on the sheet, and how far its furthest cape reaches
+        public V2 Mid; public double R = 13000;    // the same two in plan metres
+        public double Shear = 0.8;                 // a height leans this far up the sheet, per metre: the cotangent of the tilt it is drawn from
+        public double Lift = 3.4;                  // on the whole chart mountains stand this many times their height
+        public double Metres => R / HomeR;         // metres to one sheet px
+        public V2 ToSheet(V2 p) => new V2(Home.X + (p.X - Mid.X) / Metres, Home.Y - (p.Y - Mid.Y) / Metres);
+        public V2 ToPlan(V2 s) => new V2(Mid.X + (s.X - Home.X) * Metres, Mid.Y - (s.Y - Home.Y) * Metres);
+    }
+
+    /// What one value of the zoom gives. Angles are in degrees.
+    public struct ZoomView
+    {
+        public double Z, Across;                   // the zoom, and metres of ground across the screen's shorter side
+        public V3 Eye, Focus, Right, Up, Forward;  // y is height above the sea
+        public double Distance, Tilt, Heading, Fov, Aspect;   // tilt: down from level; heading: from north toward east; fov: top to bottom
+        public double Drawn;                       // 0 the living island, 1 the drawn one
+        public double Flat;                        // how far the drawn ground has settled onto the sheet
+        public double Lift;                        // how tall the drawn mountains stand, 1 is true
+        public double Told;                        // how far the rest of the chart has been written, outward from home
+
+        /// Screen place of a point: -1..1 across and up. Z is the distance along the view.
+        public V3 Project(V3 p)
+        {
+            var d = p - Eye; double z = V3.Dot(d, Forward), t = Math.Tan(Fov * Math.PI / 360);
+            return new V3(V3.Dot(d, Right) / (z * t * Aspect), V3.Dot(d, Up) / (z * t), z);
+        }
+        /// The place on the sheet (the sea's surface, in plan metres) seen at a point of the screen.
+        public V2 OnSheet(double sx, double sy)
+        {
+            double t = Math.Tan(Fov * Math.PI / 360); var d = Forward + Right * (sx * t * Aspect) + Up * (sy * t); double k = -Eye.Y / d.Y;
+            return new V2(Eye.X + d.X * k, Eye.Z + d.Z * k);
+        }
+    }
+
+    public sealed class Zoom
+    {
+        public readonly ChartPlace Chart; public readonly double Aspect;
+        readonly V3 eye0, look0; readonly double fov0, tilt0, heading0, across0, across1, island, small; readonly V2 rest;
+
+        /// eye and look: the outdoor camera at the closest (camera `follow`), heights above the sea. aspect: width over height.
+        public Zoom(V3 eye, V3 look, double fov, ChartPlace chart, double aspect)
+        {
+            Chart = chart; Aspect = aspect; eye0 = eye; look0 = look; fov0 = fov; small = Math.Min(1, aspect);
+            var d = look - eye; tilt0 = Math.Atan2(-d.Y, Math.Sqrt(d.X * d.X + d.Z * d.Z)) * Deg; heading0 = Math.Atan2(d.X, d.Z) * Deg;
+            across0 = 2 * d.Len * Math.Tan(fov / 2 / Deg) * small; island = 2 * chart.R;
+            // furthest out the sheet just fills the screen; a tall screen shows a tall piece of it with home inside, and the rest by dragging
+            double tall = Math.Min(chart.H, chart.W / aspect) * 0.985, wide = tall * aspect; across1 = tall * chart.Metres * small;
+            rest = chart.ToPlan(new V2(Math.Max(wide / 2, Math.Min(chart.W - wide / 2, aspect < 1 ? chart.Home.X : chart.W / 2)), chart.H / 2));
+        }
+
+        const double Deg = 180 / Math.PI;
+        /// Where the change begins and ends, in island widths across the screen's shorter side.
+        public const double InkFrom = 0.40, InkTo = 1.9;
+
+        /// How much further round a pinch goes: spreading the fingers by `ratio` moves the ground by the same ratio at every height.
+        public double Pinch(double z, double ratio) => Math.Max(0, Math.Min(1, z - Math.Log(ratio) / Math.Log(across1 / across0)));
+        /// The zoom value at which this many metres lie across the screen's shorter side.
+        public double ZFor(double across) => Math.Log(across / across0) / Math.Log(across1 / across0);
+
+        /// 0 to 1 as `across` goes from a to b, even in how far the fingers move, with no corner at either end.
+        static double Ease(double a, double b, double across) { double t = Math.Max(0, Math.Min(1, Math.Log(across / a) / Math.Log(b / a))); return t * t * t * (t * (t * 6 - 15) + 10); }
+
+        public ZoomView At(double z)
+        {
+            double A = across0 * Math.Pow(across1 / across0, z), inkTo = island * InkTo, end = Math.Max(across1, inkTo * 1.5); var v = new ZoomView { Z = z, Across = A, Aspect = Aspect };
+            v.Drawn = Ease(island * InkFrom, inkTo, A);
+            v.Flat = Ease(island * InkFrom * 2, inkTo, A);
+            double sheet = Ease(inkTo, end, A);
+            v.Lift = 1 + (Chart.Lift - 1) * sheet;
+            v.Told = Math.Max(0, Math.Min(1, Math.Log(A / (island * 0.95)) / Math.Log(end * 0.94 / (island * 0.95))));
+
+            // the lens narrows as it climbs, so the island stands as a pen draws it, without near and far
+            v.Fov = fov0 + (24 - fov0) * Ease(150, 13000, A);
+            // the tilt settles on the one the island is drawn from, holds through the change, and only a flat sheet is turned to face us
+            double hold = Math.Atan(1 / Chart.Shear) * Deg;
+            v.Tilt = tilt0 + (hold - tilt0) * Ease(100, 5000, A) + (90 - hold) * sheet;
+            double turn = -heading0; while (turn > 180) turn -= 360; while (turn < -180) turn += 360;
+            v.Heading = heading0 + turn * Ease(60, 7000, A);
+
+            var look = new V2(look0.X, look0.Z); var at = look + (Chart.Mid - look) * Ease(1200, 22000, A) + (rest - Chart.Mid) * Ease(inkTo * 0.8, end, A);
+            v.Focus = V3.Plan(at, look0.Y * (1 - Ease(100, 6000, A)));
+            v.Distance = A / small / (2 * Math.Tan(v.Fov / 2 / Deg));
+            double h = v.Heading / Deg, t = v.Tilt / Deg, sh = Math.Sin(h), ch = Math.Cos(h), st = Math.Sin(t), ct = Math.Cos(t);
+            v.Forward = new V3(sh * ct, -st, ch * ct); v.Right = new V3(ch, 0, -sh); v.Up = new V3(sh * st, ct, ch * st);
+            v.Eye = v.Focus - v.Forward * v.Distance; return v;
+        }
+
+        /// Where a point of the ground stands while the island is drawn: on the ground itself at first, then sunk along the
+        /// drawing's own line of sight until it lies on the sheet. Ink and ground both go through here, so ink never slips off
+        /// what it draws. At the shore height is nothing, and the point does not move at all.
+        public V3 Place(ZoomView v, V2 p, double height) => new V3(p.X, height * (1 - v.Flat), p.Y + Chart.Shear * v.Lift * height * v.Flat);
+    }
+}
