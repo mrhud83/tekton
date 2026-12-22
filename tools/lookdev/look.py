@@ -172,9 +172,9 @@ def wall(mat):
     _, lime_a = g.graded("lime", uv_lime); _, lime_b = g.graded("lime", uv_fine)
     big = g.world_noise(0.45, 3.0); mid = g.world_noise(1.2, 6.0)
     lime = g.mix((big, "Fac"), (lime_a, 0), (lime_b, 0))
-    aged = g.math("MULTIPLY", (w, "Blue"), 0.6)
+    aged = g.math("MULTIPLY", (w, "Blue"), 0.35)
     lime = g.mix((aged, 0), (lime, "Result"), (0.92, 0.87, 0.79, 1), blend="MULTIPLY")
-    blotch = _ramp(g, (mid, "Fac"), 0.38, 0.8); blotch2 = g.math("MULTIPLY", (blotch, 0), 0.4)
+    blotch = _ramp(g, (mid, "Fac"), 0.38, 0.8); blotch2 = g.math("MULTIPLY", (blotch, 0), 0.3)
     lime = g.mix((blotch2, 0), (lime, "Result"), (0.80, 0.76, 0.70, 1), blend="MULTIPLY")
     streak = _obj_noise(g, 5.0, 3.0, (1, 1, 0.07)); st = _ramp(g, (streak, "Fac"), 0.5, 0.8); st2 = g.math("MULTIPLY", (st, 0), 0.4)
     lime = g.mix((st2, 0), (lime, "Result"), (0.78, 0.72, 0.64, 1), blend="MULTIPLY")
@@ -187,6 +187,18 @@ def wall(mat):
     chalk = _ramp(g, (big, "Fac"), 0.55, 0.8); chalk2 = g.math("MULTIPLY", (chalk, 0), 0.25)
     lime = g.mix((chalk2, 0), (lime, "Result"), (lin(226), lin(217), lin(202), 1))
 
+    # over its whole height the wall is blotched from cream to ochre: old washes, damp, earth blown at it
+    och_n = g.world_noise(0.7, 6.0, ); ob = _ramp(g, (och_n, "Fac"), 0.4, 0.75); ob2 = g.math("MULTIPLY", (ob, 0), 0.42)
+    lime = g.mix((ob2, 0), (lime, "Result"), (lin(210), lin(184), lin(146), 1))
+    # rust-coloured earth staining: runs below the top and around scars
+    rust_n = _obj_noise(g, 2.2, 5.0, (1, 1, 0.22), 0.65); ru = _ramp(g, (rust_n, "Fac"), 0.62, 0.8); ru2 = g.math("MULTIPLY", (ru, 0), 0.32)
+    lime = g.mix((ru2, 0), (lime, "Result"), (lin(170), lin(118), lin(78), 1))
+    # flaking at a smaller size: chips of the wash gone, paler chalk beneath
+    fl_n = g.world_noise(6.5, 5.0); flake = _ramp(g, (fl_n, "Fac"), 0.6, 0.62)
+    lime = g.mix((g.math("MULTIPLY", (flake, 0), 0.5), 0), (lime, "Result"), (lin(222), lin(210), lin(190), 1))
+    # scars: knocks and pits down to the dark undercoat
+    sc_n = g.world_noise(17.0, 4.0); scar = _ramp(g, (sc_n, "Fac"), 0.68, 0.7)
+    lime = g.mix((g.math("MULTIPLY", (scar, 0), 0.55), 0), (lime, "Result"), (0.6, 0.52, 0.42, 1), blend="MULTIPLY")
     # the last thin skim has come away in places, showing a browner undercoat with a crisp little edge
     sk_n = g.world_noise(0.9, 5.0); skim = _ramp(g, (sk_n, "Fac"), 0.56, 0.585)
     under = g.mix((skim, 0), (lime, "Result"), (0.86, 0.79, 0.68, 1), blend="MULTIPLY")
@@ -196,14 +208,14 @@ def wall(mat):
     cwv = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(cw, "Color", cwv, 0); cwv.inputs["Scale"].default_value = 0.5
     cadd = g.node("ShaderNodeVectorMath", operation="ADD"); g.link(tcc, "Object", cadd, 0); g.link(cwv, 0, cadd, 1)
     cr = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", in_Scale=1.1); g.link(cadd, 0, cr, "Vector")
-    crl = _ramp(g, (cr, "Distance"), 0.012, 0.0); where = _ramp(g, (big, "Fac"), 0.5, 0.62)
+    crl = _ramp(g, (cr, "Distance"), 0.004, 0.0); where = _ramp(g, (big, "Fac"), 0.63, 0.7)
     crack = g.math("MULTIPLY", (crl, "Result"), (where, "Result"))
-    ck = g.math("MULTIPLY", (crack, 0), 0.6)
+    ck = g.math("MULTIPLY", (crack, 0), 0.4)
     lime = g.mix((ck, 0), (lime, "Result"), (0.45, 0.4, 0.34, 1), blend="MULTIPLY")
 
     # ---- mortar bed: earthy lime mud, pitted
     grit = g.world_noise(23.0, 4.0)
-    bed = g.mix((grit, "Fac"), (lin(92), lin(78), lin(62), 1), (lin(136), lin(120), lin(98), 1))
+    bed = g.mix((grit, "Fac"), (lin(118), lin(102), lin(82), 1), (lin(160), lin(142), lin(116), 1))
 
     # ---- stones: one rock scan, each stone with its own value and warmth
     _, rock = g.graded("masonry", uv_st)
@@ -213,13 +225,19 @@ def wall(mat):
     rock_c = g.mix((warm, 0), (1.08, 1.0, 0.88, 1), (0.94, 0.97, 1.0, 1))
     rock2 = g.mix(1.0, (rock_v, 0), (rock_c, "Result"), blend="MULTIPLY")
 
-    base = g.mix((bed_m, 0), (lime, "Result"), (bed, "Result"))
-    base = g.mix((stone_m, 0), (base, "Result"), (rock2, "Result"))
+    # remains of the render cling to the masonry: thick near the broken edge (R just under 1), thin elsewhere
+    near = _ramp(g, (w, "Red"), 0.99, 0.88); rem_n = g.world_noise(9.0, 5.0)
+    thr = g.math("MULTIPLY", (near, "Result"), -0.3); thr2 = g.math("ADD", (thr, 0), 0.66)
+    rem = g.math("GREATER_THAN", (rem_n, "Fac"), (thr2, 0)); rem2 = g.math("MULTIPLY", (rem, 0), 0.85)
+    rock3 = g.mix((rem2, 0), (rock2, "Result"), (lime, "Result"))
+    bed_w = g.mix((g.math("MULTIPLY", (rem, 0), 0.5), 0), (bed, "Result"), (lime, "Result"))
+    base = g.mix((bed_m, 0), (lime, "Result"), (bed_w, "Result"))
+    base = g.mix((stone_m, 0), (base, "Result"), (rock3, "Result"))
 
     # ---- ground stain: an ochre wash that climbs the wall unevenly, and darker dust at the very foot
     climb = g.world_noise(1.1, 3.0); cl0 = g.math("MULTIPLY", (climb, "Fac"), 1.3); cl = g.math("ADD", (cl0, 0), 0.35)
     gg = g.math("POWER", (w, "Green"), 1.7); och = g.math("MULTIPLY", (gg, 0), (cl, 0)); och2 = _ramp(g, (och, 0), 0.12, 0.95)
-    less = g.math("MULTIPLY", (bed_m, 0), -0.55); less2 = g.math("ADD", (less, 0), 0.95)
+    less = g.math("MULTIPLY", (bed_m, 0), -0.55); less2 = g.math("ADD", (less, 0), 0.8)
     och3 = g.math("MULTIPLY", (och2, 0), (less2, 0))
     stained = g.mix((och3, 0), (base, "Result"), (lin(184), lin(140), lin(90), 1))
     # the deepest of it in the last metre above the ground
@@ -247,7 +265,8 @@ def wall(mat):
     b1b = g.node("ShaderNodeBump", in_Distance=0.03, invert=True); g.link(pats, "Distance", b1b, "Height"); g.link(b1, 0, b1b, "Normal")
     pvar = _ramp(g, (mid, "Fac"), 0.3, 0.7); pv2 = g.math("MULTIPLY", (pvar, 0), 0.75); pv3 = g.math("ADD", (pv2, 0), 0.15); g.link(pv3, 0, b1b, "Strength")
     b2a = g.node("ShaderNodeBump", in_Strength=0.4, in_Distance=0.015); g.link(drag, "Fac", b2a, "Height"); g.link(b1b, 0, b2a, "Normal")
-    relief = g.math("SUBTRACT", (skim, "Result"), (crack, 0))
+    relief0 = g.math("SUBTRACT", (skim, "Result"), (crack, 0)); relief1 = g.math("ADD", (relief0, 0), (flake, "Result"))
+    sc3 = g.math("MULTIPLY", (scar, "Result"), 3.0); relief = g.math("SUBTRACT", (relief1, 0), (sc3, 0))
     b2 = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.004, invert=True); g.link(relief, 0, b2, "Height"); g.link(b2a, 0, b2, "Normal")
     rock_n = g.image(SRC["masonry"], "nor_gl", uv_st, data=True); rnm = g.normal_map(rock_n, 1.4)
     b3 = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=0.01); g.link(grit, "Fac", b3, "Height"); g.link(rnm, 0, b3, "Normal")
