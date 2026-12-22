@@ -64,7 +64,8 @@ namespace Tekton
         }
 
         /// A loose angular rock: a random convex block (a handful of cutting planes) sampled on a
-        /// sphere grid, squashed and partly buried. From a boulder (0.8) down to gravel (0.03).
+        /// sphere grid, squashed and partly buried, from a cobble (0.25) down to gravel (0.02). Written
+        /// into the ground surface as bare rock, so all the stone of the lane is one material.
         public static void Rock(MeshBuilder mb, V3 at, double size, Rng r, int nu = 9, int nv = 5, double bury = 0.3, double flat = 0.6)
         {
             int K = 6 + r.Int(5); var pn = new V3[K]; var pd = new double[K];
@@ -75,7 +76,7 @@ namespace Tekton
             }
             double sx = size * r.Range(0.8, 1.3), sz = size * r.Range(0.65, 1.1), sy = size * flat * r.Range(0.75, 1.2), rot = r.Range(0, 6.28);
             double cr = Math.Cos(rot), sr = Math.Sin(rot);
-            var pts = new V3[nu, nv + 1]; var centre = at - Up * (sy * bury);
+            var part = mb.Of(Mat.Ground); var idx = new int[nu, nv + 1]; var centre = at - Up * (sy * bury);
             for (int i = 0; i < nu; i++) for (int j = 0; j <= nv; j++)
                 {
                     double th = 2 * Math.PI * i / nu, ph = Math.PI * j / nv - Math.PI / 2;
@@ -83,12 +84,17 @@ namespace Tekton
                     double rad = 1.12;
                     for (int k = 0; k < K; k++) { double d = V3.Dot(v, pn[k]); if (d > 0.05) rad = Math.Min(rad, pd[k] / d); }
                     double x = v.X * sx * rad, z = v.Z * sz * rad;
-                    pts[i, j] = centre + new V3(x * cr - z * sr, v.Y * sy * rad, x * sr + z * cr);
+                    var p = centre + new V3(x * cr - z * sr, v.Y * sy * rad, x * sr + z * cr);
+                    // bare rock, a little dust on what faces up (the ground shader's rock: x = y = 0)
+                    idx[i, j] = Vtx(part, p, (p - centre).Norm, new V3(0, 0, Math.Max(0, v.Y) * r.Range(0, 0.5)));
                 }
             for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++)
                 {
-                    int i2 = (i + 1) % nu; var mid = (pts[i, j] + pts[i2, j + 1]) * 0.5;
-                    House.QuadN(mb, Mat.Stone, pts[i, j], pts[i2, j], pts[i2, j + 1], pts[i, j + 1], (mid - centre).Norm);
+                    int i2 = (i + 1) % nu; int a = idx[i, j], b = idx[i2, j], c = idx[i2, j + 1], d = idx[i, j + 1];
+                    var n = V3.Cross(part.P[b] - part.P[a], part.P[c] - part.P[a]) + V3.Cross(part.P[c] - part.P[a], part.P[d] - part.P[a]);
+                    bool flip = V3.Dot(n, (part.P[a] + part.P[c]) * 0.5 - centre) < 0;
+                    if (!flip) { part.Tri.Add(a); part.Tri.Add(b); part.Tri.Add(c); part.Tri.Add(a); part.Tri.Add(c); part.Tri.Add(d); }
+                    else { part.Tri.Add(a); part.Tri.Add(c); part.Tri.Add(b); part.Tri.Add(a); part.Tri.Add(d); part.Tri.Add(c); }
                 }
         }
 

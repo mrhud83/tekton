@@ -85,11 +85,10 @@ namespace Tekton
 
             // ---- loose rock, graded: boulders on the verges, cobbles at the track's edge and the wall bases, gravel ----
             var boulders = new List<V2>();
-            for (int k = 0; k < 50; k++)
+            void BoulderAt(V2 p, double size)
             {
-                var p = OnLine(rf.Range(slice.S0 - 20, slice.S1 + 20), (rf.Chance(0.5) ? 1 : -1) * (hw + rf.Range(0.2, 4.5)));
-                if (!Free(slice, p, 0.9) || gf.At(p).Track > 0.05) continue;
-                double size = rf.Range(0.35, 0.8) * (rf.Chance(0.3) ? 1.8 : 1);
+                foreach (var q in boulders) if ((q - p).Len < size * 0.9) return;
+                if (!Free(slice, p, 0.5 + size * 0.5) || gf.At(p).Track > 0.05) return;
                 Props.Boulder(mb, gf, p, size, rf, rf.Range(0.55, 0.9)); boulders.Add(p);
                 int nn = 2 + rf.Int(5);
                 for (int q = 0; q < nn; q++)
@@ -98,6 +97,19 @@ namespace Tekton
                     if (Free(slice, p2, 0.1) && gf.At(p2).Track < 0.4) Props.Rock(mb, OnGround(p2), rf.Range(0.07, 0.24), rf, 7, 4);
                 }
             }
+            // outcrops: the rock shows through at the lane's edge every 7-11 m, on alternate sides: one
+            // big block, smaller ones round it, a shelf of flat stone towards the track
+            int turn = rf.Chance(0.5) ? 1 : -1;
+            for (double s = slice.S0 + rf.Range(3, 6); s < slice.S1 + 16; s += rf.Range(7, 11), turn = -turn)
+            {
+                var o = OnLine(s, turn * (hw + rf.Range(0.6, 1.6)));
+                BoulderAt(o, rf.Range(0.75, 1.25));
+                int more = 2 + rf.Int(3);
+                for (int q = 0; q < more; q++) { double a = rf.Range(0, 6.28); BoulderAt(o + new V2(Math.Cos(a), Math.Sin(a)) * rf.Range(0.9, 2.2), rf.Range(0.3, 0.6)); }
+                FlagCluster(mb, gf, OnLine(s + rf.Range(-1, 1), turn * (hw - rf.Range(0.2, 1.0))), slice.Dir, 2 + rf.Int(3), 1.4, rf, slice, flags);
+            }
+            for (int k = 0; k < 26; k++)
+                BoulderAt(OnLine(rf.Range(slice.S0 - 20, slice.S1 + 20), (rf.Chance(0.5) ? 1 : -1) * (hw + rf.Range(0.2, 4.5))), rf.Range(0.3, 0.7));
             LooseStones(mb, plan, slice, seed, gf);
 
             // ---- planting and the stall ----

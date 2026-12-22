@@ -264,11 +264,15 @@ def pottery(mat):
     throwing ridges, and dust and splash up from the foot (weight G)."""
     g = G(mat); w = g.attr(); tc = g.node("ShaderNodeTexCoord")
     mott = g.world_noise(4.5, 6.0); blot = g.world_noise(2.2, 3.0); fine = g.world_noise(60.0, 3.0)
-    body = g.mix((mott, "Fac"), (lin(112), lin(76), lin(56), 1), (lin(176), lin(130), lin(100), 1))
+    m1 = g.math("SUBTRACT", (mott, "Fac"), 0.36); m2 = g.math("MULTIPLY", (m1, 0), 3.4, clamp=True)
+    body = g.mix((m2, 0), (lin(104), lin(72), lin(54), 1), (lin(170), lin(124), lin(96), 1))
     bm = g.math("SUBTRACT", (blot, "Fac"), 0.5); bm2 = g.math("MULTIPLY", (bm, 0), 5.0, clamp=True); bm3 = g.math("MULTIPLY", (bm2, 0), 0.7)
     bloom = g.mix((bm3, 0), (body, "Result"), (lin(192), lin(170), lin(146), 1))
     dn = g.math("MULTIPLY", (mott, "Fac"), 0.8); d1 = g.math("ADD", (w, "Green"), (dn, 0)); d2 = g.math("SUBTRACT", (d1, 0), 0.5); d3 = g.math("MULTIPLY", (d2, 0), 2.2, clamp=True); d4 = g.math("MULTIPLY", (d3, 0), 0.85)
     col = g.mix((d4, 0), (bloom, "Result"), (lin(180), lin(160), lin(136), 1))
+    # a film of the lane's dust over everything, thicker in drifts
+    film = g.world_noise(1.6, 5.0); f1 = g.math("SUBTRACT", (film, "Fac"), 0.3); f2 = g.math("MULTIPLY", (f1, 0), 1.6, clamp=True); f3 = g.math("MULTIPLY", (f2, 0), 0.45)
+    col = g.mix((f3, 0), (col, "Result"), (lin(176), lin(156), lin(134), 1))
     g.link(col, "Result", g.bsdf, "Base Color")
     r = g.math("MULTIPLY", (fine, "Fac"), 0.2); r2 = g.math("ADD", (r, 0), 0.7); g.link(r2, 0, g.bsdf, "Roughness")
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.3
@@ -283,7 +287,7 @@ def basket(mat):
     """Coiled basketry: the coils are modelled; the stitches that bind them run slanting round the
     lathe UVs (u round the body, v up it), straw where they catch the light, darker between."""
     g = G(mat); tc = g.node("ShaderNodeTexCoord"); sep = g.node("ShaderNodeSeparateXYZ"); g.link(tc, "UV", sep, "Vector")
-    u = g.math("MULTIPLY", (sep, "X"), 190.0); v = g.math("MULTIPLY", (sep, "Y"), 240.0)
+    u = g.math("MULTIPLY", (sep, "X"), 120.0); v = g.math("MULTIPLY", (sep, "Y"), 150.0)
     ph = g.math("ADD", (u, 0), (v, 0)); st = g.math("SINE", (ph, 0)); st2 = g.math("MULTIPLY", (st, 0), 0.5); st3 = g.math("ADD", (st2, 0), 0.5)
     nz = g.world_noise(9.0, 3.0); age = g.world_noise(2.5, 2.0)
     straw = g.mix((age, "Fac"), (lin(200), lin(170), lin(120), 1), (lin(166), lin(134), lin(90), 1))
