@@ -73,13 +73,37 @@ print("scans", scans.load(scene, SLICE, _cam_points, finish=(__import__("look").
 # ---- light: one sun and a gradient sky, values from grade.LIGHT (docs/LIGHTING.md) ----
 if "--light" in argv: L.update(json.load(open(opt("--light", ""))))
 PASS = opt("--pass", "all")   # all | sun | sky : calibration renders one light at a time
+if "sun_ahead" in L:   # the sun stands this many degrees to the right of the first camera's view, low, so mist glows
+    _c = next(c for c in frames["cameras"] if c["name"] in CAMS); _v = math.atan2(-(_c["look"][2] - _c["at"][2]), _c["look"][0] - _c["at"][0]) - math.radians(L["sun_ahead"])
+    frames["sunElevation"] = L["sun_elevation"]; frames["sunDir"] = [-math.cos(_v), math.sin(_v)]
 el = math.radians(frames["sunElevation"]); dx, dz = frames["sunDir"]   # plan direction the light travels, file axes (x east, z south)
 travel = Vector((dx * math.cos(el), -dz * math.cos(el), -math.sin(el))).normalized()   # Blender axes: x east, y north, z up
 sun = bpy.data.lights.new("sun", "SUN"); sun.angle = math.radians(L.get("sun_angle", 0.55)); sun.color = L["sun_color"]
 sun.energy = float(opt("--sun", L["sun_strength"])) if PASS != "sky" else 0.0
 so = bpy.data.objects.new("sun", sun); scene.collection.objects.link(so)
 so.rotation_mode = "QUATERNION"; so.rotation_quaternion = travel.to_track_quat("-Z", "Y")
+GAPS, SHIFT = None, (0.0, 0.0)
+if "cloud" in L:   # the cloud as a shadow-only sheet, its gaps from the map the mist also reads
+    import mist, numpy as np
+    GAPS = mist.cloud_gaps(L["cloud"]); n_ = len(GAPS); ts = -travel
+    c_ = next(c for c in frames["cameras"] if c["name"] in CAMS); a_, b_ = Vector((c_["at"][0], -c_["at"][2], c_["at"][1])), Vector((c_["look"][0], -c_["look"][2], c_["look"][1]))
+    want = a_ + (b_ - a_).normalized() * 17.0; want.z = 0
+    # shift the cloud so that a wide gap lights the middle ground of the first camera
+    k_ = np.exp(-((np.arange(n_) - n_ / 2) ** 2) / (2 * 9.0 ** 2)); K = np.fft.fft2(np.fft.ifftshift(np.outer(k_, k_))); soft = np.fft.ifft2(np.fft.fft2(GAPS) * K).real
+    wide = np.exp(-((np.arange(n_) - n_ / 2) ** 2) / (2 * 40.0 ** 2)); W = np.fft.fft2(np.fft.ifftshift(np.outer(wide, wide))); area = np.fft.ifft2(np.fft.fft2(GAPS) * W).real
+    j_, i_ = np.unravel_index(np.argmax(soft / soft.max() - 0.8 * area / area.max()), soft.shape); t_ = mist.CLOUD_HEIGHT / ts.z
+    SHIFT = (want.x + ts.x * t_ - (i_ + 0.5) / n_ * mist.CLOUD_TILE, want.y + ts.y * t_ - (j_ + 0.5) / n_ * mist.CLOUD_TILE)
+    R = 9 * mist.CLOUD_TILE; me_ = bpy.data.meshes.new("cloudsheet"); H_ = mist.CLOUD_HEIGHT
+    me_.from_pydata([(SHIFT[0] + sx * R, SHIFT[1] + sy * R, H_) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [], [(0, 1, 2, 3)]); uv_ = me_.uv_layers.new()
+    for q_, (u_, v_) in enumerate(((-9, -9), (9, -9), (9, 9), (-9, 9))): uv_.data[q_].uv = (u_, v_)
+    img_ = bpy.data.images.new("gaps", n_, n_, float_buffer=True, is_data=True); px = np.ones((n_, n_, 4), "float32"); px[..., :3] = GAPS[..., None]; img_.pixels.foreach_set(px.ravel()); img_.update()
+    mc = bpy.data.materials.new("cloudsheet"); mc.use_nodes = True; tr = mc.node_tree; tr.nodes.clear()
+    ti, tb, to_ = tr.nodes.new("ShaderNodeTexImage"), tr.nodes.new("ShaderNodeBsdfTransparent"), tr.nodes.new("ShaderNodeOutputMaterial"); ti.image = img_
+    tr.links.new(ti.outputs["Color"], tb.inputs["Color"]); tr.links.new(tb.outputs[0], to_.inputs[0]); me_.materials.append(mc)
+    sheet = bpy.data.objects.new("cloudsheet", me_); scene.collection.objects.link(sheet)
+    sheet.visible_camera = sheet.visible_diffuse = sheet.visible_glossy = sheet.visible_transmission = False
 world = bpy.data.worlds.new("sky"); scene.world = world; world.use_nodes = True
+if GAPS is not None: world.cycles.sampling_method = "NONE"   # sky light must not be shadowed by the cloud sheet
 nt = world.node_tree; bg = nt.nodes["Background"]
 def N(kind, **kw):
     n = nt.nodes.new(kind)
@@ -141,13 +165,13 @@ for cam in frames["cameras"]:
     t = time.time(); bpy.ops.render.render(write_still=True)
     path = stem + ".png"
     post = None
-    if WEATHER == "mist":
+    if WEATHER != "clear":
         import mist, numpy as np
         pos, cover = position_frame(stem + "-pos.exr")
         h, w = cover.shape; ty = math.tan(cd.angle / 2); m = np.array(co.matrix_world.to_3x3() if co.matrix_world else None)
         xs = ((np.arange(w) + 0.5) / w * 2 - 1) * ty * w / h; ys = (1 - (np.arange(h) + 0.5) / h * 2) * ty
         r = np.stack([np.broadcast_to(xs, (h, w)), np.broadcast_to(ys[:, None], (h, w)), np.full((h, w), -1.0)], -1); r /= np.linalg.norm(r, axis=-1, keepdims=True)
-        post = lambda lin: mist.apply(lin, pos, cover, tuple(at), r @ m.T, tuple(-travel))
+        post = lambda lin: mist.apply(lin, pos, cover, tuple(at), r @ m.T, tuple(-travel), {**mist.MIST, **L.get("mist", {})}, gaps=GAPS, shift=SHIFT, clouds="cloud" in L)
     grade.exr_to_png(stem + ".exr", path, L, post)   # the fixed display grade
     if PASS == "all" and "--keep-exr" not in argv: os.remove(stem + ".exr")
     results.append((cam["name"], round(time.time() - t, 1), path))

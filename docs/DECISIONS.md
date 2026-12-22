@@ -127,3 +127,20 @@ asthetics)"; "be ultra-creative about transforming the map you have into the map
   stream bed, a car park a misty meadow with a standing stone, a turning circle a threshing floor, a
   roundabout a grove, a drain a stream. Streets and outlines stay where the map has them, so players
   recognise their own neighbourhood.
+
+## The great chart (owner, 2026-12-22)
+
+The owner: "there should be an even larger map that is inspired by LOTR and Eathsea, the fantastical map".
+
+- Beyond the home island lies a whole archipelago, shown as a hand-drawn chart. The player's
+  neighbourhood is one small, humble island on it. We take the scale and wonder only; every name,
+  coast and symbol is our own.
+
+## Home is a home (owner, 2026-12-22)
+
+The owner: "your home should be designed as a home, but all the other structures are up for creative
+interpretation".
+
+- The player's own building always reads as a humble, lived-in home on its real outline: door, hearth,
+  stores, small yard. It comes from House.cs, never from the shrine or barn designs.
+- Every other mapped building may become something stranger, as long as it stands where the map has one.

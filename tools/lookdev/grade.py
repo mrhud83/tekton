@@ -39,6 +39,16 @@ WEATHER = {
         "sky_horizon": tuple(srgb8(c) for c in (205, 211, 214)), "sky_zenith": tuple(srgb8(c) for c in (142, 165, 188)),
         "ambient_tint": (0.92, 0.90, 0.86), "haze": tuple(srgb8(c) for c in (196, 203, 207)),
     },
+    # "charged": the air before something happens. Low gold sun ahead and to one side, coming through gaps in heavy
+    # cloud, so warm pools and shafts lie among cool blue-green shade; denser banks; a dark, lit-from-within sky.
+    "charged": {
+        "sun_strength": 6.4, "sun_color": (1.0, 0.72, 0.43), "sun_angle": 1.4, "sun_elevation": 19.0, "sun_ahead": 58.0,
+        "sky_horizon": tuple(srgb8(c) for c in (176, 186, 180)), "sky_zenith": tuple(srgb8(c) for c in (74, 98, 116)),
+        "ambient_tint": (0.80, 0.98, 1.02), "haze": tuple(srgb8(c) for c in (150, 168, 168)), "exposure": 1.05, "knee": 0.72,
+        "cloud": 0.62, "mist": {
+            "color": (0.30, 0.375, 0.385), "glow": (1.0, 0.70, 0.40), "glow_power": 3.0, "glow_amount": 1.15, "glow_base": 0.32,
+            "air": 1 / 4200.0, "sea": (1 / 120.0, 26.0, 240.0), "drift": (1 / 24.0, 2.0, 18.0), "clear": 7.0},
+    },
 }
 
 def grade(lin, L=LIGHT):

@@ -13,7 +13,7 @@ forms an even sheet. The mist takes the sky's light, warmer and brighter towards
 import math
 
 MIST = {
-    "color": (0.60, 0.645, 0.665), "glow": (0.98, 0.80, 0.60), "glow_power": 5.0, "glow_amount": 0.55,
+    "color": (0.60, 0.645, 0.665), "glow": (0.98, 0.80, 0.60), "glow_power": 5.0, "glow_amount": 0.55, "glow_base": 0.0,
     "air": 1 / 3800.0,
     "sea": (1 / 170.0, 34.0, 170.0),          # density at height 0, depth, size of the breaks
     "drift": (1 / 38.0, 2.6, 24.0),
@@ -45,7 +45,35 @@ def _layer(za, zb, depth):
     flat = np.abs(dz) < 1e-3; m = np.where(flat, (ea + eb) / 2, (ea - eb) / np.where(flat, 1, dz))
     return m.astype("float32"), np.where(flat, 0.5, np.clip(np.log(np.maximum(2 / (ea + eb), 1e-9)) * depth - np.clip(za, -12, 4000), None, None) / np.where(flat, 1, dz * depth)).clip(0, 1).astype("float32")
 
-def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7):
+CLOUD_TILE, CLOUD_HEIGHT = 900.0, 420.0
+
+def cloud_gaps(cover, seed=3, n=512):
+    """A tiling (n, n) map of how much sun comes through the cloud: soft-edged gaps, 0 shade to 1 full sun.
+    The same map shades the ground, lights the mist (so shafts and pools agree) and is one texture on a phone."""
+    import numpy as np
+    r = np.random.default_rng(seed); f = np.fft.fftfreq(n) * n; k = np.hypot(*np.meshgrid(f, f)); k[0, 0] = 1
+    a = np.where((k >= 2) & (k < 60), k ** -1.75, 0); g = np.fft.ifft2(np.fft.fft2(r.standard_normal((n, n))) * a).real
+    q = np.quantile(g, cover); w = g.std() * 0.32; t = np.clip((g - q + w) / (2 * w), 0, 1); return (t * t * (3 - 2 * t)).astype("float32")
+
+def sun_through(p, to_sun, gaps, shift):
+    """Sun reaching points p (n, 3) through the cloud map."""
+    import numpy as np
+    n = len(gaps); t = (CLOUD_HEIGHT - p[:, 2]) / to_sun[2]; u = (p[:, 0] + to_sun[0] * t - shift[0]) / CLOUD_TILE * n; v = (p[:, 1] + to_sun[1] * t - shift[1]) / CLOUD_TILE * n
+    return gaps[np.floor(v).astype(np.int64) % n, np.floor(u).astype(np.int64) % n]
+
+def heavy_sky(rgb, d, to_sun, seed=5):
+    """Torn cloud over the plain sky: dark bellies, edges lit towards the sun. d (n, 3) view directions."""
+    import numpy as np
+    up = np.maximum(d[:, 2], 0.02); q = np.stack([d[:, 0] / (up + 0.10), d[:, 1] / (up + 0.10), np.zeros(len(d))], -1).astype("float32")
+    def fbm(q): return sum(a * _noise(q * s + o, seed + i) for i, (a, s, o) in enumerate([(0.5, 0.9, 0), (0.26, 2.1, 3.1), (0.14, 4.7, 9.7), (0.07, 10.3, 5.5), (0.03, 23.0, 2.2)]))
+    q[:, 0] += 0.6 * _noise(q * 1.3 + 4, seed + 9); n = fbm(q); toward = np.array([to_sun[0], to_sun[1], 0.0], "float32"); lit = np.clip((n - fbm(q + toward * 0.10)) * 7 + 0.35, 0, 1)
+    c = np.clip((n - 0.36) / 0.26, 0, 1); c = (c * c * (3 - 2 * c))[:, None] * np.clip(d[:, 2:3] * 9, 0, 1)
+    s = np.clip(d @ np.asarray(to_sun, "float32"), 0, 1)[:, None]
+    belly = np.array([0.115, 0.155, 0.18], "float32"); edge = np.array([0.62, 0.60, 0.55], "float32") * (1 - s ** 3) + np.array([1.5, 1.0, 0.58], "float32") * s ** 3
+    sky = rgb + np.array([1.0, 0.62, 0.32], "float32") * (0.55 * s ** 10 + 0.9 * s ** 90)
+    return sky * (1 - c * 0.93) + (belly + (edge - belly) * (lit[:, None] ** 1.6) * (0.35 + 0.65 * s)) * c * 0.93
+
+def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(0, 0), clouds=False):
     """rgb (h,w,3) linear; pos (h,w,3) world hit points, z up; cover (h,w) 1 where something was hit;
     eye (3,); rays (h,w,3) unit view directions; to_sun (3,) unit. Returns the frame in mist."""
     import numpy as np
@@ -54,19 +82,22 @@ def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7):
     dist = np.where(cov > 0.02, np.minimum(hit, M["far"]), M["far"])
     # even steps in log distance: close banks and far sea are sampled equally well
     n = M["steps"]; t0 = M["clear"]
-    span = np.log(np.maximum(dist, t0 * 1.001) / t0); od = np.zeros(len(dist), "float32"); a = np.full(len(dist), t0, "float32")
+    span = np.log(np.maximum(dist, t0 * 1.001) / t0); T = np.ones(len(dist), "float32"); lit = np.zeros(len(dist), "float32"); full = np.zeros(len(dist), "float32"); a = np.full(len(dist), t0, "float32")
     (sd, sh, ss), (dd, dh, ds) = M["sea"], M["drift"]
     for k in range(n):
         b = t0 * np.exp(span * (k + 1) / n); za, zb = eye[2] + d[:, 2] * a, eye[2] + d[:, 2] * b
-        od += M["air"] * _layer(za, zb, 900.0)[0] * (b - a)
+        od = M["air"] * _layer(za, zb, 900.0)[0] * (b - a); mid = eye + d * ((a + b) / 2)[:, None]
         lw, f = _layer(za, zb, sh); p = eye + d * (a + (b - a) * f)[:, None]; t = a + (b - a) * f
         od += sd * lw * (0.3 + 1.1 * _breaks(p, ss, 11, 0.25, 0.75)) * np.clip((t - 18) / 110, 0, 1) * (b - a)
         lw, f = _layer(za, zb, dh); near = (lw > 1e-3) & (a < 900)
         if near.any():
             t = (a + (b - a) * f)[near]; p = eye + d[near] * t[:, None]
             od[near] += dd * lw[near] * _breaks(p, ds, 23, 0.36, 0.72) * np.clip((t - 5) / 14, 0, 1) * (b - a)[near]
-        a = b
-    T = np.exp(-od)[:, None]
-    s = np.clip(d @ np.asarray(to_sun, "float32"), 0, 1)[:, None] ** M["glow_power"] * M["glow_amount"]
-    air = np.array(M["color"], "float32") * (1 - s) + np.array(M["glow"], "float32") * s
-    return (rgb.reshape(-1, 3) * T + air * (1 - T)).reshape(h, w, 3)
+        step = T * (1 - np.exp(-od)); T *= np.exp(-od); full += step
+        lit += step * (sun_through(mid, to_sun, gaps, shift) if gaps is not None else 1); a = b
+    T = T[:, None]; full = full[:, None]; lit = lit[:, None]
+    s = np.clip(d @ np.asarray(to_sun, "float32"), 0, 1)[:, None] ** M["glow_power"] * M["glow_amount"] + M["glow_base"]
+    air = np.array(M["color"], "float32") * (full - lit * np.minimum(s, 1)) + np.array(M["glow"], "float32") * s * lit
+    base = rgb.reshape(-1, 3)
+    if clouds: base = np.where(cov[:, None] < 0.999, base * cov[:, None] + heavy_sky(base, d, to_sun) * (1 - cov[:, None]), base)
+    return (base * T + air).reshape(h, w, 3)
