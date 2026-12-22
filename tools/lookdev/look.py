@@ -394,12 +394,19 @@ def ground(mat):
     road = g.mix(paths, (road, "Result"), (lin(206), lin(186), lin(158), 1))
     # the verges: stony dry ground in two kinds, coming in over the lane's edge by height
     cam = g.node("ShaderNodeCameraData"); dist = (cam, "View Distance")
-    vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", nz(0.045, 2.0, 14.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.4, 0.72)
+    vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", nz(0.045, 2.0, 14.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.3, 0.56)
     # from far off the stony patches thin out to plain earth: their stones are too small to carry there
     vkind = (g.math("SUBTRACT", 1.0, mul((g.math("SUBTRACT", 1.0, vkind), 0), (g.math("SUBTRACT", 1.0, mul(sm(dist, 22.0, 65.0), 0.96)), 0))), 0)
     vcol = g.mix(vkind, verge, scree); v_m = fmix(vkind, verge_m, scree_m); v_h = fmix(vkind, verge_h, scree_h)
     vmask = sm(add(Gn, mul((g.math("SUBTRACT", nz(0.9, 4.0, 7.0), 0.5), 0), 1.3)), 0.22, 0.82)
     base = g.mix(vmask, (road, "Result"), (vcol, "Result")); base_m = fmix(vmask, road_m, v_m)
+    # damp, shaded ground off the track (weight B there): short green-gold turf, moss in its heart
+    damp = mul(B, sm(Gn, 0.75, 0.97))
+    turf = sm(add(damp, mul((g.math("SUBTRACT", nz(1.4, 4.0, 18.0), 0.5), 0), 0.5)), 0.3, 0.6)
+    tcol = g.mix(nz(3.0, 3.0, 19.0), (lin(150), lin(142), lin(84), 1), (lin(118), lin(124), lin(70), 1))
+    moss = sm(add(damp, mul((g.math("SUBTRACT", nz(5.0, 4.0, 20.0), 0.5), 0), 0.6)), 0.72, 0.9)
+    tcol = g.mix(moss, (tcol, "Result"), (lin(84), lin(98), lin(52), 1))
+    base = g.mix(mul(turf, 0.85), (base, "Result"), (tcol, "Result"))
     # no kerb: where lane and verge meet, dust and dry litter lie in drifts across the join
     band = mul(mul(Gn, (g.math("SUBTRACT", 1.0, Gn), 0)), 4.0)
     litter = mul(mul(band, sm(nz(1.7, 4.0, 15.0), 0.42, 0.62)), 0.45)
@@ -429,6 +436,24 @@ def ground(mat):
     sc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(col, "Result", sc, 0); g.link(val[0], val[1], sc, "Scale")
     warm = g.mix(sm((v3, 0), -0.12, 0.12), (1.05, 1.0, 0.93, 1), (0.96, 1.0, 1.06, 1))
     out = g.mix(1.0, (sc, 0), (warm, "Result"), blend="MULTIPLY")
+    # Towards the rim of the detailed ground (radius 70 m about the slice centre, Town.BuildSlice's
+    # groundRadius) the dirt becomes the land's own ground, built here as land() builds it, so the two
+    # meet without a change of colour. Lanes and rock keep their own look.
+    tc = g.node("ShaderNodeTexCoord"); pl = g.node("ShaderNodeMapping"); pl.inputs["Scale"].default_value = (1, 1, 0); g.link(tc, "Object", pl, "Vector")
+    rad = g.node("ShaderNodeVectorMath", operation="LENGTH"); g.link(pl, 0, rad, 0)
+    rr = add((rad, "Value"), mul((g.math("SUBTRACT", nz(0.09, 3.0, 17.0), 0.5), 0), 14.0))
+    lm = mul(mul(sm(rr, 50.0, 63.0), (g.math("SUBTRACT", 1.0, sm(R, 0.2, 0.7)), 0)), (g.math("SUBTRACT", 1.0, rmask), 0))
+    _, dry = g.graded("hill", g.uv(25.0)); _, dry2 = g.graded("hill", g.uv(7.0, 0.9))
+    lbase = g.mix(0.5, (dry, 0), (dry2, 0))
+    grassn = g.world_noise(0.021, 5.0); lc = g.mix(sm((grassn, "Fac"), 0.40, 0.60), (lbase, "Result"), (lin(202), lin(180), lin(128), 1))
+    scrub = g.world_noise(0.012, 6.0); lfine = g.world_noise(0.09, 4.0)
+    lmask = sm(add((g.math("SUBTRACT", (scrub, "Fac"), 0.5), 0), (lfine, "Fac")), 0.46, 0.46 + 1 / 3.0)
+    lc0 = g.mix(lmask, (lc, "Result"), (lin(118), lin(114), lin(82), 1))
+    sp = sm(g.world_noise(0.55, 2.0) and (g.world_noise(0.55, 2.0), "Fac"), 0.56, 0.56 + 1 / 9.0)
+    sp4 = (g.math("MULTIPLY", mul(sp, (scrub, "Fac")), 1.3, clamp=True), 0)
+    lc1 = g.mix(sp4, (lc0, "Result"), (lin(88), lin(92), lin(62), 1))
+    lcol = macro(g, (lc1, "Result"), 0.1)
+    out = g.mix(lm, (out, "Result"), (lcol, 0))
     g.link(out, "Result", g.bsdf, "Base Color")
     rough = fmix(rmask, 0.94, 0.84); g.link(rough[0], rough[1], g.bsdf, "Roughness")
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.25

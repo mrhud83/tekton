@@ -142,6 +142,16 @@ namespace Tekton
                     uv[i, j] = at2 + new V2(Math.Cos(th) * cr - Math.Sin(th) * sr, Math.Cos(th) * sr + Math.Sin(th) * cr) * arc;
                 }
             }
+            // a welded core just inside, so nothing shows through where the faces part
+            var core = new int[nu, nv + 1];
+            for (int i = 0; i < nu; i++) for (int j = 0; j <= nv; j++) { var p = centre + (pos[i, j] - centre) * 0.985; part.P.Add(p); part.N.Add((p - centre).Norm); part.UV.Add(uv[i, j]); part.W.Add(wgt[i, j]); core[i, j] = part.P.Count - 1; }
+            for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++)
+                {
+                    int i2 = (i + 1) % nu; int a = core[i, j], b = core[i2, j], c = core[i2, j + 1], d = core[i, j + 1];
+                    var n = V3.Cross(part.P[b] - part.P[a], part.P[d] - part.P[a]); bool flip = V3.Dot(n, (part.P[a] + part.P[c]) * 0.5 - centre) < 0;
+                    if (!flip) { part.Tri.Add(a); part.Tri.Add(b); part.Tri.Add(c); part.Tri.Add(a); part.Tri.Add(c); part.Tri.Add(d); }
+                    else { part.Tri.Add(a); part.Tri.Add(c); part.Tri.Add(b); part.Tri.Add(a); part.Tri.Add(d); part.Tri.Add(c); }
+                }
             // Each cut face keeps its own vertices (set a hair apart), so the breaks between faces stay
             // crisp under smooth shading while each face is smooth in itself.
             var made = new Dictionary<long, int>();

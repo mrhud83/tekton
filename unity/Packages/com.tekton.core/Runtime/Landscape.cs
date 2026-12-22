@@ -264,7 +264,7 @@ namespace Tekton
         {
             // rings: fine near the town where the street sees them (5-15 m), growing to the far coast
             int seg = 600; var radii = new List<double>();
-            for (double rr = R - 12; rr < 12500; rr += rr < rimMin - 30 ? 14 : Math.Max(5.5, (rr - rimMin) * 0.032 + 5.5)) radii.Add(rr);
+            for (double rr = R - 1; rr < 12500; rr += rr < rimMin - 30 ? 14 : Math.Max(5.5, (rr - rimMin) * 0.032 + 5.5)) radii.Add(rr);
             var part = mb.Of("land"); int i0 = part.P.Count; var inCrag = new List<bool>();
             foreach (var rr in radii) for (int s = 0; s < seg; s++)
                 {
