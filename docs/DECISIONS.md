@@ -294,3 +294,8 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - "figure out how your neighborhood fits within the later picture of the island. it should look naturally set up on the island
   at the foot of the mountain. some islands have bigger mountains or more mountains than others. make sure they're not all the
   same mountains."
+- Around the village: "we also need to establish some basic designs within the neighborhood, like farm land, places for animals,
+  humble markets, etc. there should also be remnants of an ancient mysterious past in certain places, some ancient temples
+  falling apart here and there. deep mysterious places to explore." The ruins stand "just beyond the village", outside the map.
+- Past the edge of the player's world: "it should say you have drifted off course and might be lost ... and give them the
+  option to look over their home."

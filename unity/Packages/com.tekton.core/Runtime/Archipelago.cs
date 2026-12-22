@@ -21,7 +21,7 @@ namespace Tekton
         /// of the crag, scrub and boulders. Empty (corr0 > corr1) when the roofline has no gap.
         double corr0 = 1, corr1 = -1;
 
-        enum IsleKind { Stack, Terraced, Skerry, Dome, Peak }
+        enum IsleKind { Stack, Terraced, Skerry, Dome, Peak, Range, Twin, Ring, Tilted, Spires, Table }
         sealed class Isle { public V2 At; public double R, H, Turn, Long; public IsleKind Kind; public ValueNoise N; }
         readonly List<Isle> isles = new List<Isle>();
         readonly List<(V2 at, double turn, double span, double rise, double thick)> arches = new List<(V2, double, double, double, double)>();
@@ -93,7 +93,37 @@ namespace Tekton
                 if (band < 1000) { Add(u < 0.5 ? IsleKind.Stack : IsleKind.Skerry, b, d, 260); if (isles[isles.Count - 1].Kind == IsleKind.Stack && band < 500) { var near = isles[isles.Count - 1]; near.R = Math.Min(near.R, 55); near.Long = Math.Min(near.Long, 1.4); } continue; }
                 Add(u < 0.3 ? IsleKind.Stack : u < 0.5 ? IsleKind.Skerry : u < 0.75 ? IsleKind.Dome : IsleKind.Terraced, b, d);
             }
+            GreatIsles(lo, hi);
         }
+
+        /// The great isles, far out, no two of one make: a long range, a pair of peaks, a drowned crater, a land tipped
+        /// up on edge, a cluster of spires, a tableland. Which stand where, and how high, is the seed's.
+        void GreatIsles(double lo, double hi)
+        {
+            var ri = Rng.For("great-isles", seed, Purpose.Structure);
+            var kinds = new List<IsleKind> { IsleKind.Range, IsleKind.Twin, IsleKind.Ring, IsleKind.Tilted, IsleKind.Spires, IsleKind.Table };
+            for (int i = kinds.Count - 1; i > 0; i--) { int j = (int)(ri.Next() * (i + 1)); (kinds[i], kinds[j]) = (kinds[j], kinds[i]); }
+            for (int i = 0; i < kinds.Count; i++)
+                for (int go = 0; go < 14; go++)
+                {
+                    double b = lo + (hi - lo) * (i + ri.Range(0.1, 0.9)) / kinds.Count, dist = Rim(Dir(b)) + ri.Range(4200, 9500); var at = c + Dir(b) * dist;
+                    var s = new Isle { Kind = kinds[i], At = at, Turn = ri.Range(0, Math.PI), Long = 1, N = new ValueNoise(ri.NextU()) };
+                    switch (s.Kind)
+                    {
+                        case IsleKind.Range: s.R = ri.Range(700, 1000); s.Long = ri.Range(2.2, 3.0); s.H = ri.Range(620, 980); break;
+                        case IsleKind.Twin: s.R = ri.Range(1000, 1500); s.Long = ri.Range(1.3, 1.7); s.H = ri.Range(700, 1500); break;
+                        case IsleKind.Ring: s.R = ri.Range(1100, 1600); s.Long = ri.Range(1, 1.25); s.H = ri.Range(240, 420); break;
+                        case IsleKind.Tilted: s.R = ri.Range(700, 1200); s.Long = ri.Range(1.2, 1.7); s.H = ri.Range(260, 520); break;
+                        case IsleKind.Spires: s.R = ri.Range(500, 800); s.Long = ri.Range(1, 1.5); s.H = ri.Range(420, 760); break;
+                        default: s.R = ri.Range(900, 1400); s.Long = ri.Range(1.1, 1.8); s.H = ri.Range(170, 300); break;
+                    }
+                    bool wet = true; for (int k = 0; k < 12 && wet; k++) { double a = k * Math.PI / 6; wet = Height(at + new V2(Math.Cos(a), Math.Sin(a)) * (s.R * s.Long * 1.1)) < Sea - 8; }
+                    foreach (var o in isles) if ((o.At - at).Len < o.R * o.Long + s.R * s.Long) wet = false;
+                    if (!wet || Height(at) > Sea - 8) continue;
+                    isles.Add(s); break;
+                }
+        }
+        static bool Great(IsleKind k) => k >= IsleKind.Peak;
 
         /// Height of an isle above the sea at a plan point (negative outside it).
         static double IsleHeight(Isle s, V2 p)
@@ -130,10 +160,58 @@ namespace Tekton
                 case IsleKind.Dome:
                     // a rounded back, higher at one end, dropping to sea cliffs
                     h = s.H * Math.Pow(Math.Max(0, 1 - d * d), 0.65) * (0.6 + 0.5 * n + 0.25 * (x / s.R)) + (14 + 22 * n) * S(1.04, 0.92, d) * S(0.35, 0.6, s.N.At(8 + 1.5 * Math.Cos(ang), 1.5 * Math.Sin(ang))); break;
+                case IsleKind.Range:
+                    {
+                        // a spine that wanders, saddles and summits along it, spurs running down either side
+                        double u = x / s.R, crest = 0.34 * (s.N.At(u * 1.1 + 20, 3) - 0.5) + 0.10 * (s.N.At(u * 4 + 20, 9) - 0.5), v = Math.Abs(y / s.R - crest * 1.6);
+                        double top = 0.35 + 0.65 * S(0.25, 0.8, s.N.At(u * 2.3 + 4, 14)) + 0.14 * (s.N.At(u * 8, 21) - 0.5), spur = 1 - Math.Abs(2 * s.N.At(u * 5.5 + 30, v * 1.2) - 1);
+                        h = s.H * top * Math.Pow(Math.Max(0, 1 - v * (1.25 - 0.45 * spur)), 1.35) * S(1.02, 0.55, d) + 45 * S(1.03, 0.9, d) * (0.5 + n); break;
+                    }
+                case IsleKind.Twin:
+                    {
+                        // an elder and a younger, a high saddle between
+                        double a0 = 6.28 * s.N.At(3.3, 0.7), sp = 0.42; h = 0;
+                        for (int i = 0; i < 2; i++)
+                        {
+                            double px = x / s.R - (i == 0 ? sp : -sp) , py = y / s.R - 0.16 * Math.Cos(a0 + i * 2.6), aa = Math.Atan2(py, px) + 1.6 * (n - 0.5) + 0.8 * (n2 - 0.5), rd = 1 - Math.Abs(2 * s.N.At(4 + 9 * i + 2.4 * Math.Cos(aa), 2.4 * Math.Sin(aa)) - 1), dd = Math.Sqrt(px * px + py * py) * (1.12 + 0.35 * (1 - rd)) + 0.09 * (n2 - 0.5);
+                            h = Math.Max(h, s.H * (i == 0 ? 1 : 0.55 + 0.25 * s.N.At(1, 8)) * Math.Pow(Math.Max(0, 1 - dd), i == 0 ? 1.7 : 1.3));
+                        }
+                        h = (h + s.H * 0.10 * Math.Max(0, 1 - d * d)) * (0.9 + 0.2 * n) * S(1.02, 0.7, d) + 30 * S(1.03, 0.9, d); break;
+                    }
+                case IsleKind.Ring:
+                    {
+                        // the drowned crater of an old fire: a broken wall round a lagoon, one or two gates to the sea
+                        double gate = 6.28 * s.N.At(7.1, 2.2), g1 = S(0.18, 0.5, Math.Abs(AngDiff(ang, gate))), g2 = Lerp(0.35, 1, S(0.1, 0.34, Math.Abs(AngDiff(ang, gate + 2.4)))), rr = d + 0.10 * (s.N.At(15 + 2 * Math.Cos(ang), 2 * Math.Sin(ang)) - 0.5);
+                        double wall = rr < 0.64 ? S(0.42, 0.62, rr) : Math.Pow(Math.Max(0, 1 - (rr - 0.64) / 0.42), 1.5), tall = 0.35 + 0.65 * s.N.At(27 + 1.6 * Math.Cos(ang), 1.6 * Math.Sin(ang)) + 0.25 * (s.N.At(35 + 7 * Math.Cos(ang), 7 * Math.Sin(ang)) - 0.5);
+                        h = s.H * wall * tall * g1 * g2 * (0.85 + 0.3 * n) - 14 * (1 - S(0.02, 0.2, wall * g1)); break;
+                    }
+                case IsleKind.Tilted:
+                    {
+                        // beds tipped up on edge: a long back rising slowly to a line of sea cliffs
+                        double u = y / s.R + 0.18 * (s.N.At(x / s.R * 2.5 + 2, 5) - 0.5), t = Math.Max(0, Math.Min(1, (u + 0.95) / 1.55)), dip = 1 - Math.Abs(2 * s.N.At(x / s.R * 3.2 + 40, u * 0.7) - 1);
+                        h = s.H * Math.Pow(t, 1.25) * (0.72 + 0.35 * s.N.At(x / s.R * 1.7 + 9, 1)) * (0.86 + 0.18 * dip) * S(0.74 + 0.10 * n2, 0.60, u) * S(1.02, 0.86, d) + 12 * S(1.03, 0.9, d); break;
+                    }
+                case IsleKind.Spires:
+                    {
+                        // needles of the oldest rock, all that is left of something greater
+                        h = s.H * 0.16 * Math.Max(0, 1 - d * d) * (0.6 + 0.8 * n);
+                        for (int i = 0; i < 9; i++)
+                        {
+                            double pa = i * 2.4 + 2 * s.N.At(i * 1.7, 3), pr = 0.62 * Math.Sqrt((i + 0.3) / 9), qx = x / s.R - pr * Math.Cos(pa), qy = y / s.R - pr * Math.Sin(pa), wide = 0.13 + 0.12 * s.N.At(i * 2.3, 11), aa = Math.Atan2(qy, qx), dd = Math.Sqrt(qx * qx + qy * qy) / (wide * (0.8 + 0.5 * s.N.At(i * 5 + 1.5 * Math.Cos(aa), 1.5 * Math.Sin(aa))));
+                            h = Math.Max(h, s.H * (0.3 + 0.7 * s.N.At(i * 3.1, 17)) * Math.Pow(Math.Max(0, 1 - dd), 0.85) * (0.88 + 0.24 * n2));
+                        }
+                        h = h * S(1.02, 0.85, d) + 8 * S(1.03, 0.9, d); break;
+                    }
+                case IsleKind.Table:
+                    {
+                        // a flat land behind cliffs, cut by a gorge, a lower step on one side
+                        double e = d + 0.20 * (n - 0.5) + 0.07 * (n2 - 0.5), step2 = S(0.1, 0.35, x / s.R * Math.Cos(6.28 * s.N.At(1, 1)) + y / s.R * Math.Sin(6.28 * s.N.At(1, 1)) + 0.4 * (n - 0.5)), gorge = S(0.02, 0.10, Math.Abs(y / s.R - 0.5 * (s.N.At(x / s.R * 1.6 + 6, 2) - 0.5)) + 0.05 * Math.Max(0, -x / s.R));
+                        h = s.H * (1 - 0.45 * step2) * S(0.92, 0.80, e) * (0.94 + 0.12 * n) * Lerp(0.18, 1, gorge) + s.H * 0.22 * Math.Pow(S(1.12, 0.8, d), 1.4) + 6 * S(1.03, 0.9, d); break;
+                    }
                 default:
                     {
                         // a mountain from the sea: ridges running down from a summit set off-centre
-                        double rd = 1 - Math.Abs(2 * s.N.At(4 + 2.2 * Math.Cos(ang), 2.2 * Math.Sin(ang)) - 1), dd = Math.Min(1, d * (1 + 0.25 * (1 - rd)));
+                        double aw = ang + 1.5 * (n - 0.5) + 0.7 * (n2 - 0.5), rd = 1 - Math.Abs(2 * s.N.At(4 + 2.2 * Math.Cos(aw), 2.2 * Math.Sin(aw)) - 1), dd = Math.Min(1, d * (1 + 0.25 * (1 - rd)) + 0.10 * S(0, 0.3, d) * (n2 - 0.5));
                         h = s.H * Math.Pow(1 - dd, 1.45) * (0.9 + 0.2 * n) + 120 * Math.Max(0, 1 - d * d) * n + 40 * S(1.03, 0.9, d); break;
                     }
             }
@@ -146,8 +224,8 @@ namespace Tekton
             foreach (var s in isles)
             {
                 if (s.Kind == IsleKind.Stack) { BuildStack(part, s); continue; }   // true rock faces: LandStacks.cs
-                int ns = s.Kind == IsleKind.Peak ? 120 : s.Kind == IsleKind.Stack ? 44 : s.Kind == IsleKind.Skerry ? 56 : 64;
-                int nr = s.Kind == IsleKind.Peak ? 46 : s.Kind == IsleKind.Stack ? 26 : s.Kind == IsleKind.Skerry ? 12 : 24;
+                int ns = Great(s.Kind) ? 120 : s.Kind == IsleKind.Stack ? 44 : s.Kind == IsleKind.Skerry ? 56 : 64;
+                int nr = Great(s.Kind) ? 46 : s.Kind == IsleKind.Stack ? 26 : s.Kind == IsleKind.Skerry ? 12 : 24;
                 int i0 = part.P.Count; double ct = Math.Cos(s.Turn), st = Math.Sin(s.Turn), e = s.R * 0.03;
                 for (int j = 0; j <= nr; j++) for (int i = 0; i < ns; i++)
                     {
@@ -170,7 +248,7 @@ namespace Tekton
             var rg = Rng.For("isle-green", seed, Purpose.Vegetation);
             foreach (var s in isles)
             {
-                if (s.Kind == IsleKind.Peak || s.Kind == IsleKind.Skerry || (s.At - c).Len > 2600) continue;
+                if (Great(s.Kind) || s.Kind == IsleKind.Skerry || (s.At - c).Len > 2600) continue;
                 int want = s.Kind == IsleKind.Stack ? 70 : 260; double e = s.R * 0.03;
                 for (int k = 0; k < want; k++)
                 {

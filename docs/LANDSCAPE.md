@@ -91,3 +91,13 @@ The owner: "We are on a kind of volcanic magical island"; "an ancient humble tow
 - Mist does not lie in the inland valleys: `mist.py` measures height from the street, not from the ground. It needs `Landscape.HeightAt`.
 - The steam is a position only. Lava-tube caves, the warm cove and orchards are not built.
 - From eye height in the town the sea cannot show on level ground (see "What the street camera can and cannot see"); the near stacks are tall enough to stand above the roofs in some views.
+
+## The village in the land (2026-12-22)
+- **No square edge.** The map ends in a square; the ground no longer does. `Soft` rounds the mapped outline outward, the
+  village's own gentle ground runs a wandering 0 to 460 m past it, and `Beyond` mirrors and softens the real heights
+  outward, so no edge value is dragged into streaks. Nothing inside the mapped extent moves. The near shore wanders with it.
+- **At the mountain's foot.** From the village's edge the ground climbs slowly on the volcano's bearing (`way` in `Height`).
+- **No grid in the hills.** Water picks between near-equal ways differently in each cell and round (`Route`), the result is
+  read smoothly and a little astray (`Eroded`), and mesh nodes stand off their places (`Jog`).
+- **The great isles** (`GreatIsles`): beside the lone peak, up to six far isles of different make: a long range, twin peaks, a
+  drowned crater, a land tipped on edge, spires, a tableland. The seed sets which stand where and how high (170 to 1,500 m).

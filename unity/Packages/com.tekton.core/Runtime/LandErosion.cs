@@ -100,7 +100,9 @@ namespace Tekton
             }
 
             var idx = new int[nn]; var keys = new float[nn]; var rec = new int[nn]; var area = new float[nn]; var rd = new float[nn];
-            void Route()
+            // water takes the steepest way down, but the ground is never even: which of two near-equal ways wins
+            // changes from cell to cell and round to round, so no gully runs on along the grid
+            void Route(int turn)
             {
                 for (int q = 0; q < nn; q++) { idx[q] = q; keys[q] = -h[q]; }
                 Array.Sort(keys, idx);   // highest first
@@ -111,7 +113,7 @@ namespace Tekton
                     for (int k = 0; k < 8; k++)
                     {
                         int a = i + dx[k], b = j + dy[k]; if (a < 0 || b < 0 || a >= n || b >= n) continue;
-                        float s = (h[q] - h[b * n + a]) / dl[k]; if (s > best) { best = s; rec[q] = b * n + a; rd[q] = dl[k]; }
+                        float s = (h[q] - h[b * n + a]) / dl[k]; if (s > 0) { uint g = (uint)(q * 73856093 ^ k * 19349663 ^ turn * 83492791); g = (g ^ (g >> 13)) * 1274126177u; s *= 0.62f + 0.76f * ((g ^ (g >> 16)) & 0xffff) / 65535f; } if (s > best) { best = s; rec[q] = b * n + a; rd[q] = dl[k]; }
                     }
                 }
                 for (int t = 0; t < nn; t++) { int q = idx[t]; if (rec[q] >= 0) area[rec[q]] += area[q]; }
@@ -119,7 +121,7 @@ namespace Tekton
             const int rounds = 26; const double cut = 1.3;
             for (int it = 0; it < rounds; it++)
             {
-                Route();
+                Route(it);
                 // lowest first: each cell is drawn down toward the cell it drains to, the more water the more
                 // (a cell that gathers no water but its own is all but spared, so crests keep their height and stay sharp)
                 for (int t = nn - 1; t >= 0; t--)
@@ -136,7 +138,7 @@ namespace Tekton
                         float over = h[q] - h[r] - (0.85f + 0.5f * hard[q]) * rd[q]; if (over > 0) { h[q] -= 0.3f * over; h[r] += 0.3f * over; }
                     }
             }
-            Route();
+            Route(rounds);
 
             // rivers: from the lake down to the sea and up to its highest spring; then the island's other great streams
             var rivers = new List<List<int>>(); var used = new bool[nn];
@@ -192,6 +194,15 @@ namespace Tekton
         {
             double fx = (p.X - eOrg.X) / eCell, fy = (p.Y - eOrg.Y) / eCell; int i = (int)Math.Floor(fx), j = (int)Math.Floor(fy);
             if (i < 0 || j < 0 || i >= EN - 1 || j >= EN - 1) return 0;
+            if (i >= 2 && j >= 2 && i < EN - 3 && j < EN - 3)
+            {
+                // smoothly, and a little astray, so the grid the water was reckoned on never shows as steps
+                fx += 0.38 * (nz.At(p.X / 74 + 61, p.Y / 74) - 0.5) * 2; fy += 0.38 * (nz.At(p.X / 74, p.Y / 74 + 83) - 0.5) * 2;
+                int ci = (int)Math.Floor(fx + 0.5), cj = (int)Math.Floor(fy + 0.5); double a = fx - ci, b = fy - cj, sum = 0;
+                double wa = 0.5 * (0.5 - a) * (0.5 - a), wb = 0.75 - a * a, wc = 0.5 * (0.5 + a) * (0.5 + a), va = 0.5 * (0.5 - b) * (0.5 - b), vb = 0.75 - b * b, vc = 0.5 * (0.5 + b) * (0.5 + b);
+                for (int k = -1; k <= 1; k++) { int r = (cj + k) * EN + ci; sum += (k < 0 ? va : k == 0 ? vb : vc) * (eD[r - 1] * wa + eD[r] * wb + eD[r + 1] * wc); }
+                return sum;
+            }
             double u = fx - i, v = fy - j; int q = j * EN + i;
             return (eD[q] * (1 - u) + eD[q + 1] * u) * (1 - v) + (eD[q + EN] * (1 - u) + eD[q + EN + 1] * u) * v;
         }
@@ -213,19 +224,22 @@ namespace Tekton
         void BuildGrid(Part part)
         {
             int n = EN, nn = n * n; var hh = new double[nn]; var keep = new bool[nn];
+            // each node stands a little off its place, so slopes are not cut along two directions only
+            V2 Jog(int i, int j) { uint g = (uint)(i * 73856093 ^ j * 19349663); g = (g ^ (g >> 13)) * 1274126177u; g ^= g >> 16; return eOrg + new V2((i + 0.5 * ((g & 0xffff) / 65535.0 - 0.5)) * eCell, (j + 0.5 * ((g >> 16) / 65535.0 - 0.5)) * eCell); }
             Parallel.For(0, n, j =>
             {
-                for (int i = 0; i < n; i++) { var p = eOrg + new V2(i * eCell, j * eCell); int q = j * n + i; keep[q] = (p - c).Len - Rim(p - c) > GridFrom; hh[q] = keep[q] ? Height(p) : 0; }
+                for (int i = 0; i < n; i++) { var p = Jog(i, j); int q = j * n + i; keep[q] = (p - c).Len - Rim(p - c) > GridFrom; hh[q] = keep[q] ? Height(p) : 0; }
             });
             var id = new int[nn]; for (int q = 0; q < nn; q++) id[q] = -1;
             bool Quad(int i, int j) { int q = j * n + i; return keep[q] && keep[q + 1] && keep[q + n] && keep[q + n + 1] && !(hh[q] < Sea - 12 && hh[q + 1] < Sea - 12 && hh[q + n] < Sea - 12 && hh[q + n + 1] < Sea - 12); }
             int V(int i, int j)
             {
                 int q = j * n + i; if (id[q] >= 0) return id[q];
-                var p = eOrg + new V2(i * eCell, j * eCell); double h = hh[q];
+                var p = Jog(i, j); double h = hh[q];
                 int il = Math.Max(0, i - 1), ir = Math.Min(n - 1, i + 1), jl = Math.Max(0, j - 1), jr = Math.Min(n - 1, j + 1);
                 double hl = keep[j * n + il] ? hh[j * n + il] : h, hr = keep[j * n + ir] ? hh[j * n + ir] : h, hd = keep[jl * n + i] ? hh[jl * n + i] : h, hu = keep[jr * n + i] ? hh[jr * n + i] : h;
-                var nrm = new V3(-(hr - hl) / ((ir - il) * eCell), 1, -(hu - hd) / ((jr - jl) * eCell)).Norm;
+                V2 pl = Jog(il, j), pr = Jog(ir, j), pd = Jog(i, jl), pu = Jog(i, jr); V3 ea = new V3(pr.X - pl.X, hr - hl, pr.Y - pl.Y), eb = new V3(pu.X - pd.X, hu - hd, pu.Y - pd.Y);
+                var nrm = new V3(eb.Y * ea.Z - eb.Z * ea.Y, eb.Z * ea.X - eb.X * ea.Z, eb.X * ea.Y - eb.Y * ea.X).Norm;
                 // the inner edge goes under the ring mesh
                 bool rimNode = false; for (int b = -1; b <= 1 && !rimNode; b++) for (int a = -1; a <= 1; a++) { int x = i + a, y = j + b; if (x >= 0 && y >= 0 && x < n && y < n && !keep[y * n + x]) { rimNode = true; break; } }
                 id[q] = part.P.Count; part.P.Add(new V3(p.X, h - (rimNode ? 3.0 : 0), p.Y)); part.N.Add(nrm); part.UV.Add(p); part.W.Add(Weight(p, nrm, h));
