@@ -1,11 +1,14 @@
 """Look-development renders of a generated slice in headless Blender (Cycles).
 
     python render.py <slice dir> <out dir> [--mode grey|look] [--cams street,reverse] [--samples 64] [--width 1280] [--paint 0|1]
+        [--only land,sea,...] [--pass sun|sky] [--light override.json] [--keep-exr]
 
 The slice dir holds slice.obj and frames.json from `dotnet run --project core/Tekton.Cli -- slice
 <world> --out <dir>`. The sun, cameras and seed come from frames.json, so frames are repeatable.
 `grey` is the neutral pass the brief asks for first (depth, contact, shadow). `look` applies the
 material family (tools/lookdev/materials.py) from the asset cache ($TEKTON_ASSET_CACHE).
+Light and the display grade are the fixed values in grade.py, recorded in docs/LIGHTING.md; frames
+render to linear EXR and grade.py writes the PNG, so the grade is plain arithmetic Unity can copy.
 Never loads a reference picture.
 """
 import bpy, json, math, os, sys, time
@@ -21,17 +24,33 @@ os.makedirs(OUT, exist_ok=True)
 frames = json.load(open(os.path.join(SLICE, "frames.json")))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+# TEKTON_DEVICE=GPU renders on the machine's GPU (Metal, OptiX, CUDA...: the first kind that has a device)
+DEVICE = os.environ.get("TEKTON_DEVICE", "CPU")
+if DEVICE == "GPU":
+    _p = bpy.context.preferences.addons["cycles"].preferences
+    for _kind in ("METAL", "OPTIX", "CUDA", "HIP", "ONEAPI"):
+        try: _p.compute_device_type = _kind
+        except TypeError: continue
+        _p.get_devices()
+        if any(d.type == _kind for d in _p.devices):
+            for d in _p.devices: d.use = True
+            break
+# TEKTON_PYLIB: a folder with Pillow, for Blender builds whose Python lacks it
+if os.environ.get("TEKTON_PYLIB"): sys.path.insert(0, os.environ["TEKTON_PYLIB"])
 scene = bpy.context.scene
-scene.render.engine = "CYCLES"; scene.cycles.device = "CPU"; scene.cycles.samples = SAMPLES
+scene.render.engine = "CYCLES"; scene.cycles.device = DEVICE; scene.cycles.samples = SAMPLES
 scene.cycles.use_denoising = True; scene.cycles.max_bounces = 6; scene.cycles.diffuse_bounces = 3
 scene.render.resolution_x = WIDTH; scene.render.resolution_y = int(WIDTH * 941 / 1672)
-scene.view_settings.view_transform = "AgX"; scene.view_settings.exposure = float(opt("--exposure", "-0.35"))
-try: scene.view_settings.look = "AgX - Base Contrast"
-except TypeError: pass
+scene.view_settings.view_transform = "Standard"   # frames are written linear and graded below (grade.py)
+scene.render.image_settings.file_format = "OPEN_EXR"; scene.render.image_settings.color_depth = "32"
+ONLY = opt("--only", "").split(",") if "--only" in argv else None   # e.g. --only land,sea,ashlar for landscape work
 
 # ---- geometry ----
 bpy.ops.wm.obj_import(filepath=os.path.join(SLICE, "slice.obj"), forward_axis="NEGATIVE_Z", up_axis="Y", import_vertex_groups=False)
 objs = [o for o in scene.objects if o.type == "MESH"]
+if ONLY:
+    for o in [o for o in objs if o.name.split(".")[0] not in ONLY]: bpy.data.objects.remove(o)
+    objs = [o for o in scene.objects if o.type == "MESH"]
 # normals from the (displaced) geometry: smooth within 35 degrees, hard edges beyond
 import bmesh
 for o in objs:
@@ -43,25 +62,44 @@ far = None   # the generator now builds the land beyond the map
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import materials
 materials.apply(objs, far, MODE, paint=PAINT)
+# scanned objects from the private library ($TEKTON_FAB), at the generator's positions
+import scans
+_cam_points = [Vector((c["at"][0], -c["at"][2], c["at"][1])) for c in frames["cameras"] if c["name"] in CAMS]
+print("scans", scans.load(scene, SLICE, _cam_points, finish=(__import__("look").aerial if MODE == "look" else None)))
 
-# ---- light: one sun, a physical sky for fill ----
+# ---- light: one sun and a gradient sky, values from grade.LIGHT (docs/LIGHTING.md) ----
+import grade
+L = dict(grade.LIGHT)
+if "--light" in argv: L.update(json.load(open(opt("--light", ""))))
+PASS = opt("--pass", "all")   # all | sun | sky : calibration renders one light at a time
 el = math.radians(frames["sunElevation"]); dx, dz = frames["sunDir"]   # plan direction the light travels, file axes (x east, z south)
 travel = Vector((dx * math.cos(el), -dz * math.cos(el), -math.sin(el))).normalized()   # Blender axes: x east, y north, z up
-sun = bpy.data.lights.new("sun", "SUN"); sun.energy = float(opt("--sun", "7.5")); sun.angle = math.radians(0.55); sun.color = (1.0, 0.74, 0.52)
+sun = bpy.data.lights.new("sun", "SUN"); sun.angle = math.radians(0.55); sun.color = L["sun_color"]
+sun.energy = float(opt("--sun", L["sun_strength"])) if PASS != "sky" else 0.0
 so = bpy.data.objects.new("sun", sun); scene.collection.objects.link(so)
 so.rotation_mode = "QUATERNION"; so.rotation_quaternion = travel.to_track_quat("-Z", "Y")
 world = bpy.data.worlds.new("sky"); scene.world = world; world.use_nodes = True
 nt = world.node_tree; bg = nt.nodes["Background"]
-sky = nt.nodes.new("ShaderNodeTexSky")
-try:
-    sky.sun_disc = False
-    sky.sun_elevation = el
-    sky.sun_rotation = math.atan2(-travel.x, -travel.y) if False else math.atan2(-travel.y, -travel.x) - math.pi / 2
-    sky.air_density = 1.0; sky.aerosol_density = 1.6
-except AttributeError:
-    pass
-nt.links.new(sky.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = float(opt("--sky", "0.13"))
-if "--haze" in argv: materials.haze(scene, MODE)
+def N(kind, **kw):
+    n = nt.nodes.new(kind)
+    for k, v in kw.items(): setattr(n, k, v)
+    return n
+# sky colour by elevation e: horizon + (zenith - horizon) * sin(e)^p ; below the horizon the far ground's glow
+tc = N("ShaderNodeTexCoord"); sep = N("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+up = N("ShaderNodeMath", operation="MAXIMUM"); nt.links.new(sep.outputs["Z"], up.inputs[0]); up.inputs[1].default_value = 0.0
+pw = N("ShaderNodeMath", operation="POWER"); nt.links.new(up.outputs[0], pw.inputs[0]); pw.inputs[1].default_value = L["sky_power"]
+m1 = N("ShaderNodeMix", data_type="RGBA"); nt.links.new(pw.outputs[0], m1.inputs["Factor"])
+m1.inputs["A"].default_value = (*L["sky_horizon"], 1); m1.inputs["B"].default_value = (*L["sky_zenith"], 1)
+dn = N("ShaderNodeMath", operation="MULTIPLY", use_clamp=True); nt.links.new(sep.outputs["Z"], dn.inputs[0]); dn.inputs[1].default_value = -8.0
+m2 = N("ShaderNodeMix", data_type="RGBA"); nt.links.new(dn.outputs[0], m2.inputs["Factor"])
+nt.links.new(m1.outputs["Result"], m2.inputs["A"]); m2.inputs["B"].default_value = (*L["sky_ground"], 1)
+# what lights the scene is the sky times ambient_tint (diffuse rays only): the fill in the concept is
+# warmer than its blue sky, as sky fill plus the glow of sunlit land would be; camera and mirror rays see the sky itself
+lp = N("ShaderNodeLightPath"); tint = N("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY"); tint.inputs["Factor"].default_value = 1.0
+nt.links.new(m2.outputs["Result"], tint.inputs["A"]); tint.inputs["B"].default_value = (*(L["ambient_tint"] if PASS == "all" else (1, 1, 1)), 1)
+m3 = N("ShaderNodeMix", data_type="RGBA"); nt.links.new(lp.outputs["Is Diffuse Ray"], m3.inputs["Factor"])
+nt.links.new(m2.outputs["Result"], m3.inputs["A"]); nt.links.new(tint.outputs["Result"], m3.inputs["B"])
+nt.links.new(m3.outputs["Result"], bg.inputs[0]); bg.inputs[1].default_value = float(opt("--sky", L["sky_strength"])) if PASS != "sun" else 0.0
 
 # ---- cameras ----
 def to_bl(p):  # file axes (x, y up, z south) -> Blender (x, y north, z up)
@@ -69,13 +107,16 @@ def to_bl(p):  # file axes (x, y up, z south) -> Blender (x, y north, z up)
 results = []
 for cam in frames["cameras"]:
     if cam["name"] not in CAMS: continue
-    cd = bpy.data.cameras.new(cam["name"]); cd.sensor_fit = "VERTICAL"; cd.angle = math.radians(cam["fov"]); cd.clip_end = 12000
+    cd = bpy.data.cameras.new(cam["name"]); cd.sensor_fit = "VERTICAL"; cd.angle = math.radians(cam["fov"]); cd.clip_end = 80000
     co = bpy.data.objects.new(cam["name"], cd); scene.collection.objects.link(co)
     at, look = to_bl(cam["at"]), to_bl(cam["look"])
     co.location = at; co.rotation_mode = "QUATERNION"; co.rotation_quaternion = (look - at).to_track_quat("-Z", "Y")
     scene.camera = co
-    path = os.path.join(OUT, f"{cam['name']}-{MODE}{'-paint' if PAINT else ''}.png")
-    scene.render.filepath = path
+    stem = os.path.join(OUT, f"{cam['name']}-{MODE}{'-paint' if PAINT else ''}" + ("" if PASS == "all" else "-" + PASS))
+    scene.render.filepath = stem + ".exr"
     t = time.time(); bpy.ops.render.render(write_still=True)
+    path = stem + ".png"
+    grade.exr_to_png(stem + ".exr", path, L)   # the fixed display grade
+    if PASS == "all" and "--keep-exr" not in argv: os.remove(stem + ".exr")
     results.append((cam["name"], round(time.time() - t, 1), path))
 for r in results: print("frame", *r)

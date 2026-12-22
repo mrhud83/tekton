@@ -9,3 +9,15 @@
 | 2026-12-21 | **Home location: the owner gives coordinates.** No address goes to a geocoder. Coordinates and anything built from them live only in `private/`. | The rule that the home address never reaches an outside service. Map tile requests still reveal the rough area (one z14 tile, about 2 km). |
 | 2026-12-21 | **Bar for "done" on the look:** the frames match Market (photographic) and Ink-Lane (painted toggle) in light, materials, scale and finish at matching camera views, judged by a Fable review. The same must hold at a second real address and with a different seed: the same kit and material family, adapted to each building's real footprint size and role (house, row, stoa, agora, sanctuary). The generator must reproduce it anywhere. | The owner's direction. |
 | 2026-12-21 | **Big decisions and look reviews go to a Fable agent**, whose verdict is used before committing to a direction. | The owner's direction. |
+
+## The world is Homer's, as imagined (owner, 2026-12-21)
+
+The owner: the world is "the world of the homer epics, the homer of our imaginations": "a fantastical
+world rendered in incredible detail". Things "should be generally of the period but we don't need to
+be historically perfect".
+
+- "No people or animals" means no animated people. Statues are allowed.
+- Carved stone, statues and grander pieces belong where an epic town would have them: sanctuary,
+  agora, palace, citadel. Houses and lanes stay rubble, lime, timber and earth as in the references.
+- The test is whether it feels Homeric and sits with the concept frames, not strict archaeology.
+  Plainly modern things stay out.

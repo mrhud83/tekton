@@ -20,11 +20,15 @@ ANCHOR = {
 SRC = {
     "lime": "white_stucco_02", "rubble": "stone_wall", "dust": "baseball_playground", "aggregate": "rocky_trail",
     "verge": "rocks_ground_06", "stone": "rock_boulder_dry", "timber": "wood_trunk_wall", "roof": "mud_cracked_dry_riverbed_002",
-    "linen": "hessian_380", "door": "weathered_plank_siding", "ashlar": "sandstone_blocks_05",
+    "linen": "hessian_380", "door": "weathered_plank_siding", "ashlar": "medieval_blocks_05", "cliff": "rock_face_03",
     "bark": "wood_trunk_wall", "hill": "dry_ground_01",
 }
-ANCHOR["bark"] = (96, 86, 74); ANCHOR["hill"] = (164, 146, 116)
-HAZE = (0.52, 0.64, 1.0)   # linear; the far air colour, warm-neutral under a late-morning sky
+ANCHOR["bark"] = (96, 86, 74); ANCHOR["hill"] = (170, 150, 118); ANCHOR["cliff"] = (188, 174, 154); ANCHOR["ashlar"] = (186, 170, 146)
+# Aerial perspective (docs/LIGHTING.md). HAZE is the far air's colour in display-linear light: the sky's
+# horizon colour a shade deeper, which is what the concept's far ridge measures. Clear for the first
+# HAZE_CLEAR metres, then surface * T + HAZE * (1 - T) with T = exp(-(d - clear) / HAZE_LENGTH).
+HAZE = (0.447, 0.502, 0.665)   # sRGB (177, 186, 211)
+HAZE_LENGTH = 4200.0; HAZE_LENGTH_SEA = 4000.0; HAZE_CLEAR = 30.0
 ANCHOR["door"] = (92, 78, 66)
 
 def lin(c):
@@ -336,69 +340,167 @@ def basket(mat):
     g.link(c, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.9
     b = g.node("ShaderNodeBump", in_Strength=0.6, in_Distance=0.004); g.link(wave, "Fac", b, "Height"); g.link(b, 0, g.bsdf, "Normal")
 
+def _translucent(g, color, amount):
+    """Thin blades pass light: mix a translucent lobe into the surface (keeps the output link for aerial())."""
+    tr = g.node("ShaderNodeBsdfTranslucent")
+    if len(color) == 4: tr.inputs["Color"].default_value = color
+    else: g.link(color[0], color[1], tr, "Color")
+    mx = g.node("ShaderNodeMixShader"); mx.inputs[0].default_value = amount
+    g.link(g.bsdf, 0, mx, 1); g.link(tr, 0, mx, 2); g.link(mx, 0, g.out, 0)
+
 def grass(mat):
-    """Dry summer grass: straw to pale olive, varied per tuft, thin blades let light through."""
-    g = G(mat); oi = g.node("ShaderNodeObjectInfo"); nz = g.world_noise(2.2, 2.0)
-    v = g.math("ADD", (nz, "Fac"), None); v.inputs[1].default_value = 0
-    c = g.mix((v, 0), (lin(196), lin(172), lin(118), 1), (lin(150), lin(146), lin(96), 1))
-    g.link(c, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.8
-    try:
-        g.bsdf.inputs["Subsurface Weight"].default_value = 0.0
-        g.bsdf.inputs["Transmission Weight"].default_value = 0.0
-    except KeyError: pass
+    """Dry summer grass: bleached straw, varied per blade and per clump, darker and greyer at the
+    foot, seed heads a little browner. Weights: R per blade, G per clump, B seed head. UV v = base to tip."""
+    g = G(mat); w = g.attr()
+    tc = g.node("ShaderNodeTexCoord"); sep = g.node("ShaderNodeSeparateXYZ"); g.link(tc, "UV", sep, "Vector")
+    blade = g.mix((w, "Red"), (lin(226), lin(208), lin(160), 1), (lin(192), lin(170), lin(122), 1))
+    drift = g.world_noise(0.5, 2.0)
+    k = g.math("MULTIPLY", (w, "Green"), (drift, "Fac")); k2 = g.math("MULTIPLY", (k, 0), 1.1, clamp=True)
+    c = g.mix((k2, 0), (blade, "Result"), (lin(176), lin(170), lin(128), 1))
+    head = g.math("MULTIPLY", (w, "Blue"), 0.6)
+    c2 = g.mix((head, 0), (c, "Result"), (lin(150), lin(112), lin(70), 1))
+    foot = g.math("MULTIPLY", (sep, "Y"), 2.2, clamp=True); f2 = g.math("MULTIPLY", (foot, 0), 0.5); f3 = g.math("ADD", (f2, 0), 0.5)
+    sc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(c2, "Result", sc, 0); g.link(f3, 0, sc, "Scale")
+    g.link(sc, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.55
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.25
+    _translucent(g, (sc, 0), 0.3)
 
 def leaf(mat):
-    """Olive crown masses read as leaf clusters: voronoi cells (8-12 cm) as relief and as per-cluster
-    colour, silver-green with paler undersides, darker in the cavities."""
-    g = G(mat); tc = g.node("ShaderNodeTexCoord")
-    vor = g.node("ShaderNodeTexVoronoi", in_Scale=11.0); g.link(tc, "Object", vor, "Vector")
-    vor2 = g.node("ShaderNodeTexVoronoi", in_Scale=34.0); g.link(tc, "Object", vor2, "Vector")
-    clump = g.world_noise(2.0, 3.0)
-    c0 = g.mix((clump, "Fac"), (lin(64), lin(72), lin(44), 1), (lin(118), lin(122), lin(88), 1))
-    pick = g.node("ShaderNodeSeparateColor"); g.link(vor, "Color", pick, "Color")
-    c1 = g.mix((pick, "Red"), (c0, "Result"), (lin(150), lin(152), lin(124), 1)); 
-    k = g.math("MULTIPLY", (pick, "Red"), 0.45); g.link(k, 0, c1, 0)
-    cav = g.math("MULTIPLY", (vor, "Distance"), 2.2, clamp=True)
-    c2 = g.mix((cav, 0), (lin(28), lin(32), lin(20), 1), (c1, "Result"))
-    g.link(c2, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.6
-    h = g.math("ADD", (vor, "Distance"), (vor2, "Distance"))
-    b = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.06); g.link(h, 0, b, "Height")
+    """Olive leaves as real blades. The upper face is dark grey-green and waxy, the underside pale and
+    silvery (chosen by which face the ray meets); a little light passes through. Weights: R per leaf,
+    G age (duller, yellower), B per shoot."""
+    g = G(mat); w = g.attr(); geo = g.node("ShaderNodeNewGeometry")
+    up0 = g.mix((w, "Red"), (lin(78), lin(88), lin(72), 1), (lin(112), lin(122), lin(102), 1))
+    shoot = g.math("MULTIPLY", (w, "Blue"), 0.35)
+    up1 = g.mix((shoot, 0), (up0, "Result"), (lin(112), lin(122), lin(92), 1))
+    age = g.math("MULTIPLY", (w, "Green"), 0.4)
+    up2 = g.mix((age, 0), (up1, "Result"), (lin(120), lin(112), lin(62), 1))
+    lo = g.mix((w, "Red"), (lin(164), lin(172), lin(150), 1), (lin(192), lin(196), lin(172), 1))
+    col = g.mix((geo, "Backfacing"), (up2, "Result"), (lo, "Result"))
+    g.link(col, "Result", g.bsdf, "Base Color")
+    rough = g.mix((geo, "Backfacing"), (0.36, 0.36, 0.36, 1), (0.7, 0.7, 0.7, 1)); g.link(rough, "Result", g.bsdf, "Roughness")
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.5
+    _translucent(g, (lin(140), lin(154), lin(100), 1), 0.26)
+
+BARK_SCAN = "bark_willow"
+def bark(mat):
+    """Olive bark: a CC0 bark scan graded to a warm grey, wrapped round each limb (UV u in whole tiles
+    round, v along, in metres). Hollows and creases go dark (weight R), the foot takes ground dust (G),
+    and young twigs are smooth and pale grey-green (B)."""
+    asset = BARK_SCAN if os.path.isdir(os.path.join(CACHE, BARK_SCAN, RES)) else SRC["bark"]
+    SRC["olivebark"] = asset; ANCHOR["olivebark"] = (150, 134, 114)
+    g = G(mat); w = g.attr(); uv = g.uv(0.7)
+    t, col = g.graded("olivebark", uv)
+    # lichen and sun-bleach in metre-wide patches, so limbs do not share one tone
+    patch = g.world_noise(1.3, 3.0); pm = g.math("SUBTRACT", (patch, "Fac"), 0.45); pm2 = g.math("MULTIPLY", (pm, 0), 2.2, clamp=True); pm3 = g.math("MULTIPLY", (pm2, 0), 0.45)
+    c1 = g.mix((pm3, 0), (col, 0), (lin(156), lin(150), lin(132), 1))
+    dust = g.math("MULTIPLY", (w, "Green"), 0.45); c2 = g.mix((dust, 0), (c1, "Result"), (lin(176), lin(156), lin(130), 1))
+    cav = g.math("MULTIPLY", (w, "Red"), 0.93, clamp=True); c3 = g.mix((cav, 0), (c2, "Result"), (lin(22), lin(18), lin(15), 1))
+    c4 = g.mix((w, "Blue"), (c3, "Result"), (lin(132), lin(128), lin(104), 1))
+    g.link(c4, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.88
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.2
+    n = g.image(asset, "nor_gl", uv, data=True); nm = g.normal_map(n, 1.3)
+    hgt = g.image(asset, "disp", uv, data=True); old = g.math("SUBTRACT", 1.0, (w, "Blue")); hh = g.math("MULTIPLY", (hgt, "Color"), (old, 0))
+    b = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.06); g.link(hh, 0, b, "Height"); g.link(nm, 0, b, "Normal")
     g.link(b, 0, g.bsdf, "Normal")
 
 def land(mat):
-    """The hills beyond the map: dry ground, with scrub and darker maquis by slope and noise at 10-200 m."""
-    g = G(mat); uv = g.uv(25.0)
-    _, dry = g.graded("hill", uv)
-    geo = g.node("ShaderNodeNewGeometry"); sep = g.node("ShaderNodeSeparateXYZ"); g.link(geo, "Normal", sep, "Vector")
-    slope = g.math("SUBTRACT", 1.0, (sep, "Z"))
+    """The land beyond the map, one material blended by the generator's weights (R rock, G bush, B tone):
+    dry ground with straw-coloured grass in drifts and darker low scrub between the bushes, bedded rock
+    on steep ground and outcrops, grey-green maquis on the bush geometry."""
+    g = G(mat); w = g.attr()
+    _, dry = g.graded("hill", g.uv(25.0)); _, dry2 = g.graded("hill", g.uv(7.0, 0.9))
+    base = g.mix(0.5, (dry, 0), (dry2, 0))
+    grassn = g.world_noise(0.021, 5.0); gm = g.math("SUBTRACT", (grassn, "Fac"), 0.40); gm2 = g.math("MULTIPLY", (gm, 0), 5.0, clamp=True)
+    c = g.mix((gm2, 0), (base, "Result"), (lin(202), lin(180), lin(128), 1))
     scrub = g.world_noise(0.012, 6.0); fine = g.world_noise(0.09, 4.0)
-    m1 = g.math("SUBTRACT", (scrub, "Fac"), 0.48); m2 = g.math("ADD", (m1, 0), (slope, 0))
-    m3 = g.math("ADD", (m2, 0), (fine, "Fac")); m4 = g.math("SUBTRACT", (m3, 0), 0.62); mask = g.math("MULTIPLY", (m4, 0), 3.0, clamp=True)
-    c = g.mix((mask, 0), (dry, 0), (lin(96), lin(98), lin(70), 1))
-    rock = g.math("SUBTRACT", (slope, 0), 0.35); rock2 = g.math("MULTIPLY", (rock, 0), 4.0, clamp=True)
-    c2 = g.mix((rock2, 0), (c, "Result"), (lin(170), lin(158), lin(138), 1))
-    col = macro(g, (c2, "Result"), 0.1)
+    m1 = g.math("SUBTRACT", (scrub, "Fac"), 0.5); m3 = g.math("ADD", (m1, 0), (fine, "Fac")); m4 = g.math("SUBTRACT", (m3, 0), 0.46); mask = g.math("MULTIPLY", (m4, 0), 3.0, clamp=True)
+    c0 = g.mix((mask, 0), (c, "Result"), (lin(118), lin(114), lin(82), 1))
+    # garrigue: knee-high cushions of thyme and spurge, a speckle of dark olive a metre or two across
+    sp = g.world_noise(0.55, 2.0); sp1 = g.math("SUBTRACT", (sp, "Fac"), 0.56); sp2 = g.math("MULTIPLY", (sp1, 0), 9.0, clamp=True)
+    sp3 = g.math("MULTIPLY", (sp2, 0), (scrub, "Fac")); sp4 = g.math("MULTIPLY", (sp3, 0), 1.3, clamp=True)
+    c1 = g.mix((sp4, 0), (c0, "Result"), (lin(88), lin(92), lin(62), 1))
+    # rock: the scan box-projected so cliffs are not smeared, darker and lighter beds across it
+    tc = g.node("ShaderNodeTexCoord"); mp = g.node("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / 16.0, 1 / 16.0, 1 / 16.0); g.link(tc, "Object", mp, "Vector")
+    rt, rock = g.graded("cliff", mp); rt.projection = "BOX"; rt.projection_blend = 0.25
+    beds = g.node("ShaderNodeTexWave", wave_type="BANDS", bands_direction="Z", in_Scale=0.055, in_Distortion=7.0, in_Detail=4.0); beds.inputs["Detail Scale"].default_value = 1.4
+    g.link(tc, "Object", beds, "Vector")
+    # fissures: tall narrow shadows down the face
+    fm = g.node("ShaderNodeMapping"); fm.inputs["Scale"].default_value = (0.30, 0.30, 0.035); g.link(tc, "Object", fm, "Vector")
+    fis = g.node("ShaderNodeTexNoise", in_Scale=1.0, in_Detail=4.0); g.link(fm, 0, fis, "Vector")
+    f1 = g.math("SUBTRACT", 0.47, (fis, "Fac")); f2 = g.math("MULTIPLY", (f1, 0), 9.0, clamp=True); f3 = g.math("MULTIPLY", (f2, 0), -0.45); f4 = g.math("ADD", (f3, 0), 1.0)
+    bk = g.math("MULTIPLY", (beds, "Fac"), 0.34); bk1 = g.math("ADD", (bk, 0), 0.80); bk2 = g.math("MULTIPLY", (bk1, 0), (f4, 0))
+    # warm staining in broad patches over the grey limestone
+    stain = g.world_noise(0.03, 3.0); rockw = g.mix((stain, "Fac"), (rock, 0), (lin(205), lin(170), lin(124), 1), blend="MULTIPLY")
+    rockw.inputs["B"].default_value = (1.12, 0.96, 0.78, 1)
+    rockc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(rockw, "Result", rockc, 0); g.link(bk2, 0, rockc, "Scale")
+    rm = g.math("MULTIPLY", (fine, "Fac"), 0.5); rm2 = g.math("ADD", (w, "Red"), (rm, 0)); rm3 = g.math("SUBTRACT", (rm2, 0), 0.62); rmask = g.math("MULTIPLY", (rm3, 0), 4.0, clamp=True)
+    c2 = g.mix((rmask, 0), (c1, "Result"), (rockc, 0))
+    # maquis: dusty grey-greens, a tone to each bush, darker in its own hollows
+    bushc = g.mix((w, "Blue"), (lin(78), lin(88), lin(60), 1), (lin(138), lin(138), lin(102), 1))
+    leafn = g.world_noise(1.6, 2.0); leaff = g.world_noise(11.0, 3.0); lf = g.math("ADD", (leafn, "Fac"), (leaff, "Fac"))
+    lk = g.math("MULTIPLY", (lf, 0), 0.42); lk2 = g.math("ADD", (lk, 0), 0.58)
+    bushv = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(bushc, "Result", bushv, 0); g.link(lk2, 0, bushv, "Scale")
+    bm = g.math("GREATER_THAN", (w, "Green"), 0.5)
+    c3 = g.mix((bm, 0), (c2, "Result"), (bushv, 0))
+    col = macro(g, (c3, "Result"), 0.1)
     g.link(col, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.95
-    b = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=1.5); g.link(fine, "Fac", b, "Height"); g.link(b, 0, g.bsdf, "Normal")
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.15
+    b = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=1.5); g.link(fine, "Fac", b, "Height")
+    rh = g.math("MULTIPLY", (rt, "Color"), (rmask, 0)); rh2 = g.math("MULTIPLY", (beds, "Fac"), (rmask, 0)); rh3 = g.math("ADD", (rh, 0), (rh2, 0))
+    b2 = g.node("ShaderNodeBump", in_Strength=0.9, in_Distance=1.2); g.link(rh3, 0, b2, "Height"); g.link(b, 0, b2, "Normal")
+    # leaf relief on the bushes only
+    lh = g.math("MULTIPLY", (leaff, "Fac"), (bm, 0)); b3 = g.node("ShaderNodeBump", in_Strength=0.8, in_Distance=0.25); g.link(lh, 0, b3, "Height"); g.link(b2, 0, b3, "Normal")
+    g.link(b3, 0, g.bsdf, "Normal")
+
+def ashlar(mat):
+    """Cyclopean masonry seen from far off: great irregular blocks (1-1.6 m), their joints held back so the
+    wall reads as one weathered face, with rain streaks down it and a paler dusty foot."""
+    g = G(mat); uv = g.uv(6.5)
+    t, col = g.graded("ashlar", uv)
+    mean = (*[lin(c) for c in ANCHOR["ashlar"]], 1)
+    soft = g.mix(0.6, mean, (col, 0))
+    tc = g.node("ShaderNodeTexCoord"); sm = g.node("ShaderNodeMapping"); sm.inputs["Scale"].default_value = (0.5, 0.5, 0.05); g.link(tc, "Object", sm, "Vector")
+    st = g.node("ShaderNodeTexNoise", in_Scale=1.0, in_Detail=3.0); g.link(sm, 0, st, "Vector")
+    s1 = g.math("SUBTRACT", (st, "Fac"), 0.5); s2 = g.math("MULTIPLY", (s1, 0), 0.5); s3 = g.math("ADD", (s2, 0), 1.0)
+    streak = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(soft, "Result", streak, 0); g.link(s3, 0, streak, "Scale")
+    c = macro(g, (streak, 0), 0.10)
+    g.link(c, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.9
+    n = g.image(SRC["ashlar"], "nor_gl", uv, data=True); nm = g.normal_map(n, 1.6); g.link(nm, 0, g.bsdf, "Normal")
 
 def sea(mat):
-    g = G(mat); g.bsdf.inputs["Base Color"].default_value = (0.02, 0.07, 0.11, 1)
-    g.bsdf.inputs["Roughness"].default_value = 0.12
-    nz = g.world_noise(0.25, 6.0); b = g.node("ShaderNodeBump", in_Strength=0.25, in_Distance=0.3)
-    g.link(nz, "Fac", b, "Height"); g.link(b, 0, g.bsdf, "Normal")
+    """Deep water under a hazy sky: the water's own blue seen from above, the sky mirrored toward the
+    horizon (Fresnel for water, held to SEA_MIRROR because a real sea's wave slopes never mirror fully),
+    two scales of wave relief."""
+    g = G(mat); n = g.n; n.remove(g.bsdf)
+    body = g.node("ShaderNodeBsdfDiffuse"); body.inputs["Color"].default_value = (*SEA_BODY, 1)
+    gl = g.node("ShaderNodeBsdfGlossy"); gl.inputs["Roughness"].default_value = 0.10
+    swell = g.world_noise(0.18, 3.0); chop = g.world_noise(1.4, 3.0)
+    b1 = g.node("ShaderNodeBump", in_Strength=0.35, in_Distance=0.5); g.link(swell, "Fac", b1, "Height")
+    b2 = g.node("ShaderNodeBump", in_Strength=0.25, in_Distance=0.08); g.link(chop, "Fac", b2, "Height"); g.link(b1, 0, b2, "Normal")
+    g.link(b2, 0, body, "Normal"); g.link(b2, 0, gl, "Normal")
+    fr = g.node("ShaderNodeFresnel"); fr.inputs["IOR"].default_value = 1.33
+    k = g.math("MULTIPLY", (fr, 0), SEA_MIRROR, clamp=True)
+    mix = g.node("ShaderNodeMixShader"); g.link(k, 0, mix, 0); g.link(body, 0, mix, 1); g.link(gl, 0, mix, 2)
+    g.link(mix, 0, g.out, "Surface")
+    mat["aerial_length"] = HAZE_LENGTH_SEA
+SEA_BODY = (0.028, 0.125, 0.300); SEA_MIRROR = 0.45
 
-def aerial(mat, length=2000.0, amount=0.9):
-    """Aerial perspective in the shader: blend toward the far air with view distance (clear near)."""
+def aerial(mat, length=None, amount=1.0):
+    """Aerial perspective in the shader: clear near, then toward the far air's colour with view distance."""
+    length = mat.get("aerial_length", length or HAZE_LENGTH)
     nt = mat.node_tree; out = nt.nodes["Material Output"]; src = out.inputs["Surface"].links[0].from_socket
     cam = nt.nodes.new("ShaderNodeCameraData")
-    d = nt.nodes.new("ShaderNodeMath"); d.operation = "DIVIDE"; nt.links.new(cam.outputs["View Distance"], d.inputs[0]); d.inputs[1].default_value = -length
+    c0 = nt.nodes.new("ShaderNodeMath"); c0.operation = "SUBTRACT"; nt.links.new(cam.outputs["View Distance"], c0.inputs[0]); c0.inputs[1].default_value = HAZE_CLEAR
+    c1 = nt.nodes.new("ShaderNodeMath"); c1.operation = "MAXIMUM"; nt.links.new(c0.outputs[0], c1.inputs[0]); c1.inputs[1].default_value = 0.0
+    d = nt.nodes.new("ShaderNodeMath"); d.operation = "DIVIDE"; nt.links.new(c1.outputs[0], d.inputs[0]); d.inputs[1].default_value = -length
     e = nt.nodes.new("ShaderNodeMath"); e.operation = "EXPONENT"; nt.links.new(d.outputs[0], e.inputs[0])
     f = nt.nodes.new("ShaderNodeMath"); f.operation = "SUBTRACT"; f.inputs[0].default_value = 1.0; nt.links.new(e.outputs[0], f.inputs[1])
     k = nt.nodes.new("ShaderNodeMath"); k.operation = "MULTIPLY"; k.use_clamp = True; nt.links.new(f.outputs[0], k.inputs[0]); k.inputs[1].default_value = amount
     em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (*HAZE, 1); em.inputs["Strength"].default_value = AIR_STRENGTH
     mix = nt.nodes.new("ShaderNodeMixShader"); nt.links.new(k.outputs[0], mix.inputs[0]); nt.links.new(src, mix.inputs[1]); nt.links.new(em.outputs[0], mix.inputs[2])
     nt.links.new(mix.outputs[0], out.inputs["Surface"])
-AIR_STRENGTH = 1.2
+AIR_STRENGTH = 1.0
 
 def apply(objs, far, paint=0.0):
     mats = {}
@@ -417,11 +519,11 @@ def apply(objs, far, paint=0.0):
         "pottery": lambda m: pottery(m),
         "basket": lambda m: basket(m),
         "linen": lambda m: simple_scan(m, "linen", 0.6, 0.92, 0.5),
-        "bark": lambda m: simple_scan(m, "bark", 0.9, 0.9, 1.2, rot=1.5708),
+        "bark": lambda m: bark(m),
         "leaf": lambda m: leaf(m),
         "grass": lambda m: grass(m),
         "reed": lambda m: flat(m, (170, 150, 104), 0.85),
-        "ashlar": lambda m: simple_scan(m, "ashlar", 2.0, 0.85, 0.8),
+        "ashlar": lambda m: ashlar(m),
         "land": lambda m: land(m),
         "sea": lambda m: sea(m),
     }
