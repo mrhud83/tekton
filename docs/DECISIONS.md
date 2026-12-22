@@ -314,3 +314,9 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - "If you are in the same building and playing the game in the same world, one lives in the upstairs floor. If there are more than 2 people in the same building, they'll need to be to the buildings right or left." Always a building the map has. Open: a block with dozens of players.
 - Cities: the owner agreed ("that works") to real streets and building shapes read as a crowded old harbour town, towers as stacked houses, terraces or rocky heights, full detail only near the player, mist beyond, some doors that open. To be proven on one real block first.
 - Servers and multiplayer: "we can worry about it later, now is the poc prototype stage."
+
+## The hut's size and rooms, and the order of work (owner, 2026-12-22)
+
+- "Your hut is as wide and long as your house on the real map." The inside follows the mapped outline.
+- "If it's a large house, you might need to have walls within it to break it up."
+- What the owner is most anxious to see: "what this will really look like on my computer and phone. From the sky view up to the map view, and down to street view." Order: that live move; the hut on a phone, true to size and divided; farms and market; the old temple; the people; the first iPhone test once the move runs smoothly on a computer. Cities, multiplayer and servers come after.
