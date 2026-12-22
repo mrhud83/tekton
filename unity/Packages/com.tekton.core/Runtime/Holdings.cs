@@ -1497,14 +1497,14 @@ namespace Tekton
         /// A folded cloth lying: soft rounded fold at the front, layers showing at the side, corners never square.
         static void Folded(Ctx c, V3 at, V3 ax, double hx, double hz, double thick, V3 dye)
         {
-            var r = c.R; var az = V3.Cross(ax, Up).Norm; int layers = c.Detail >= 0.75 ? 2 + r.Int(2) : 1; double lt = thick / layers;
+            var r = c.R; var az = V3.Cross(ax, Up).Norm; int layers = c.Detail >= 0.75 ? 2 + r.Int(2) : 1; double limp = r.Range(0.10, 0.24), lp = r.Range(0, 6.28); double lt = thick / layers;
             for (int l = 0; l < layers; l++)
             {
-                double ox = r.Range(-0.008, 0.008), oz = r.Range(-0.008, 0.008), kx = r.Range(0.96, 1.0), ph = r.Range(0, 6.28); const int A = 20; var g = new V3[A + 1, 5];
+                double ox = r.Range(-0.016, 0.016), oz = r.Range(-0.012, 0.012), kx = r.Range(0.9, 1.0), ph = r.Range(0, 6.28); const int A = 20; var g = new V3[A + 1, 5];
                 for (int a = 0; a <= A; a++)
                 {   // a rounded square, closed over the top
-                    double th = 2 * Math.PI * a / A, cs = Math.Cos(th), sn = Math.Sin(th), k = Math.Pow(Math.Pow(Math.Abs(cs), 7) + Math.Pow(Math.Abs(sn), 7), -1 / 7.0), wob = 1 + 0.02 * Math.Sin(3 * th + ph);
-                    V3 P(double s, double y) => at + ax * (cs * k * hx * kx * wob * s + ox) + az * (sn * k * hz * wob * s + oz) + Up * (lt * (l + y));
+                    double th = 2 * Math.PI * a / A, cs = Math.Cos(th), sn = Math.Sin(th), k = Math.Pow(Math.Pow(Math.Abs(cs), 4.5) + Math.Pow(Math.Abs(sn), 4.5), -1 / 4.5), wob = 1 + 0.035 * Math.Sin(3 * th + ph) + 0.02 * Math.Sin(5 * th + 2 * ph);
+                    V3 P(double s, double y) => at + ax * (cs * k * hx * kx * wob * s + ox) + az * (sn * k * hz * wob * s + oz) + Up * (lt * (l + y) * (1 - limp * s * s * (0.6 + 0.4 * Math.Sin(2 * th + lp))));   // the edges sag, no two alike
                     g[a, 0] = P(0.955, 0.03); g[a, 1] = P(1, 0.5); g[a, 2] = P(0.955, 0.94); g[a, 3] = P(0.6, 1.02 + 0.08 * Math.Sin(2 * th + ph)); g[a, 4] = P(0.0, 1.05);
                 }
                 var part = c.Mb.Of(Mat.Linen); int i0 = part.P.Count;
@@ -1790,7 +1790,7 @@ namespace Tekton
                             for (int st = 0; st < 3; st++)
                             {
                                 var q = bat + bd * (-0.42 + st * 0.42 + pr.Range(-0.05, 0.05)); double y = top;
-                                for (int k2 = 0, m = 2 + pr.Int(4); k2 < m; k2++) { var dye = Dye(pr); double t = pr.Range(0.018, 0.034); var ax = P3(Rot(bd, pr.Range(-0.14, 0.14))); Folded(c, c.On(q, y), ax, pr.Range(0.16, 0.2), pr.Range(0.13, 0.16), t * 2, dye); y += t * 2; }
+                                for (int k2 = 0, m = 1 + pr.Int(3); k2 < m; k2++) { var dye = Dye(pr); double t = pr.Range(0.024, 0.044); var ax = P3(Rot(bd, pr.Range(-0.4, 0.4))); Folded(c, c.On(q, y), ax, pr.Range(0.16, 0.2), pr.Range(0.13, 0.16), t * 2, dye); y += t * 2; }
                             }
                             c.Level = null; Stool(c, Pl(pr.Range(-0.9, 0.9), -0.95));
                             break;

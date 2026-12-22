@@ -551,7 +551,7 @@ namespace Tekton
                 drifts++;
                 for (int q = 0; q < n; q++)
                 {
-                    double gx = (r.Next() + r.Next() + r.Next() - 1.5) / 1.5, gy = (r.Next() + r.Next() + r.Next() - 1.5) / 1.5, sz = r.Range(0.75, 1.15), det = rad < 14 || slice.Look is V2 lk && (c0 - lk).Len < 16 ? 1 : 0.5; var p = c0 + new V2(gx, gy * 0.7) * spread;
+                    double gx = (r.Next() + r.Next() + r.Next() - 1.5) / 1.5, gy = (r.Next() + r.Next() + r.Next() - 1.5) / 1.5, sz = r.Range(0.75, 1.15), det = rad < 7 || slice.Look is V2 l2 && (c0 - l2).Len < 9 ? 2 : rad < 14 || slice.Look is V2 lk && (c0 - lk).Len < 16 ? 1 : 0.5; var p = c0 + new V2(gx, gy * 0.7) * spread;
                     var g = gf.At(p); if (g.Track > 0.05 || !Free(slice, p, 0.25) || doorWay(p)) continue;
                     bool wet = false; foreach (var pl in pools) if ((pl.at - p).Len < pl.radius * 0.8) { wet = true; break; }
                     if (wet) continue;

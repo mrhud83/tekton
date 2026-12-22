@@ -645,28 +645,47 @@ namespace Tekton
         /// Against a wall (`away` given) the fronds lean out from it.
         internal static void Fern(Part part, V3 at, double size, Rng r, double detail, V2? away)
         {
-            int fronds = (int)((6 + r.Int(6)) * (detail < 1 ? 0.7 : 1)); double a0 = r.Range(0, 6.28); int nodes = detail < 1 ? 4 : 7;
-            double shoot = r.Next();
+            int fronds = (int)((6 + r.Int(6)) * (detail < 1 ? 0.7 : 1)); double a0 = r.Range(0, 6.28); int nodes = detail < 1 ? 5 : detail > 1 ? 13 : 9;
+            double shoot = r.Next(), aged = Math.Pow(r.Next(), 2.2);
             for (int f = 0; f < fronds; f++)
             {
                 double a = a0 + 6.283 * f / fronds + r.Range(-0.35, 0.35); var outd = new V3(Math.Cos(a), 0, Math.Sin(a));
                 if (away is V2 w) { var w3 = new V3(w.X, 0, w.Y); if (V3.Dot(outd, w3) < -0.2) outd = (outd + w3 * 1.2).Norm; }
-                double len = size * r.Range(0.7, 1.15), rise = r.Range(0.9, 1.6);
+                double len = size * r.Range(0.6, 1.2), rise = r.Range(0.7, 2.4), old = Math.Min(1, aged * 0.7 + 0.5 * Math.Pow(r.Next(), 3)), lean = r.Range(-0.25, 0.25); outd = (outd + V3.Cross(Up, outd) * lean).Norm;
                 var p = at; var d = (outd + Up * rise).Norm;
                 for (int k = 0; k < nodes; k++)
                 {
-                    double t = (k + 1.0) / nodes; d = (d - Up * (0.5 / nodes * 2.2)).Norm;                 // the frond arches over and droops
+                    double t = (k + 1.0) / nodes; d = (d - Up * (0.5 / nodes * (0.8 + 2.4 * t)) + V3.Cross(Up, outd) * (lean * -0.4 / nodes)).Norm;                 // the frond arches over and droops
                     var np = p + d * (len / nodes);
-                    var side = V3.Cross(Up, d).Norm; double pl = len * 0.3 * Math.Sin(Math.PI * Math.Pow(t, 0.7)) + 0.012;
-                    var wt = new V3(r.Next(), 0.3 * r.Next(), 0.02 + 0.1 * shoot);
+                    var side = V3.Cross(Up, d).Norm; double bare = detail > 1 ? 0.24 : 0.1, u = (t - bare) / (1 - bare), pl = u <= 0 ? 0 : len * 0.36 * Math.Pow(1 - u, 0.8) * Math.Min(1, 0.55 + u * 3) + 0.01;   // a bare stalk, then a long triangle
+                    var wt = new V3(r.Next(), Math.Min(1, old * (0.5 + 0.7 * t) + 0.12 * r.Next()), 0.02 + 0.1 * shoot);
                     var nrm = V3.Cross(side, d).Norm;
-                    foreach (int sgn in new[] { -1, 1 })
+                    if (detail > 1 || u <= 0) Trees.Blade(part, p, d, side, len / nodes * 1.05, 0.006 * (1.3 - t), new V3(wt.X, Math.Min(1, wt.Y + 0.35), wt.Z));
+                    if (u > 0) foreach (int sgn in new[] { -1, 1 })
                     {
-                        var ld = (side * sgn + d * 0.45 - nrm * 0.15).Norm;
-                        Trees.Blade(part, np - ld * (pl * 0.2), ld, d * sgn * -1.0, pl, len / nodes * 1.5, wt);
+                        var ld = (side * sgn + d * r.Range(0.3, 0.55) - nrm * r.Range(0.05, 0.3)).Norm; double own = pl * r.Range(0.8, 1.12);
+                        if (detail > 1) Pinna(part, np, ld, d, own, len / nodes * 1.15, wt, r);
+                        else Trees.Blade(part, np - ld * (pl * 0.05), ld, d * sgn * -1.0, own, len / nodes * 0.72, wt);
                     }
                     p = np;
                 }
+            }
+        }
+
+        /// One side leaf of a bracken frond, cut again into small lobes that shorten toward its drooping tip.
+        static void Pinna(Part part, V3 at, V3 along, V3 frond, double len, double wide, V3 wt, Rng r)
+        {
+            int n = Math.Max(4, Math.Min(10, (int)(len / 0.017))); var d = along; var p = at; double step = len / n; var up = V3.Cross(along, frond).Norm; if (up.Y < 0) up = up * -1.0;
+            for (int i = 0; i < n; i++)
+            {
+                double t = (i + 0.5) / n, w = wide * 0.62 * Math.Pow(1 - t, 0.65) * r.Range(0.85, 1.1); d = (d - Up * (0.35 / n)).Norm; var q = p + d * step; var x = V3.Cross(up, d).Norm;
+                foreach (int s in new[] { -1, 1 })
+                {
+                    var tip = p + d * (step * 1.15) + x * (s * w) - up * (w * r.Range(0.05, 0.35)); int i0 = part.P.Count; var nn = (up + x * (s * 0.35)).Norm;
+                    part.P.Add(p); part.P.Add(q + d * (step * 0.1)); part.P.Add(tip); for (int k = 0; k < 3; k++) { part.N.Add(nn); part.UV.Add(new V2(k == 2 ? 1 : 0, t)); part.W.Add(wt); }
+                    if (V3.Dot(V3.Cross(part.P[i0 + 1] - p, tip - p), nn) >= 0) { part.Tri.Add(i0); part.Tri.Add(i0 + 1); part.Tri.Add(i0 + 2); } else { part.Tri.Add(i0); part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 1); }
+                }
+                p = q;
             }
         }
 

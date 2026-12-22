@@ -362,3 +362,8 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 
 - On a computer the whole map is in view. On a phone the title is centred at the top, with as much of the map as fits.
 - The home isle need not be in the middle: near the top the map slides, barely felt, to its own full resting place. No tilt on the map: straight up and square to the screen.
+
+## The piece of the real map (owner, 2026-12-22)
+
+- "the map that you are automatically pulling shouldn't be a square but a section that makes sense for the island (which itself is procedurally shaped and terrained). Need to build an engine for this alone."
+- "on the outskirts should be ancient temples, and other mysterious structures you can explore at some point". They are invented ruins beyond the last real houses, so they may stand where the map has nothing.
