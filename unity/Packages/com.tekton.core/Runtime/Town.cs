@@ -179,6 +179,7 @@ namespace Tekton
             var stallAt = OnLine(os + 5.5, -sideSign * olat);
             for (int t = 0; t < 8 && !Free(slice, stallAt, 2.0); t++) stallAt = stallAt + slice.Dir.Perp * (-sideSign * 0.6);
             Props.Stall(mb, stallAt, slice.Dir.Perp * sideSign, gf.Height, Rng.For("stall:" + st.Id, seed, Purpose.Props));
+            Underfoot(mb, slice, seed, gf);
             res.KeepOut.Add((olive, 1.1)); res.KeepOut.Add((stallAt, 2.4)); foreach (var q in boulders) res.KeepOut.Add((q, 0.45));
             Growth(mb, plan, slice, seed, gf, res, density);
 
@@ -277,6 +278,42 @@ namespace Tekton
         }
 
         /// Beyond the hero ground: each mapped street as a packed-earth ribbon laid on the real ground.
+        /// The small things of the hero lane, close to the eye: pebbles in drifts, worn stones just proud
+        /// of the track, straws trodden flat, and short turf blades where the damp ground's turf begins
+        /// and thins, so its edge is grass and not a line.
+        static void Underfoot(MeshBuilder mb, Slice slice, ulong seed, GroundField gf)
+        {
+            var r = Rng.For("underfoot:" + slice.Street.Id, seed, Purpose.Wear); var st = slice.Street; double hw = st.Width / 2;
+            var nz = new ValueNoise(seed ^ 0x57A1);
+            V2 Pick(double reach, out double s) { s = r.Range(slice.S0 - 8, slice.S1 + 8); var p = Geo.At(st.Line, s, out var dir); return p + dir.Perp * r.Range(-reach, reach); }
+            for (int k = 0; k < 3600; k++)
+            {
+                var q = Pick(hw + 1.5, out _); double size = r.Range(0.012, 0.05), keep = r.Next();
+                if (nz.At(q.X * 0.45, q.Y * 0.45) * nz.At(q.X * 1.7 + 3, q.Y * 1.7) < 0.22) continue;
+                var g = gf.At(q); if (keep < g.Rut * 0.9 || !Free(slice, q, 0.03)) continue;
+                Props.Rock(mb, new V3(q.X, g.H + size * 0.1, q.Y), size, r, 5, 3, 0.2, 0.7);
+            }
+            for (int k = 0; k < 260; k++)
+            {
+                var q = Pick(hw * 0.8, out _); var g = gf.At(q); if (g.Track < 0.5 || !Free(slice, q, 0.1)) continue;
+                Props.Rock(mb, new V3(q.X, g.H, q.Y), r.Range(0.06, 0.16), r, 8, 4, 0.72, 0.5);
+            }
+            for (int k = 0; k < 900; k++)
+            {
+                var q = Pick(hw + 1.0, out _); if (nz.At(q.X * 0.6 + 9, q.Y * 0.6) < 0.5 || !Free(slice, q, 0.05)) continue;
+                double a = r.Range(0, 6.28), L = r.Range(0.06, 0.2), kink = r.Range(-0.3, 0.3);
+                var d = new V2(Math.Cos(a), Math.Sin(a)); var m = q + d * (L / 2) + d.Perp * (L * kink * 0.3); var e = q + d * L;
+                V3 P(V2 p) => new V3(p.X, gf.Height(p) + 0.004, p.Y);
+                Props.Tube(mb, Mat.Grass, new List<V3> { P(q), P(m), P(e) }, new List<double> { 0.0016, 0.0014, 0.001 }, 3, false);
+            }
+            for (int k = 0; k < 5200; k++)
+            {
+                var q = Pick(hw + 6, out _); var g = gf.At(q);
+                if (g.Track > 0.45 || g.Damp < 0.22 || r.Next() > 0.25 + g.Damp * 0.6 || !Free(slice, q, 0.04)) continue;
+                Plants.Tuft(mb, new V3(q.X, g.H - 0.01, q.Y), r.Range(0.05, 0.13), r);
+            }
+        }
+
         static void FarStreets(MeshBuilder mb, Plan plan, V2 c, double r0, double r1)
         {
             // Five points across: packed earth in the middle, the land's own ground at the edges (weight y),

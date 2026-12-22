@@ -421,7 +421,9 @@ def ground(mat):
     hollow = sm(nz(0.45, 3.0, 21.0), 0.48, 0.7)
     wet = sm(add(mul(B, 1.1), mul(hollow, 0.55), mul((g.math("SUBTRACT", nz(2.2, 4.0, 22.0), 0.5), 0), 0.5)), 0.4, 0.8)
     wet = mul((g.math("MAXIMUM", wet, mul((g.math("SUBTRACT", 1.0, mul(crown, sm(nz(0.3, 3.0, 25.0), 0.35, 0.6))), 0), 0.75)), 0), R)
-    road = g.mix(mul(wet, 0.8), (road, "Result"), (lin(96), lin(84), lin(66), 1))
+    road = g.mix(wet, (road, "Result"), (0.42, 0.42, 0.41, 1), blend="MULTIPLY")   # darkened, its grit and stones still showing
+    polish = mul(mul(crown, sm(nz(1.3, 3.0, 29.0), 0.55, 0.7)), 0.35)   # foot-polished patches on the crown
+    road = g.mix(polish, (road, "Result"), (lin(168), lin(148), lin(120), 1))
     puddle = mul(sm(add(mul(B, 0.9), mul(nz(0.8, 2.0, 23.0), 0.6)), 0.92, 1.02), R)
     road = g.mix(mul(puddle, 0.85), (road, "Result"), (lin(52), lin(48), lin(42), 1))
     road_m = fmix(puddle, road_m, -0.004)
@@ -439,10 +441,15 @@ def ground(mat):
     edge = mul(mul(Gn, (g.math("SUBTRACT", 1.0, Gn), 0)), 2.6)
     damp = (g.math("MAXIMUM", damp, mul(edge, sm(nz(0.35, 3.0, 24.0), 0.38, 0.6))), 0)
     turf = sm(add(damp, mul((g.math("SUBTRACT", nz(1.4, 4.0, 18.0), 0.5), 0), 0.5)), 0.3, 0.6)
-    tcol = g.mix(nz(3.0, 3.0, 19.0), (lin(128), lin(134), lin(82), 1), (lin(104), lin(120), lin(70), 1))
+    tcol = g.mix(nz(3.0, 3.0, 19.0), (lin(132), lin(130), lin(88), 1), (lin(112), lin(116), lin(76), 1))
     moss = sm(add(damp, mul((g.math("SUBTRACT", nz(5.0, 4.0, 20.0), 0.5), 0), 0.6)), 0.72, 0.9)
-    tcol = g.mix(moss, (tcol, "Result"), (lin(84), lin(98), lin(52), 1))
-    base = g.mix(mul(turf, 0.85), (base, "Result"), (tcol, "Result"))
+    tcol = g.mix(mul(moss, 0.6), (tcol, "Result"), (lin(96), lin(100), lin(62), 1))
+    # broken: earth shows through in flecks and bare scuffs, and the sward has its own fine grain
+    broken = mul(sm(add(nz(9.0, 3.0, 30.0), mul(nz(40.0, 2.0, 31.0), 0.5), mul(turf, 0.35)), 0.62, 0.86), turf)
+    tgrain = (g.math("ADD", mul(nz(120.0, 2.0, 32.0), 0.5), 0.75), 0)
+    tsc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(tcol, "Result", tsc, 0); g.link(tgrain[0], tgrain[1], tsc, "Scale")
+    base = g.mix(mul(broken, 0.9), (base, "Result"), (tsc, 0))
+    base_m = add(base_m, mul(mul(broken, nz(120.0, 2.0, 32.0)), 0.02))
     # no kerb: where lane and verge meet, dust and dry litter lie in drifts across the join
     band = mul(mul(Gn, (g.math("SUBTRACT", 1.0, Gn), 0)), 4.0)
     litter = mul(mul(band, sm(nz(1.7, 4.0, 15.0), 0.42, 0.62)), 0.45)
@@ -461,7 +468,7 @@ def ground(mat):
     lich = mul(sm(add(nz(2.6, 4.0, 26.0), mul(nz(11.0, 2.0, 27.0), 0.25)), 0.62, 0.72), 0.75)
     slab_l = g.mix(lich, (slab_d, 0), (lin(150), lin(150), lin(110), 1))
     slab_l = g.mix(mul(sm(add(B, mul(nz(4.0, 3.0, 28.0), 0.4)), 0.75, 1.0), 0.8), (slab_l, "Result"), (lin(92), lin(104), lin(58), 1))
-    rcol = g.mix(mul(drift, 0.6), (slab_l, "Result"), dust); r_m = fmix(drift, slab_m, dust_m)
+    rcol = g.mix(mul(drift, 0.6), (slab_l, "Result"), (base, "Result")); r_m = fmix(drift, slab_m, dust_m)   # what lies on the stone is the earth around it
     # fine grit over all the dirt: the same gravel heights at a third of the size
     fine_h = g.image(SRC["gravel"], "disp", g.uv(0.9, 1.1, (0.21, 0.47)), data=True)
     base_m = add(base_m, mul((g.math("SUBTRACT", (fine_h, "Color"), 0.5), 0), 0.014))
