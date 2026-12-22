@@ -352,3 +352,8 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 
 - "when you zoom out, you shouldn't spin or anything - you should go straight up". The view never turns by itself; only a hand or a press turns it. To keep the chart upright, the opening looks north and the invented mountain is laid to the north of home. No house moves.
 - "the sky view does not look real at all". The live sky view is judged beside a traced still of the same view, as the street is.
+
+## The sky view: detail, power, mythic (owner, 2026-12-22)
+
+- "the sky view should have a lot more detail and power and mythic quality". It comes from scale, weather, light and old half-lost things, never from glow effects.
+- "the neighborhood still an unnatural square". The village is long and bent along shore and mountain foot, thinned house by house, with no block or street grid to be read from above.
