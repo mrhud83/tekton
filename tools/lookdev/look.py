@@ -202,33 +202,68 @@ def basket(mat):
     g.link(c, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.9
     b = g.node("ShaderNodeBump", in_Strength=0.6, in_Distance=0.004); g.link(wave, "Fac", b, "Height"); g.link(b, 0, g.bsdf, "Normal")
 
+def _translucent(g, color, amount):
+    """Thin blades pass light: mix a translucent lobe into the surface (keeps the output link for aerial())."""
+    tr = g.node("ShaderNodeBsdfTranslucent")
+    if len(color) == 4: tr.inputs["Color"].default_value = color
+    else: g.link(color[0], color[1], tr, "Color")
+    mx = g.node("ShaderNodeMixShader"); mx.inputs[0].default_value = amount
+    g.link(g.bsdf, 0, mx, 1); g.link(tr, 0, mx, 2); g.link(mx, 0, g.out, 0)
+
 def grass(mat):
-    """Dry summer grass: straw to pale olive, varied per tuft, thin blades let light through."""
-    g = G(mat); oi = g.node("ShaderNodeObjectInfo"); nz = g.world_noise(2.2, 2.0)
-    v = g.math("ADD", (nz, "Fac"), None); v.inputs[1].default_value = 0
-    c = g.mix((v, 0), (lin(196), lin(172), lin(118), 1), (lin(150), lin(146), lin(96), 1))
-    g.link(c, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.8
-    try:
-        g.bsdf.inputs["Subsurface Weight"].default_value = 0.0
-        g.bsdf.inputs["Transmission Weight"].default_value = 0.0
-    except KeyError: pass
+    """Dry summer grass: bleached straw, varied per blade and per clump, darker and greyer at the
+    foot, seed heads a little browner. Weights: R per blade, G per clump, B seed head. UV v = base to tip."""
+    g = G(mat); w = g.attr()
+    tc = g.node("ShaderNodeTexCoord"); sep = g.node("ShaderNodeSeparateXYZ"); g.link(tc, "UV", sep, "Vector")
+    blade = g.mix((w, "Red"), (lin(226), lin(208), lin(160), 1), (lin(192), lin(170), lin(122), 1))
+    drift = g.world_noise(0.5, 2.0)
+    k = g.math("MULTIPLY", (w, "Green"), (drift, "Fac")); k2 = g.math("MULTIPLY", (k, 0), 1.1, clamp=True)
+    c = g.mix((k2, 0), (blade, "Result"), (lin(176), lin(170), lin(128), 1))
+    head = g.math("MULTIPLY", (w, "Blue"), 0.6)
+    c2 = g.mix((head, 0), (c, "Result"), (lin(150), lin(112), lin(70), 1))
+    foot = g.math("MULTIPLY", (sep, "Y"), 2.2, clamp=True); f2 = g.math("MULTIPLY", (foot, 0), 0.5); f3 = g.math("ADD", (f2, 0), 0.5)
+    sc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(c2, "Result", sc, 0); g.link(f3, 0, sc, "Scale")
+    g.link(sc, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.55
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.25
+    _translucent(g, (sc, 0), 0.3)
 
 def leaf(mat):
-    """Olive crown masses read as leaf clusters: voronoi cells (8-12 cm) as relief and as per-cluster
-    colour, silver-green with paler undersides, darker in the cavities."""
-    g = G(mat); tc = g.node("ShaderNodeTexCoord")
-    vor = g.node("ShaderNodeTexVoronoi", in_Scale=11.0); g.link(tc, "Object", vor, "Vector")
-    vor2 = g.node("ShaderNodeTexVoronoi", in_Scale=34.0); g.link(tc, "Object", vor2, "Vector")
-    clump = g.world_noise(2.0, 3.0)
-    c0 = g.mix((clump, "Fac"), (lin(64), lin(72), lin(44), 1), (lin(118), lin(122), lin(88), 1))
-    pick = g.node("ShaderNodeSeparateColor"); g.link(vor, "Color", pick, "Color")
-    c1 = g.mix((pick, "Red"), (c0, "Result"), (lin(150), lin(152), lin(124), 1)); 
-    k = g.math("MULTIPLY", (pick, "Red"), 0.45); g.link(k, 0, c1, 0)
-    cav = g.math("MULTIPLY", (vor, "Distance"), 2.2, clamp=True)
-    c2 = g.mix((cav, 0), (lin(28), lin(32), lin(20), 1), (c1, "Result"))
-    g.link(c2, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.6
-    h = g.math("ADD", (vor, "Distance"), (vor2, "Distance"))
-    b = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.06); g.link(h, 0, b, "Height")
+    """Olive leaves as real blades. The upper face is dark grey-green and waxy, the underside pale and
+    silvery (chosen by which face the ray meets); a little light passes through. Weights: R per leaf,
+    G age (duller, yellower), B per shoot."""
+    g = G(mat); w = g.attr(); geo = g.node("ShaderNodeNewGeometry")
+    up0 = g.mix((w, "Red"), (lin(78), lin(88), lin(72), 1), (lin(112), lin(122), lin(102), 1))
+    shoot = g.math("MULTIPLY", (w, "Blue"), 0.35)
+    up1 = g.mix((shoot, 0), (up0, "Result"), (lin(112), lin(122), lin(92), 1))
+    age = g.math("MULTIPLY", (w, "Green"), 0.4)
+    up2 = g.mix((age, 0), (up1, "Result"), (lin(120), lin(112), lin(62), 1))
+    lo = g.mix((w, "Red"), (lin(164), lin(172), lin(150), 1), (lin(192), lin(196), lin(172), 1))
+    col = g.mix((geo, "Backfacing"), (up2, "Result"), (lo, "Result"))
+    g.link(col, "Result", g.bsdf, "Base Color")
+    rough = g.mix((geo, "Backfacing"), (0.36, 0.36, 0.36, 1), (0.7, 0.7, 0.7, 1)); g.link(rough, "Result", g.bsdf, "Roughness")
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.5
+    _translucent(g, (lin(140), lin(154), lin(100), 1), 0.26)
+
+BARK_SCAN = "bark_willow"
+def bark(mat):
+    """Olive bark: a CC0 bark scan graded to a warm grey, wrapped round each limb (UV u in whole tiles
+    round, v along, in metres). Hollows and creases go dark (weight R), the foot takes ground dust (G),
+    and young twigs are smooth and pale grey-green (B)."""
+    asset = BARK_SCAN if os.path.isdir(os.path.join(CACHE, BARK_SCAN, RES)) else SRC["bark"]
+    SRC["olivebark"] = asset; ANCHOR["olivebark"] = (150, 134, 114)
+    g = G(mat); w = g.attr(); uv = g.uv(0.7)
+    t, col = g.graded("olivebark", uv)
+    # lichen and sun-bleach in metre-wide patches, so limbs do not share one tone
+    patch = g.world_noise(1.3, 3.0); pm = g.math("SUBTRACT", (patch, "Fac"), 0.45); pm2 = g.math("MULTIPLY", (pm, 0), 2.2, clamp=True); pm3 = g.math("MULTIPLY", (pm2, 0), 0.45)
+    c1 = g.mix((pm3, 0), (col, 0), (lin(156), lin(150), lin(132), 1))
+    dust = g.math("MULTIPLY", (w, "Green"), 0.45); c2 = g.mix((dust, 0), (c1, "Result"), (lin(176), lin(156), lin(130), 1))
+    cav = g.math("MULTIPLY", (w, "Red"), 0.93, clamp=True); c3 = g.mix((cav, 0), (c2, "Result"), (lin(22), lin(18), lin(15), 1))
+    c4 = g.mix((w, "Blue"), (c3, "Result"), (lin(132), lin(128), lin(104), 1))
+    g.link(c4, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.88
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.2
+    n = g.image(asset, "nor_gl", uv, data=True); nm = g.normal_map(n, 1.3)
+    hgt = g.image(asset, "disp", uv, data=True); old = g.math("SUBTRACT", 1.0, (w, "Blue")); hh = g.math("MULTIPLY", (hgt, "Color"), (old, 0))
+    b = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.06); g.link(hh, 0, b, "Height"); g.link(nm, 0, b, "Normal")
     g.link(b, 0, g.bsdf, "Normal")
 
 def land(mat):
@@ -346,7 +381,7 @@ def apply(objs, far, paint=0.0):
         "pottery": lambda m: pottery(m),
         "basket": lambda m: basket(m),
         "linen": lambda m: simple_scan(m, "linen", 0.6, 0.92, 0.5),
-        "bark": lambda m: simple_scan(m, "bark", 0.9, 0.9, 1.2, rot=1.5708),
+        "bark": lambda m: bark(m),
         "leaf": lambda m: leaf(m),
         "grass": lambda m: grass(m),
         "reed": lambda m: flat(m, (170, 150, 104), 0.85),
