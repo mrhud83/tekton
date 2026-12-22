@@ -409,15 +409,11 @@ namespace Tekton
                 var use = k == door ? ops : back != null && k == (door + 2) % 4 ? back : null;
                 Wall(cx, a, b, y0, floor, top, use, r, record && k == door);
             }
-            mb.Floor(Mat.Roof, q, eave);
-            var inn = Inset(q, 0.3);
-            if (inn == null || parapet < 0.05) return;
-            for (int k = 0; k < 4; k++)
-            {
-                int n = (k + 1) % 4; var inw = V3.Plan(OutOf(q[k], q[n]) * -1, 0);
-                QuadOut(mb, Mat.Wall, V3.Plan(inn[k], eave), V3.Plan(inn[n], eave), V3.Plan(inn[n], top), V3.Plan(inn[k], top), inw);
-                QuadOut(mb, Mat.Wall, V3.Plan(q[k], top), V3.Plan(q[n], top), V3.Plan(inn[n], top), V3.Plan(inn[k], top), Up);
-            }
+            // no flat roofs on the island: each room of a row or a hall has its own pitched roof (Thatching.cs)
+            var rr = Rng.For(cx.Site.B.Id, cx.Seed, Purpose.Structure, 8000 + (int)(Rng.Hash($"{q[0].X:0.0}|{q[0].Y:0.0}") % 900));
+            int pick = rr.Int(30); var w0 = mb.Weights;
+            var sp = new RoofSpec { Stuff = (RoofStuff)(pick % 5), Ridge = (RidgeKind)(pick % 4 == 3 ? 4 : pick % 4 == 2 ? 2 : pick % 4), Pitch = rr.Range(0.6, 1.15), WallTop = top, Level = cx.Far ? 0 : 1, MaxRise = 2.6 };
+            Thatching.Build(mb, q, sp, rr); mb.Weights = w0;
         }
 
         /// One wall face from a to b (outside to the right), with deep openings under timber lintels.

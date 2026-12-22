@@ -32,13 +32,16 @@ namespace Tekton
         public double FootMin = 0.45, FootMax = 0.95, Batter = 0.025, Lumps = 0.035, Sag = 0.2, Bulge = 0.06;
         /// Stones = false and a larger Cell give a lighter mesh for houses beyond the hero distance.
         public bool Stones = true;
+        /// How large the wall's stones are: 1 small rubble, 1.6 boulders.
+        public double StoneScale = 1;
+        public HouseParams With(double stoneScale) { var c = (HouseParams)MemberwiseClone(); c.StoneScale = stoneScale; return c; }
         /// 2: each stone a 16-point pillow (18 triangles); 1: an 8-point one (10 triangles).
         public int StoneDetail = 2;
         public double RenderProud = 0.045, Cell = 0.32, CornerMin = 0.09, CornerMax = 0.16;
         public double SplitArea = 45, EaveChance = 0.6, PergolaChance = 0.5, OpenDoorChance = 0.35, OpenShutterChance = 0.3, GroundWindowChance = 0.5;
     }
 
-    public sealed class Opening { public double U0, U1, V0, V1; public bool Door, Open, Gallery, Ember; }
+    public sealed class Opening { public double U0, U1, V0, V1; public bool Door, Open, Gallery, Ember, Room; }
 
     public sealed class HouseResult
     {
@@ -46,6 +49,10 @@ namespace Tekton
         public double Eave, Floor; public int Floors;
         /// The middle of the wall that carries the gallery, if the house has one.
         public V2? Gallery; public V2 GalleryOut;
+        /// What sets this house apart from its neighbours (Looks.cs), and where its smoke leaves the roof.
+        public HouseLook Look; public V3? Smoke;
+        /// The middle of the hearth in the home's room, on the floor behind its open door (null for other houses).
+        public V3? Hearth;
     }
 
     sealed class Volume { public double Floor0, BaseY; public List<V2> Ring; public List<Edge> Edges = new List<Edge>(); public int Floors; public double Eave, Parapet; public bool Front, Pergola, Open, Cottage; }
@@ -76,12 +83,17 @@ namespace Tekton
 
     public static class House
     {
+        /// The hearth of the home built last (the same as HouseResult.Hearth), for callers that hold no result.
+        public static V3? HomeHearth;
+
         public static HouseResult Build(MeshBuilder mb, Plan plan, Site site, ulong seed, HouseParams hp = null, bool gallery = false, bool home = false)
         {
             hp ??= new HouseParams();
             var b = site.B; var res = new HouseResult(); var hf = plan.World.Height;
             var rw = Rng.For(b.Id, seed, Purpose.Wear);
-            var vols = Massing(site, hf, seed, hp, out int floors, out double floorH, home, gallery);
+            var look = Looks.Of(plan, b, seed, home); res.Look = look;
+            if (look.Wall == WallStuff.Boulder) hp = hp.With(1.6);
+            var vols = Massing(site, hf, seed, hp, out int floors, out double floorH, look, home, gallery);
             bool cottage = vols[0].Cottage; if (cottage) gallery = false;
             var rs = Rng.For(b.Id, seed, Purpose.Structure, 1);
             double footH = rw.Range(hp.FootMin, hp.FootMax);
@@ -104,7 +116,13 @@ namespace Tekton
                 double th = 0.95 - 0.2 * wear + 0.06 * Clamp01(above / 4);
                 return 0.5 + 0.5 * Math.Max(g1, (patch + n3 * 0.05 - th) * 14);
             };
-            Func<V3, double> bare = p => 1.0;   // a cottage's walls are fieldstone, never rendered
+            Func<V3, double> bare = p => 1.0;   // fieldstone, never rendered
+            // lime that has all but gone: remnants cling in patches high on the wall
+            Func<V3, double> remnant = p => 0.5 + (0.8 - noise.At3(p.X * 0.6 + 17, p.Y * 0.8, p.Z * 0.6 - 9) - 0.25 * noise.At3(p.X * 2.9, p.Y * 3.1 + 5, p.Z * 2.9) + 0.2 * Clamp01(1.2 - Above(p))) * 6;
+            // daub holds over the whole wall above a stone foot, and has dropped off in a few places
+            Func<V3, double> daub = p => 0.5 + Math.Max((footH * 0.7 + (noise.At3(p.X * 1.3, 2, p.Z * 1.3) - 0.5) * 0.3 - Above(p)) / 0.2, (noise.At3(p.X * 0.8 + 17, p.Y * 1.0, p.Z * 0.8 - 9) - 0.8) * 12);
+            var field = look.Wall == WallStuff.Boulder ? bare : look.Wall == WallStuff.Rubble ? remnant : look.Wall == WallStuff.Lime ? rubble : daub;
+            if (look.Wall == WallStuff.Daub) tone = 1.0;
             // a wide soft zone round every loss, where the render is thin, flaking and discoloured (0..1)
             Func<V3, double> halo = p =>
             {
@@ -150,7 +168,8 @@ namespace Tekton
                     if (home && !homeDone) foreach (var op in ops) if (op.Door && !op.Gallery)
                             {
                                 // the player's home: lived in. The door stands open, and a bench waits beside it
-                                op.Open = true; op.Ember = true; homeDone = true; foreach (var o2 in ops) if (!o2.Door) { o2.Open = true; o2.Ember = true; break; } var rh = Rng.For(b.Id, seed, Purpose.Props, 90);
+                                op.Open = true; homeDone = true; var rh = Rng.For(b.Id, seed, Purpose.Props, 90);
+                                Room(mb, e, v, op, ops, hp, site, Rng.For(b.Id, seed, Purpose.Props, 93), res); HomeHearth = res.Hearth;
                                 double left = op.U0, right = e.Length - op.U1, bl = rh.Range(1.1, 1.5);
                                 double bu = right > left ? op.U1 + 0.45 : op.U0 - 0.45 - bl; if (bu < 0.3 || bu + bl > e.Length - 0.3) break;
                                 var o3 = V3.Plan(e.Out, 0); var d3 = V3.Plan(e.Dir, 0); var upv = new V3(0, 1, 0);
@@ -174,7 +193,8 @@ namespace Tekton
                         face.CA = CornerOf(v.Edges[(ei + ne - 1) % ne], e, cornerR);
                         face.CB = CornerOf(e, v.Edges[(ei + 1) % ne], cornerR);
                     }
-                    Facade(mb, face, v.BaseY, v.Floor0, top, v.Open ? v.BaseY : v.Eave, ops, hp, r, res, hf, e.Kind == EdgeKind.Party ? null : cottage ? bare : rubble, dirt, tone, halo);
+                    Facade(mb, face, v.BaseY, v.Floor0, top, v.Open ? v.BaseY : v.Eave, ops, hp, r, res, hf, e.Kind == EdgeKind.Party ? null : field, dirt, tone, halo);
+                    if (e.Kind != EdgeKind.Party && !v.Open && (look.Wall == WallStuff.Boards || look.Wall == WallStuff.Daub)) Cladding(mb, e, v, ops, look.Wall == WallStuff.Boards, hp.Stones, Rng.For(b.Id, seed, Purpose.Structure, 300 + e.Index * 7 + vols.IndexOf(v) * 101));
                     if (e.Kind != EdgeKind.Party && e.Length > 2.5)
                     {
                         // the house grows out of the ground: living rock and boulders built into the wall's foot
@@ -195,9 +215,14 @@ namespace Tekton
                     else if (e.Kind != EdgeKind.Party && !(cottage && !v.Open)) Coping(mb, e, top, hp.ParapetThick, r);
                     if (e == galleryEdge) { Gallery(mb, e, v.Floor0 + floorH, v.Eave, ops, r); res.Gallery = V2.Lerp(e.A, e.B, 0.5); res.GalleryOut = e.Out; }
                 }
-                if (!v.Open) RoofDeck(mb, v, noise, Rng.For(b.Id, seed, Purpose.Wear, 700 + vols.IndexOf(v)).Chance(v.Floors == 1 ? 0.3 : 0.1) ? 1 : tone * 0.8, Rng.For(b.Id, seed, Purpose.Props, 500 + vols.IndexOf(v)));
+                if (!v.Open && !cottage) RoofDeck(mb, v, noise, Rng.For(b.Id, seed, Purpose.Wear, 700 + vols.IndexOf(v)).Chance(v.Floors == 1 ? 0.3 : 0.1) ? 1 : tone * 0.8, Rng.For(b.Id, seed, Purpose.Props, 500 + vols.IndexOf(v)));
                 if (v.Pergola) Pergola(mb, v, Rng.For(b.Id, seed, Purpose.Structure, 900 + vols.IndexOf(v)));
-                if (cottage && !v.Open) Thatch(mb, v, noise, tone, Rng.For(b.Id, seed, Purpose.Structure, 950 + vols.IndexOf(v)));
+                if (cottage && !v.Open)
+                {
+                    int vi = vols.IndexOf(v); var saved = mb.Weights;
+                    var ro = Thatching.Build(mb, v.Ring, RoofFor(look, v, vi, home, hp.Stones ? (home ? 2 : 1) : 1, look.Wall == WallStuff.Boulder || look.Wall == WallStuff.Rubble), Rng.For(b.Id, seed, Purpose.Structure, 950 + vi));
+                    mb.Weights = saved; if (ro.Smoke != null) res.Smoke = ro.Smoke;
+                }
                 if (home && !cottage && v == vols[0] && !v.Open)
                 {
                     // the hearth's smoke hole: a ring of stones round a sooted opening
@@ -437,7 +462,7 @@ namespace Tekton
         }
 
         /// The ring moved inward by d (mitred), for roof decks that must stay inside rounded walls.
-        static List<V2> Inset(List<V2> ring, double d)
+        internal static List<V2> Inset(List<V2> ring, double d)
         {
             var o = new List<V2>(); int n = ring.Count;
             for (int i = 0; i < n; i++)
@@ -453,7 +478,7 @@ namespace Tekton
 
         // ---- massing ----
         /// Type, storeys and volumes from the footprint and the seed; shared by the near and far builds.
-        static List<Volume> Massing(Site site, HeightField hf, ulong seed, HouseParams hp, out int floors, out double floorH, bool home = false, bool gallery = false)
+        static List<Volume> Massing(Site site, HeightField hf, ulong seed, HouseParams hp, out int floors, out double floorH, HouseLook look, bool home = false, bool gallery = false)
         {
             var b = site.B; var rs = Rng.For(b.Id, seed, Purpose.Structure);
             double area = Math.Abs(Geo.Area(b.Ring));
@@ -467,7 +492,7 @@ namespace Tekton
             // the cottage: the home, most detached and end buildings, and two in three of a row. Low fieldstone
             // walls under a steep, thick roof of thatch or turf
             int parties = 0; foreach (var e in site.Edges) if (e.Kind == EdgeKind.Party && e.Length > 0.05) parties++;
-            bool cottage = home || (!gallery && !big && Rng.For(b.Id, seed, Purpose.Structure, 55).Chance(parties == 0 ? 0.85 : 0.66));
+            bool cottage = true;   // every house of the island is low, under a pitched roof of its own kind
             if (cottage) floors = 1;
             int n = hut ? 1 : big ? Math.Max(3, Math.Min(6, (int)Math.Round(len / 9))) : longB ? Math.Max(2, Math.Min(5, (int)Math.Round(len / 7)))
                 : area > hp.SplitArea && len > 7 ? (area > 140 && len > 14 ? 3 : 2) : 1;
@@ -509,7 +534,7 @@ namespace Tekton
                 v.Parapet = rs.Range(hp.ParapetMin, hp.ParapetMax);
                 v.Eave = v.Floor0 + v.Floors * floorH + 0.25 + (v.Front ? rs.Range(-0.3, 0.7) : rs.Range(-0.5, 0.9)) - (hut ? 0.2 : 0);
                 if (v.Open) { v.Floors = 1; v.Eave = v.Floor0 + rs.Range(1.7, 2.2); v.Parapet = 0.1; }
-                if (cottage) { v.Cottage = true; v.Floors = 1; v.Pergola = false; if (!v.Open) { v.Eave = v.Floor0 + rs.Range(2.15, 2.75); v.Parapet = 0.08; } }
+                if (cottage) { v.Cottage = true; v.Floors = 1; v.Pergola = false; if (!v.Open) { v.Eave = Math.Max(v.Floor0 + 2.1, look.Eave - (k == 0 ? 0 : Looks.EaveStep * (1 + (k % 2)) * (rs.Chance(0.75) ? 1 : -1))); v.Parapet = 0.08; } }
             }
             return vols;
         }
@@ -838,11 +863,13 @@ namespace Tekton
                 if (op.Open)
                 {
                     double deep = 1.4;
+                    if (!op.Room) {
                     QuadN(mb, Mat.Dark, Pt(op.U0, v0, -d), Pt(op.U0, v0, -d - deep), Pt(op.U0, v1, -d - deep), Pt(op.U0, v1, -d), along);
                     QuadN(mb, Mat.Dark, Pt(op.U1, v0, -d), Pt(op.U1, v0, -d - deep), Pt(op.U1, v1, -d - deep), Pt(op.U1, v1, -d), along * -1);
                     QuadN(mb, Mat.Dark, Pt(op.U0, v1, -d), Pt(op.U1, v1, -d), Pt(op.U1, v1, -d - deep), Pt(op.U0, v1, -d - deep), up * -1);
                     QuadN(mb, op.Door ? Mat.Stone : Mat.Dark, Pt(op.U0, v0, -d), Pt(op.U1, v0, -d), Pt(op.U1, v0, -d - deep), Pt(op.U0, v0, -d - deep), up);
-                    QuadN(mb, op.Ember ? Mat.Ember : Mat.Dark, Pt(op.U0 - 0.5, v0 - 0.01, -d - deep), Pt(op.U1 + 0.5, v0 - 0.01, -d - deep), Pt(op.U1 + 0.5, v1 + 0.5, -d - deep), Pt(op.U0 - 0.5, v1 + 0.5, -d - deep), outward);
+                    QuadN(mb, Mat.Dark, Pt(op.U0 - 0.5, v0 - 0.01, -d - deep), Pt(op.U1 + 0.5, v0 - 0.01, -d - deep), Pt(op.U1 + 0.5, v1 + 0.5, -d - deep), Pt(op.U0 - 0.5, v1 + 0.5, -d - deep), outward);
+                    }
                     if (op.Door) mb.Box(Mat.Door, Pt(op.U0 + 0.16, (v0 + v1) / 2, -d - 0.45), along, up, outward, 0.03, (v1 - v0) / 2 - 0.02, 0.45);
                     else
                     {
@@ -880,11 +907,11 @@ namespace Tekton
             while (y < y1 - 0.12)
             {
                 bool foot = course < 2;
-                double hc = foot ? r.Range(0.2, 0.32) : r.Range(0.13, 0.24); if (y + hc > y1 - 0.05) break;
+                double hc = (foot ? r.Range(0.26, 0.46) : r.Chance(0.3) ? r.Range(0.24, 0.4) : r.Range(0.11, 0.25)) * hp.StoneScale; if (y + hc > y1 - 0.05) hc = y1 - 0.05 - y; if (hc < 0.07) break;
                 double u = 0; course++;
                 while (u < L - 0.06)
                 {
-                    double w = Math.Min(L - u, hc * r.Range(0.8, foot ? 2.2 : 1.9)); bool pair = hc > 0.2 && r.Chance(0.3), tall = !pair && r.Chance(0.16);
+                    double w = Math.Min(L - u, hc * r.Range(0.7, foot ? 2.4 : 2.1)); bool pair = hc > 0.2 && r.Chance(0.38), tall = !pair && r.Chance(0.24);
                     double split = r.Range(0.4, 0.6); ulong js = r.NextU();
                     double u0 = u; u += w;
                     if (w < 0.09) continue;
@@ -898,11 +925,11 @@ namespace Tekton
 
             void One(double u0, double y, double w, double hc, Rng jr, double proud = 0)
             {
-                double gap = jr.Range(0.003, 0.016), hgt = jr.Range(0.026, 0.056) + proud, tint = jr.Next();
+                double gap = jr.Range(0.008, 0.03), hgt = jr.Range(0.035, 0.085) * (0.5 + 0.5 * hp.StoneScale) + proud, tint = jr.Next();
                 double a1 = jr.Range(0.16, 0.32), a2 = jr.Range(0.16, 0.32), b1 = jr.Range(0.18, 0.34), b2 = jr.Range(0.18, 0.34);
-                double tu = jr.Range(-0.018, 0.018), tv = jr.Range(-0.014, 0.014), rot = jr.Range(-0.22, 0.22), cr = Math.Cos(rot), sr = Math.Sin(rot);
+                double tu = jr.Range(-0.018, 0.018), tv = jr.Range(-0.014, 0.014), rot = jr.Range(-0.32, 0.32), cr = Math.Cos(rot), sr = Math.Sin(rot);
                 // each stone overruns its place a little and sits askew, so pillows meet along broken lines
-                double gu = w * jr.Range(0.0, 0.16), gv = hc * jr.Range(0.0, 0.4); u0 -= gu * jr.Next(); w += gu; y -= gv * jr.Next(); hc += gv;
+                double gu = w * jr.Range(0.0, 0.3), gv = hc * jr.Range(0.0, 0.55); u0 -= gu * jr.Next(); w += gu; y -= gv * jr.Next(); hc += gv;
                 // at the wall's ends a stone stays square and inside, so nothing folds over the corner
                 if (u0 < 0) { w += u0; u0 = 0; } if (u0 + w > L) w = L - u0; if (u0 < 0.12 || u0 + w > L - 0.12) { rot = 0; cr = 1; sr = 0; }
                 if (w < 0.06) return;
@@ -1178,11 +1205,12 @@ namespace Tekton
 
         /// Far version (beyond the hero disc): the same seed sequence as Build, so storeys, volumes and eaves
         /// match; walls, roof and parapet as plain masses, a shadow line under the eave, dark doors on fronts.
-        public static void Far(MeshBuilder mb, Plan plan, Site site, ulong seed, HouseParams hp = null)
+        public static HouseLook Far(MeshBuilder mb, Plan plan, Site site, ulong seed, HouseParams hp = null, bool home = false)
         {
             hp ??= new HouseParams();
             var b = site.B;
-            var vols = Massing(site, plan.World.Height, seed, hp, out int floors, out double floorH);
+            var look = Looks.Of(plan, b, seed, home);
+            var vols = Massing(site, plan.World.Height, seed, hp, out int floors, out double floorH, look, home);
             var rs = Rng.For(b.Id, seed, Purpose.Structure, 2);
             var up = new V3(0, 1, 0);
             foreach (var v in vols)
@@ -1204,9 +1232,110 @@ namespace Tekton
                         if (v.Floors == 2 && rs.Chance(0.7)) { double wu = Math.Min(e.Length - 0.6, u + rs.Range(1.2, 2.0)); QuadN(mb, Mat.Dark, P(wu - 0.25, floor0 + floorH + 1.0), P(wu + 0.25, floor0 + floorH + 1.0), P(wu + 0.25, floor0 + floorH + 1.6), P(wu - 0.25, floor0 + floorH + 1.6), o); }
                     }
                 }
-                if (!v.Open) mb.Floor(Mat.Roof, v.Ring, v.Eave + v.Parapet - 0.05);
+                if (!v.Open) Thatching.Build(mb, v.Ring, RoofFor(look, v, vols.IndexOf(v), home, 0, true), Rng.For(b.Id, seed, Purpose.Structure, 950 + vols.IndexOf(v)));
             }
             mb.Weights = p => new V3(0, 0, 0);
+            return look;
+        }
+
+        /// The home's room behind its open door: four rough walls, an earthen floor level with the threshold,
+        /// low beams, a bench, a pot, a peat basket and a blackened hearth of flat stones. No surface glows:
+        /// the fire is the only light. The room is fitted inside the footprint.
+        static void Room(MeshBuilder mb, Edge e, Volume v, Opening door, List<Opening> ops, HouseParams hp, Site site, Rng r, HouseResult res)
+        {
+            double d = hp.DoorDepth, fl = v.Floor0, L = e.Length, uc = (door.U0 + door.U1) / 2, H = 2.1;
+            double ua = Math.Max(0.5, uc - 1.6), ub = Math.Min(L - 0.5, uc + 1.6);
+            if (ub - ua < 3.2) { if (ua <= 0.51) ub = Math.Min(L - 0.5, ua + 3.2); else ua = Math.Max(0.5, ub - 3.2); }
+            Opening win = null;
+            foreach (var o in ops) if (!o.Door && o.V0 < 1.7 && o.V1 < H - 0.15 && o.U0 > 0.9 && o.U1 < L - 0.9 && (o.U0 > door.U1 + 0.3 || o.U1 < door.U0 - 0.3) && Math.Min(Math.Abs(o.U0 - uc), Math.Abs(o.U1 - uc)) < 2.6)
+                { win = o; o.Open = true; o.Room = true; ua = Math.Min(ua, o.U0 - 0.35); ub = Math.Max(ub, o.U1 + 0.35); break; }
+            V2 P2(double u, double off) => e.A + e.Dir * u + e.Out * off; V3 P(double u, double y, double off) => V3.Plan(P2(u, off), y);
+            var ring = site.B.Ring; double D = 2.8;
+            bool Fits(double dd) { foreach (var u in new[] { ua, (ua + ub) / 2, ub }) { var q = P2(u, -d - dd - 0.3); if (!Geo.Inside(ring, q)) return false; for (int i = 0; i < ring.Count; i++) if (Geo.SegDist(q, ring[i], ring[(i + 1) % ring.Count], out _) < 0.25) return false; } return true; }
+            while (D > 1.0 && !Fits(D)) D -= 0.2;
+            if (!Fits(D)) return;
+            door.Room = true; double back = -d - D; var up = new V3(0, 1, 0); var o3 = V3.Plan(e.Out, 0); var d3 = V3.Plan(e.Dir, 0);
+            var saved = mb.Weights; mb.Weights = p => new V3(0, 0.7, 0.95);   // soot-dark lime over rubble
+            GridOut(mb, Mat.Wall, P(ua, fl, back), P(ub, fl, back), P(ub, fl + H, back), P(ua, fl + H, back), o3, 0.5);
+            GridOut(mb, Mat.Wall, P(ua, fl, -d), P(ua, fl, back), P(ua, fl + H, back), P(ua, fl + H, -d), d3, 0.5);
+            GridOut(mb, Mat.Wall, P(ub, fl, -d), P(ub, fl, back), P(ub, fl + H, back), P(ub, fl + H, -d), d3 * -1, 0.5);
+            // the inner face of the front wall, round the door and the window
+            var us = new SortedSet<double> { ua, ub, door.U0, door.U1 }; var vs = new SortedSet<double> { 0, door.V1, H };
+            if (win != null) { us.Add(win.U0); us.Add(win.U1); vs.Add(win.V0); vs.Add(win.V1); }
+            var U = new List<double>(us); var V = new List<double>(vs);
+            for (int i = 0; i + 1 < U.Count; i++) for (int j = 0; j + 1 < V.Count; j++)
+                {
+                    double um = (U[i] + U[i + 1]) / 2, vm = (V[j] + V[j + 1]) / 2; if (um < ua || um > ub || vm > H) continue;
+                    if (um > door.U0 && um < door.U1 && vm < door.V1) continue; if (win != null && um > win.U0 && um < win.U1 && vm > win.V0 && vm < win.V1) continue;
+                    GridOut(mb, Mat.Wall, P(U[i], fl + V[j], -d), P(U[i + 1], fl + V[j], -d), P(U[i + 1], fl + V[j + 1], -d), P(U[i], fl + V[j + 1], -d), o3 * -1, 0.5);
+                }
+            mb.Weights = p => new V3(0, 0, 0);
+            GridOut(mb, Mat.Ground, P(ua, fl, -d), P(ub, fl, -d), P(ub, fl, back), P(ua, fl, back), up, 0.5);
+            QuadN(mb, Mat.Dark, P(ua, fl + H, -d), P(ub, fl + H, -d), P(ub, fl + H, back), P(ua, fl + H, back), up * -1);
+            mb.Weights = p => new V3(0, 0.6, 0.9);
+            foreach (var t in new[] { 0.3, 0.72 }) Beam(mb, Mat.Timber, P(ua - 0.05, fl + H - 0.13 + r.Range(-0.03, 0.03), -d - D * t), P(ub + 0.05, fl + H - 0.13 + r.Range(-0.03, 0.03), -d - D * (t + r.Range(-0.03, 0.03))), up, 0.07, 0.085, r, 0.012);
+            // the hearth: away from the door leaf (which swings in at the door's low-u jamb), nothing between it and the door
+            double hu = Math.Max(ua + 0.95, Math.Min(ub - 0.95, uc + 0.45)), hoff = d + D >= 2.6 ? -1.9 : back + 0.7;
+            mb.Weights = p => new V3(0, 1, 1);
+            for (int k = 0; k < 8; k++)
+            {
+                double a = k * Math.PI / 4 + r.Range(-0.12, 0.12), rad = 0.36 + r.Range(-0.03, 0.03); var dk = d3 * Math.Cos(a) + o3 * Math.Sin(a); var tk = d3 * -Math.Sin(a) + o3 * Math.Cos(a);
+                Block(mb, Mat.Stone, P(hu, fl + 0.03, hoff) + dk * rad, tk, up, dk, r.Range(0.11, 0.15), r.Range(0.035, 0.06), r.Range(0.08, 0.11), r, 0.015, 0.01);
+            }
+            Block(mb, Mat.Stone, P(hu, fl + 0.012, hoff), d3, up, o3, 0.27, 0.015, 0.27, r, 0.01, 0.008);
+            res.Hearth = P(hu, fl + 0.03, hoff);
+            // a bench against the far side wall, a pot and a peat basket in the back corners
+            mb.Weights = p => new V3(0, 0.5, 0.6);
+            if (ub - hu > 1.25)
+            {
+                double b0 = Math.Min(-d - 0.35, back + 0.5), b1 = Math.Max(back + 0.3, b0 - 1.4);
+                foreach (var t in new[] { 0.15, 0.85 }) Block(mb, Mat.Stone, P(ub - 0.24, fl + 0.19, b0 + (b1 - b0) * t), o3, up, d3, 0.12, 0.19, 0.15, r, 0.02, 0.015);
+                Beam(mb, Mat.Timber, P(ub - 0.24, fl + 0.41, b0 + 0.06), P(ub - 0.24, fl + 0.41, b1 - 0.06), d3, 0.17, 0.03, r, 0.008);
+            }
+            if (hoff - back > 1.0)
+            {
+                Props.Jar(mb, P(ua + 0.42, fl, back + 0.42), r.Range(0.6, 0.75), r);
+                if (ub - 0.5 - hu > 0.5) Props.Basket(mb, P(ub - 0.5, fl, back + 0.45), r.Range(0.8, 1.0), r, false);
+            }
+            mb.Weights = saved;
+        }
+
+        /// The roof of one volume: the house's own stuff and ridge on its main part; lesser parts differ again.
+        static RoofSpec RoofFor(HouseLook look, Volume v, int vi, bool home, int level, bool stoneGable)
+        {
+            var sp = new RoofSpec { Stuff = look.Roof, Ridge = look.Ridge, Pitch = look.Pitch, WallTop = v.Eave + v.Parapet, Level = level, Smoke = vi == 0 && (home || look.Roof != RoofStuff.Fallen && ((int)look.Wall + (int)look.Ridge) % 2 == 0), WallWeight = new V3(stoneGable ? 0.9 : 0, 0.2, 0.4) };
+            if (vi > 0)
+            {
+                sp.Ridge = home ? RidgeKind.LeanTo : (RidgeKind)(((int)look.Ridge + vi) % 5); sp.Pitch = look.Pitch * (vi % 2 == 1 ? 0.82 : 1.1);
+                if (vi % 2 == 1) sp.Stuff = look.Roof == RoofStuff.Turf ? RoofStuff.OldThatch : home ? RoofStuff.Turf : look.Roof == RoofStuff.Fallen ? RoofStuff.Shingle : look.Roof;
+            }
+            return sp;
+        }
+
+        /// Driftwood boards stood against the wall above its stone foot, or the posts of a wattle wall.
+        static void Cladding(MeshBuilder mb, Edge e, Volume v, List<Opening> ops, bool boards, bool fine, Rng r)
+        {
+            double L = e.Length, top = v.Eave + v.Parapet, u = boards ? 0.08 : r.Range(0.2, 0.6); var along = V3.Plan(e.Dir, 0);
+            V3 At(double uu, double y, double off) => V3.Plan(e.A + e.Dir * uu + e.Out * off, y);
+            while (u < L - 0.08)
+            {
+                double w = boards ? r.Range(0.12, 0.26) : r.Range(0.1, 0.15), uc = u + w / 2, y0 = v.Floor0 + (boards ? r.Range(0.3, 0.55) : -0.1), y1 = top - (boards ? r.Range(0.0, 0.22) : 0.02), off = boards ? r.Range(0.03, 0.055) : 0.0;
+                var spans = new List<(double, double)> { (y0, y1) };
+                foreach (var op in ops) if (uc + w / 2 > op.U0 - 0.12 && uc - w / 2 < op.U1 + 0.12)
+                    {
+                        spans.Clear(); if (!boards) break;
+                        if (!op.Door && v.Floor0 + op.V0 - 0.1 - y0 > 0.3) spans.Add((y0, v.Floor0 + op.V0 - 0.1));
+                        if (y1 - (v.Floor0 + op.V1 + 0.36) > 0.25) spans.Add((v.Floor0 + op.V1 + 0.36, y1));
+                        break;
+                    }
+                foreach (var (a, b) in spans)
+                {
+                    double lean = r.Range(-0.03, 0.03);
+                    if (fine) Beam(mb, Mat.Timber, At(uc, a, off), At(uc + lean, b, off + r.Range(-0.01, 0.015)), along, w / 2 - 0.004, boards ? 0.016 : 0.05, r, 0.008);
+                    else Props.Bar(mb, Mat.Timber, At(uc, a, off), At(uc + lean, b, off), w / 2 - 0.004);
+                }
+                u += w + (boards ? r.Range(0.004, 0.02) * (r.Chance(0.06) ? 6 : 1) : r.Range(0.7, 1.3));
+            }
         }
 
         /// A roof terrace pergola: four posts, two beams, round reed poles across.

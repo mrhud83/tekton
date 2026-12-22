@@ -174,6 +174,9 @@ def wall(mat):
     lime = g.mix((big, "Fac"), (lime_a, 0), (lime_b, 0))
     aged = g.math("MULTIPLY", (w, "Blue"), 1.0)
     lime = g.mix((aged, 0), (lime, "Result"), (0.84, 0.8, 0.73, 1), blend="MULTIPLY")   # house to house, about 12% in value
+    # wattle and daub (B = 1): earth, straw and dung, never white
+    daub = g.math("MULTIPLY", g_out(g.math("GREATER_THAN", (w, "Blue"), 0.97)), 0.78)
+    lime = g.mix((daub, 0), (lime, "Result"), (lin(160), lin(128), lin(90), 1))
     blotch = _ramp(g, (mid, "Fac"), 0.38, 0.8); blotch2 = g.math("MULTIPLY", (blotch, 0), 0.3)
     lime = g.mix((blotch2, 0), (lime, "Result"), (0.80, 0.76, 0.70, 1), blend="MULTIPLY")
     streak = _obj_noise(g, 5.0, 3.0, (1, 1, 0.07)); st = _ramp(g, (streak, "Fac"), 0.5, 0.8); st2 = g.math("MULTIPLY", (st, 0), 0.4)
@@ -843,7 +846,11 @@ def apply(objs, far, paint=0.0):
         "herb": lambda m: __import__("wild").herb(m),
         "moss": lambda m: __import__("wild").moss(m),
         "flower": lambda m: __import__("wild").flower(m),
-        "thatch": lambda m: __import__("monument").thatch(m),
+        # roofs (tools/lookdev/roofs.py)
+        "thatch": lambda m: __import__("roofs").thatch(m),
+        "straw": lambda m: __import__("roofs").straw(m),
+        "shingle": lambda m: __import__("roofs").shingle(m),
+        "slab": lambda m: __import__("roofs").slab(m),
         **__import__("wonder").TABLE,   # the wonders (tools/lookdev/wonder.py)
     }
     for o in objs:

@@ -70,7 +70,7 @@ namespace Tekton
                 bool gal = b == galleryHouse || Rng.For(b.Id, seed, Purpose.Structure, 77).Chance(0.15);
                 var r = House.Build(mb, plan, plan.Site(b), seed, gallery: gal && b.Id != slice.HomeId, home: b.Id == slice.HomeId);
                 // fires are lit at home and under about one roof in five
-                if (b.Id == slice.HomeId || Rng.For(b.Id, seed, Purpose.Props, 881).Chance(0.2)) res.Hearths.Add(V3.Plan(Geo.Centroid(b.Ring), r.Eave + 0.2));
+                if (b.Id == slice.HomeId || Rng.For(b.Id, seed, Purpose.Props, 881).Chance(0.2)) res.Hearths.Add(r.Smoke ?? V3.Plan(Geo.Centroid(b.Ring), r.Eave + 0.2));
                 foreach (var d in r.Doors) { doors.Add((d.at, d.outward, d.width, b)); res.Doors.Add((d.at, d.outward, d.width, b.Id)); }
                 if (r.Gallery is V2 ga && Math.Abs(V2.Dot(r.GalleryOut, slice.Dir)) < 0.5 && V2.Dot(ga - c, slice.Dir.Perp) * sideSign > 0 && Geo.LineDist(ga, st.Line, out _, out _) < w / 2 + 8
                     && (galleryAt == null || (ga - target).Len < (galleryAt.Value - target).Len)) galleryAt = ga;
