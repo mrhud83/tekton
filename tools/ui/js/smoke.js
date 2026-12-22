@@ -16,6 +16,8 @@ uniform float O;       // how far the smoke has parted, 0..1
 uniform float K;       // 1 = part as smoke does, 0 = plain fade (less motion)
 uniform vec2 F;        // where the fire is behind the smoke, 0..1, y up
 uniform float seed;
+uniform sampler2D V;    // the view you are arriving at, whatever it is
+uniform float M;       // how far the smoke has become that view, 0..1
 uniform float I;        // how much of the island is let show: 1 in the making, 0 where there is only smoke
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21) + seed); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -105,15 +107,39 @@ void main(){
     col += fire * on * (.85 * exp(-pow(d / .0026, 2.)) + .1 * exp(-pow(d / .017, 2.))) * (1. - .75 * veil);
   }
 
+  // ---- arriving: the smoke becomes the view. Nothing is uncovered and nothing is faded across:
+  // the smoke takes on the view's great lights and darks while still moving, then the shapes stop and sharpen.
+  float clear = 0.;
+  if (M > 0.) {
+    float m = clamp(M + (s + veil - .5) * .4 * sin(M * 3.14159) * K, 0., 1.);     // no two places arrive together
+    float gather = smoothstep(0., .5, m), settle = smoothstep(.3, 1., m);
+    clear = smoothstep(.74, 1., m);
+    float loose = pow(1. - settle, 1.05);
+    vec2 fl = vec2(fbm(p * .8 + vec2(3.1, T * .03)), fbm(p * .8 + vec2(9.7, -T * .025)));
+    vec2 vuv = uv + (fl * .3 + vec2(0., (s2 - s) * .1)) * loose * K;          // carried by the same drift as the smoke
+    float bias = 7. * loose, r = .035 * loose;
+    vec3 view = texture2D(V, vuv, bias).rgb;
+    if (loose > .01) view = (view * 2. + texture2D(V, vuv + vec2(r, r * .6), bias).rgb + texture2D(V, vuv - vec2(r, r * .6), bias).rgb
+                         + texture2D(V, vuv + vec2(-r, r) * .8, bias).rgb + texture2D(V, vuv + vec2(r, -r) * .8, bias).rgb) / 6.;
+    vec3 body = view * mix(.6 + .8 * lit * dn + .16 * dn, 1., settle);          // while it moves it is lit and shaded as smoke is
+    body += light * .09 * dn * lit * (1. - settle);
+    col = mix(col, body, gather);
+    // the last of it goes out by the brightest opening and up under the roof
+    float lum = dot(texture2D(V, uv, 5.).rgb, vec3(.3, .6, .1));
+    float way = clamp(lum * 1.5 + smoothstep(.5, 1., uv.y) * .7, 0., 1.);
+    float wisp = smoothstep(.0, .45, s + veil * .5 - .12) * way * smoothstep(.3, .7, m) * (1. - smoothstep(.86, 1., m));
+    col = mix(col, light * (.45 + .45 * lit), wisp * .7);
+  }
+
   // the corners fall away, and a fine grain keeps the dark from banding
   vec2 c = uv - .5;
-  col *= 1. - .55 * dot(c, c) * 1.6;
-  col += (hash(gl_FragCoord.xy + fract(T) * 61.) - .5) * .022;
+  col *= 1. - .55 * dot(c, c) * 1.6 * (1. - clear);
+  col += (hash(gl_FragCoord.xy + fract(T) * 61.) - .5) * .022 * (1. - clear);
 
-  // ---- parting: the smoke thins first where the fire is, and the room is there behind it
+  // ---- parting (used where the chart goes adrift): the smoke thins first round one place
   float dist = length(vec2((uv.x - F.x) * asp, uv.y - F.y)) + s * .55 + (veil - .5) * .2;
   float parted = smoothstep(O * 1.55 - .5, O * 1.55, dist) * (1. - O * O * O * O);
-  float alpha = mix(1. - O, parted, K);
+  float alpha = mix(1., mix(1. - O, parted, K), step(.001, O)) * (1. - smoothstep(.95, 1., M));
   gl_FragColor = vec4(max(col, 0.) * alpha, alpha);
 }`;
 
@@ -128,26 +154,54 @@ void main(){
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    const U = {}; for (const n of ['R', 'T', 'P', 'O', 'K', 'F', 'seed', 'I']) U[n] = gl.getUniformLocation(pr, n);
+    const U = {}; for (const n of ['R', 'T', 'P', 'O', 'K', 'F', 'seed', 'I', 'M', 'V']) U[n] = gl.getUniformLocation(pr, n);
+    // the view is kept at a power-of-two size so the shader can ask for it as blurred as it likes
+    const tex = gl.createTexture(), vc = document.createElement('canvas');
+    gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    gl.uniform1i(U.V, 0);
     return {
+      setView(source) {      // any picture or canvas, drawn to fill the screen as it will be shown
+        const wide = canvas.width > canvas.height; vc.width = wide ? 1024 : 512; vc.height = wide ? 512 : 1024;
+        const x = vc.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(source, 0, 0, vc.width, vc.height);
+        gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vc);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+      },
       draw(o) {
         gl.viewport(0, 0, canvas.width, canvas.height);
-        gl.uniform2f(U.R, canvas.width, canvas.height); gl.uniform1f(U.T, o.time); gl.uniform1f(U.P, o.made); gl.uniform1f(U.O, o.open);
+        gl.uniform2f(U.R, canvas.width, canvas.height); gl.uniform1f(U.T, o.time); gl.uniform1f(U.P, o.made); gl.uniform1f(U.O, o.open || 0); gl.uniform1f(U.M, o.morph || 0);
         gl.uniform1f(U.K, o.plain ? 0 : 1); gl.uniform2f(U.F, o.fire[0], o.fire[1]); gl.uniform1f(U.seed, o.seed || 0); gl.uniform1f(U.I, o.island == null ? 1 : o.island);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
     };
   }
 
-  // Six short pieces about waking. One is chosen for each making of the island. All written for this game.
-  const POEMS = [
+  // What is said in the smoke: one of these for each arrival, taken in turn. All written for this game.
+  // HOME: three short pieces about waking, then fragments of something older than the village.
+  // FAR: for arriving somewhere a long way from your own door.
+  const HOME = [
     ['Ash over the coal all night.', 'Lift it.', 'Still red.'],
-    ['The kettle was filled last evening.', 'The door was left on the latch.', 'Morning knows the way in.'],
-    ['You slept as a stone sleeps.', 'The tide came twice and did not wake you.', 'Now it has.'],
+    ['Before the first fire', 'someone was already cold.'],
+    ['The stone was warm', 'when we found it.'],
     ['First the hill,', 'then the roofs,', 'then your own hands on the blanket.'],
-    ['Smoke goes up to look at the weather.', 'Get up.', 'Go and look yourself.'],
-    ['Nobody taught the fire to wake.', 'It wakes.', 'Sit up.']
+    ['Salt first.', 'Then names.'],
+    ['Older than the path', 'is the reason for it.'],
+    ['The sea was here', 'before the word for it.'],
+    ['You slept as a stone sleeps.', 'The tide came twice and did not wake you.', 'Now it has.'],
+    ['Whoever woke first', 'lit this.'],
+    ['Nothing in this house is new', 'but the morning.'],
+    ['Ask the ash', 'what the fire said.'],
+    ['The door faces east', 'because we did.']
+  ];
+  const FAR = [
+    ['You have walked past', 'the last name you know.'],
+    ['The same wind,', 'with nothing in it you could call home.'],
+    ['Further than the smoke carries.'],
+    ['No one here', 'has heard your door close.'],
+    ['The ground does not ask', 'where you slept.']
   ];
 
-  window.Smoke = { make, POEMS };
+  window.Smoke = { make, HOME, FAR };
 })();

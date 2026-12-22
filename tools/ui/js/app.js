@@ -2,7 +2,7 @@
 // Address a screen directly for review:  index.html?screen=loading&t=0.6&still=1
 //   screen = launch | loading | figure | indoors | outdoors | settings | adrift (adrift=0..1)
 //   t (how much of the island is made, 0..1), open (how far the smoke has parted), poem=0..5, line=0..3,
-//   still=1 (freeze time), ask=1, else=1, fail=1, leaf=1, say=hint, attend=1, zoom=0.7, secs=40,
+//   still=1 (freeze time), far=1 (arriving far from home), ask=1, else=1, fail=1, leaf=1, say=hint, attend=1, zoom=0.7, secs=40,
 //   size=0..3, letters=plain, motion=gentle, hand=left, notes=1 (show the prototype's own notes)
 (function () {
   'use strict';
@@ -62,11 +62,11 @@
     slow = dt > 0.034 ? slow + 1 : Math.max(0, slow - 2);
     if (slow > 40 && smokeScale > 0.4) { smokeScale *= 0.7; slow = 0; smokeCv.width = Math.round(W * smokeScale); smokeCv.height = Math.round(Ht * smokeScale); }
   }
-  function drawSmoke(made, open, fire, island) {
+  function drawSmoke(made, open, fire, island, morph) {
     smokeShown = true; smokeCv.style.display = 'block';
-    if (!smoke) { smokeCv.style.background = '#0b0a0a'; smokeCv.style.opacity = 1 - open; return; }     // without WebGL: plain dark, and it still parts
+    if (!smoke) { smokeCv.style.background = '#0b0a0a'; smokeCv.style.opacity = 1 - Math.max(open, morph || 0); return; }     // without WebGL: plain dark, and it still parts
     const time = STILL ? 31 + made * 22 : gentle() ? 31 : 12 + (nowMs() - clock0) / 1000;
-    smoke.draw({ time, made, open, plain: gentle(), fire: fire || [0.5, 0.4], seed: 0.37, island });
+    smoke.draw({ time, made, open, plain: gentle(), fire: fire || [0.5, 0.4], seed: 0.37, island, morph });
   }
 
   // ---------- small things made by hand for the pages
@@ -213,21 +213,23 @@
     frame() { sc.setTransform(1, 0, 0, 1, 0, 0); sc.fillStyle = '#060606'; sc.fillRect(0, 0, sceneCv.width, sceneCv.height); drawSmoke(0, 0); }
   };
 
-  // ===== the making of the island: smoke, the island gathering in it, and a few lines about waking
+  // ===== arriving: smoke, the island gathering in it, a few old words, and the smoke becoming the place itself.
+  // The same smoke serves the first making, and any later arrival far from home (far=1), which has no island in it.
   let loadT = Q.has('t') ? +Q.get('t') : 0, loadRun = false, opening = Q.has('open') ? +Q.get('open') : 0;
   const LOAD_SECONDS = +Q.get('secs') || 40;   // acted. The real build takes minutes and reports its own progress.
-  const OPEN_SECONDS = 8;
+  const OPEN_SECONDS = 10;
   const STATUS = [[0, 'The island is being made.'], [0.3, 'The mountain has come.'], [0.6, 'The shore has come.'], [0.85, 'Nearly made.'], [1, 'The island is made. You are waking by your fire.']];
   screens.loading = {
     enter(o) {
       document.body.classList.add('onpage'); page.hidden = false;
       this.fail = Q.get('fail') === '1' || o.fail;
-      room = once('room', () => window.Indoors.build(W, Ht, dpr));
-      const P = window.Smoke.POEMS;
-      this.poemIx = Q.has('poem') ? +Q.get('poem') % P.length : (seen.poem = ((seen.poem == null ? Math.floor(Math.random() * P.length) : seen.poem + 1) % P.length));
+      this.far = !!o.far || Q.get('far') === '1'; this.to = this.far ? 'outdoors' : 'indoors';
+      const P = this.far ? window.Smoke.FAR : window.Smoke.HOME, key = this.far ? 'far' : 'poem';
+      this.poemIx = Q.has('poem') ? +Q.get('poem') % P.length : (seen[key] = ((seen[key] == null ? Math.floor(Math.random() * P.length) : seen[key] + 1) % P.length));
       save();
       const poem = el('div'); poem.id = 'poem';
-      this.lines = P[this.poemIx].map(t => poem.appendChild(el('p', '', t)));
+      // three lines come one at a time; a fragment of one or two comes whole
+      const said = P[this.poemIx]; this.lines = (said.length > 2 ? said : [said.join('<br>')]).map(t => poem.appendChild(el('p', '', t)));
       page.appendChild(poem);
       this.failEl = el('div', 'failed'); this.failEl.hidden = true;
       this.failEl.appendChild(el('p', '', 'The map cannot be reached.'));
@@ -236,8 +238,11 @@
       this.credit = page.appendChild(el('p', 'credit', '© OpenStreetMap contributors'));
       this.said = '';
       if (!STILL && !Q.has('open')) opening = 0;
-      if (!STILL && loadT >= 1 && !Q.has('t')) loadT = 0;
+      if (!STILL && (loadT >= 1 || o.far) && !Q.has('t')) loadT = 0;
       loadRun = !STILL && !this.fail;
+      // the place you will arrive at is painted once, now, and given to the smoke to become
+      const t = screens[this.to]; t.enter(this.far ? { far: true } : {}); document.body.classList.add('onpage'); t.frame(nowMs(), 0, 3.1); mk.clearRect(0, 0, W, Ht);
+      if (smoke) smoke.setView(sceneCv);
       note('PROTOTYPE · the island here is the same each time; in the game it is the one being made · the clock is acted (' + LOAD_SECONDS + ' s)');
     },
     leave() { smokeCv.style.display = 'none'; statusEl.textContent = ''; },
@@ -245,25 +250,23 @@
       if (loadRun && loadT < 1) loadT = Math.min(1, loadT + dt / LOAD_SECONDS);
       const made = this.fail ? Math.min(loadT || 0.31, 0.31) : loadT;
       if (made >= 1 && !STILL) opening = Math.min(1, opening + dt / OPEN_SECONDS);
-      // what is behind the smoke: the room you wake in
-      if (opening > 0) screens.indoors.paint(time, dt); else { sc.setTransform(1, 0, 0, 1, 0, 0); sc.fillStyle = '#060606'; sc.fillRect(0, 0, sceneCv.width, sceneCv.height); }
-      const pan = screens.indoors.restPan();
-      drawSmoke(made, opening, [(room.hearth[0] - pan) / W, 1 - (room.hearth[1] - 40) / Ht]);
-      // the lines come one at a time, each as far through the making as it is through the poem
+      // under the smoke the place is already there, still; the smoke only lets go of it at the very end
+      if (opening > 0.9) { screens[this.to].frame(now, 0, 3.1); mk.clearRect(0, 0, W, Ht); }
+      drawSmoke(made, 0, null, this.far ? 0 : 1, smooth(0, 1, opening) * 0.5 + opening * 0.5);
       const n = this.lines.length, slot = 0.82 / n, only = Q.has('line') ? +Q.get('line') : -1;
       this.lines.forEach((p, i) => {
-        const a = 0.07 + i * slot, on = !this.fail && (only >= 0 ? i === only : made >= a && (made < a + slot * 0.86 || (i === n - 1 && opening < 0.12)));
+        const a = 0.07 + i * slot, on = !this.fail && (only >= 0 ? i === only : made >= a && opening < 0.06 && (i === n - 1 || made < a + slot * 0.86));
         // each line gathers out of the smoke and goes back into it: slowly, and by fading only when motion is gentle
-        p.v = STILL ? +on : clamp((p.v || 0) + (on ? dt / 3.4 : -dt / 4.2), 0, 1);
+        p.v = STILL ? +on : clamp((p.v || 0) + (on ? dt / 3.4 : -dt / 3), 0, 1);
         const v = smooth(0, 1, p.v);
         p.style.opacity = v; p.setAttribute('aria-hidden', !on);
         if (!gentle()) { p.style.filter = v > 0.995 ? 'none' : 'blur(' + ((1 - v) * 7).toFixed(2) + 'px)'; p.style.transform = on ? 'none' : 'translateY(' + (-(1 - v) * 12).toFixed(1) + 'px)'; }
       });
       if (this.fail && this.failEl.hidden) { this.failEl.hidden = false; }
-      this.credit.style.opacity = 1 - smooth(0.05, 0.3, opening);
-      const st = this.fail ? 'The map cannot be reached.' : STATUS.filter(s => made >= s[0]).pop()[1];
+      this.credit.style.opacity = 1 - smooth(0.02, 0.2, opening);
+      const st = this.fail ? 'The map cannot be reached.' : this.far ? (made < 1 ? 'You are a long way from home. The place is being made.' : 'You have arrived.') : STATUS.filter(s => made >= s[0]).pop()[1];
       if (st !== this.said) { this.said = st; statusEl.textContent = st; }
-      if (opening >= 1) go('indoors', { woke: true });
+      if (opening >= 1) go(this.to, this.far ? { keep: true } : { woke: true });
     }
   };
 
@@ -304,41 +307,46 @@
     }
   };
 
-  // ===== indoors: through your own eyes. No words.
-  let room = null, banked = 0;
+  // ===== indoors: through your own eyes. No words. The picture is a render of the hut (tools/ui/img/hut.jpg).
+  const hut = new Image(); hut.src = window.HUT_JPG;
+  const IN = { door: [0.68, 0.49, 0.17, 0.12], cloak: [0.37, 0.5], fire: [0.04, 0.72] };     // where things are in the picture
   screens.indoors = {
-    restPan() { return clamp(W > Ht ? (room.hearth[0] + room.door[0]) / 2 - W / 2 : room.hearth[0] - W * 0.2 + 26, 0, room.PW - W); },
-    enter(o) {
-      room = once('room', () => window.Indoors.build(W, Ht, dpr));
-      this.pan = this.restPan();
-      this.attend = Q.get('attend') === '1' ? { x: room.hearth[0] - this.pan, y: room.hearth[1] - 20, t: 4, thing: 'hearth' } : null;
-      if (Q.has('banked')) banked = +Q.get('banked');
-      if (Q.get('leaf') === '1') openLeaf();
-      note('PROTOTYPE · indoors, first person · placeholder room painted in the browser');
+    fit() {      // the picture fills the screen; where it is wider or taller than the screen, a finger slides it
+      const k = Math.max(W / hut.width, Ht / hut.height), w = hut.width * k, h = hut.height * k;
+      return { k, w, h, x: -(w - W) * this.px, y: -(h - Ht) * this.py };
     },
-    paint(time, dt) {
-      const pan = cur === 'indoors' ? this.pan : this.restPan();
-      sc.setTransform(1, 0, 0, 1, 0, 0);
-      sc.drawImage(room.canvas, Math.round(pan * dpr), 0, W * dpr, Ht * dpr, 0, 0, W * dpr, Ht * dpr);
-      sc.setTransform(dpr, 0, 0, dpr, -pan * dpr, 0);
-      window.Indoors.fire(sc, room, gentle() ? 3 : time, banked);
+    at(p) { const f = this.fit(); return [f.x + p[0] * f.w, f.y + p[1] * f.h, f]; },
+    px: 0.5, py: 0.56,
+    enter(o) {
+      this.px = 0.5; this.py = 0.56;
+      const h = this.at(IN.fire);
+      this.attend = Q.get('attend') === '1' ? { x: Math.max(40, h[0] + 30), y: h[1], t: 4, thing: 'hearth' } : null;
+      if (Q.get('leaf') === '1') openLeaf();
+      note('PROTOTYPE · indoors, first person · a still render of the hut; the fire only breathes');
+    },
+    paint(time) {
+      const f = this.fit();
+      sc.setTransform(dpr, 0, 0, dpr, 0, 0); sc.imageSmoothingQuality = 'high';
+      sc.drawImage(hut, f.x, f.y, f.w, f.h);
+      if (STILL || gentle() || cur !== 'indoors') return;
+      // the fire's light rises and falls a little on what is near it
+      const p = this.at(IN.fire), a = 0.05 + 0.05 * noise(time * 2.3, 1, 3) + 0.02 * Math.sin(time * 8.7);
+      const g = sc.createRadialGradient(p[0], p[1], 0, p[0], p[1], f.h * 0.42);
+      g.addColorStop(0, 'rgba(255,150,60,' + a + ')'); g.addColorStop(1, 'rgba(255,120,40,0)');
+      sc.globalCompositeOperation = 'lighter'; sc.fillStyle = g; sc.fillRect(0, 0, W, Ht); sc.globalCompositeOperation = 'source-over';
     },
     frame(now, dt, time) {
-      if (this.attend && this.attend.thing === 'hearth' && !STILL) banked = Math.min(1, banked + dt / 14);
-      this.paint(time, dt);
+      this.paint(time);
       drawAttend(this.attend, dt, 'warm');
       drawRing(leafOpen ? 0.9 : 0.8);
     },
     tap(x, y) {
-      const px = x + this.pan;
-      if (Math.abs(px - room.door[0]) < room.door[2] * 0.9 && Math.abs(y - room.door[1]) < room.door[3] * 0.6) return seen.figure ? go('outdoors', { fromDoor: true }) : go('figure', { next: 'outdoors' });
-      if (Math.hypot(px - room.chest[0], y - room.chest[1]) < 60) return go('figure', { next: 'indoors' });
+      const d = this.at(IN.door), c = this.at(IN.cloak), f = d[2];
+      if (Math.abs(x - d[0]) < IN.door[2] * f.w && Math.abs(y - d[1]) < IN.door[3] * f.h) return seen.figure ? go('outdoors', { fromDoor: true }) : go('figure', { next: 'outdoors' });
+      if (Math.hypot(x - c[0], y - c[1]) < 56) return go('figure', { next: 'indoors' });       // the cloak on its peg: what you wear
     },
-    drag(dx) { this.pan = clamp(this.pan - dx, 0, room.PW - W); },
-    hold(x, y) {
-      const px = x + this.pan, near = Math.hypot(px - room.hearth[0], y - room.hearth[1]) < 120;
-      this.attend = { x, y, t: 0, thing: near ? 'hearth' : 'place' };
-    },
+    drag(dx, dy) { const f = this.fit(); if (f.w > W + 1) this.px = clamp(this.px - dx / (f.w - W), 0, 1); if (f.h > Ht + 1) this.py = clamp(this.py - dy / (f.h - Ht), 0, 1); },
+    hold(x, y) { const p = this.at(IN.fire); this.attend = { x, y, t: 0, thing: Math.hypot(x - p[0], y - p[1]) < 130 ? 'hearth' : 'place' }; },
     release() { this.attend = null; }
   };
 
@@ -353,10 +361,11 @@
     enter(o) {
       world = once('world', () => window.Outdoors.build(VIEW * dpr));
       const hd = world.homeHouse.door || world.home;
+      if (o.keep) return;
       if (o.fromDoor || !this.placed) { me.x = hd[0]; me.y = hd[1] - 0.6; me.tx = me.x; me.ty = me.y; this.placed = true; }
       this.zoom = Q.has('zoom') ? +Q.get('zoom') : 1; this.cam = null; this.attend = null;
       const at = Q.get('at');
-      if (at === 'baker' && world.baker) { me.x = world.baker.door[0] - 1.7; me.y = world.baker.door[1] - 1.3; me.heading = 0.6; }
+      if ((at === 'baker' || o.far) && world.baker) { me.x = world.baker.door[0] - 1.7; me.y = world.baker.door[1] - 1.3; me.heading = 0.6; }
       if (at === 'lane') { const d = world.homeHouse.door || world.home; me.x = d[0] + 3.2; me.y = d[1] - 4.4; me.heading = -0.7; me.phase = 1.1; }
       me.tx = me.x; me.ty = me.y;
       if (Q.get('walk') === '1') { me.moving = true; me.phase = 1.2; }
@@ -565,7 +574,7 @@
   applySet();
   window.addEventListener('resize', resize);
   const first = Q.get('screen') || 'launch';
-  (document.fonts && document.fonts.load ? Promise.all(['17px Fell', 'italic 17px Fell', '34px "Fell Large"', 'italic 22px "Fell Large"', '17px Plain'].map(f => document.fonts.load(f))) : Promise.resolve()).catch(() => 0).then(() => {
+  Promise.all([hut.decode ? hut.decode().catch(() => 0) : 0, document.fonts && document.fonts.load ? Promise.all(['17px Fell', 'italic 17px Fell', '34px "Fell Large"', 'italic 22px "Fell Large"', '17px Plain'].map(f => document.fonts.load(f))).catch(() => 0) : 0]).then(() => {
     resize(); go(screens[first] ? first : 'launch', {}); requestAnimationFrame(frame);
   });
 })();

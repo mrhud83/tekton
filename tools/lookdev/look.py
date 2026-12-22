@@ -862,7 +862,17 @@ def land(mat):
     woodc0 = g.mix(ramp((stand, "Fac"), 0.35, 0.65), (lin(44), lin(66), lin(40), 1), (lin(78), lin(98), lin(52), 1))
     woodc = g.mix(ramp((crown, "Fac"), 0.3, 0.7), (lin(26), lin(38), lin(26), 1), (woodc0, "Result"))
     c1c = g.mix(wm, (c1a, "Result"), (woodc, "Result"))
-    c2 = g.mix((rmask, 0), (c1c, "Result"), (rockc, "Result"))
+    c2f = g.mix((rmask, 0), (c1c, "Result"), (rockc, "Result"))
+    # Underfoot. All the above is drawn to be seen from a hundred metres and more; within reach the ground is stone,
+    # grit and turf at their own size, and the great beds and cracks stand back.
+    ANCHOR.setdefault("nearrock", (88, 84, 81)); SRC.setdefault("nearrock", "rock_boulder_dry")
+    far = ramp((g.node("ShaderNodeCameraData"), "View Distance"), 25.0, 130.0); near = g.math("SUBTRACT", 1.0, far)
+    _, nrA = boxed("nearrock", 2.6); _, nrB = boxed("nearrock", 7.3); nrc0 = g.mix(ramp((g.world_noise(0.13, 4.0), "Fac"), 0.40, 0.60), (nrA, 0), (nrB, 0)); nl = g.world_noise(0.9, 6.0)
+    mossd = g.mix(0.62, (mossc, 0), (lin(98), lin(96), lin(66), 1))      # hill moss is dry and brown-green, not a garden's
+    nrc1 = g.mix((g.math("MULTIPLY", ramp((nl, "Fac"), 0.56, 0.66), 0.55), 0), (nrc0, "Result"), (lich, 0)); nrc = g.mix((g.math("MULTIPLY", ramp((sepn, "Z"), 0.86, 0.99), ramp((nl, "Fac"), 0.50, 0.66)), 0), (nrc1, "Result"), (mossd, "Result"))
+    _, gr1 = g.graded("soil", g.uv(1.9, 0.7)); _, gr2 = g.graded("soil", g.uv(5.3, 2.1)); grit = g.mix(ramp((g.world_noise(0.21, 3.0), "Fac"), 0.42, 0.58), (gr1, 0), (gr2, 0))
+    gritk = g.mix(1.0, (c1c, "Result"), (grit, "Result"), blend="MULTIPLY"); gritv = g.node("ShaderNodeVectorMath", operation="SCALE"); gritv.inputs["Scale"].default_value = 6.4; g.link(gritk, "Result", gritv, 0)
+    nearc = g.mix((rmask, 0), (gritv, 0), (nrc, "Result")); c2 = g.mix(far, (nearc, "Result"), (c2f, "Result"))
     # maquis: dusty grey-greens, a tone to each bush, darker in its own hollows
     # three tones by the bush's own weight: deep lentisk green, grey sage, sun-dried broom
     b01 = g.math("MULTIPLY", (w, "Blue"), 1.7, clamp=True); b12 = g.math("SUBTRACT", (w, "Blue"), 0.68); b12b = g.math("MULTIPLY", (b12, 0), 3.2, clamp=True)
@@ -877,11 +887,12 @@ def land(mat):
     g.link(col, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.95
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.15
     mat["aerial_length"] = HAZE_LENGTH_LAND
-    b = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=1.5); g.link(fine, "Fac", b, "Height")
+    b = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=1.5); g.link(g.math("MULTIPLY", (fine, "Fac"), far), 0, b, "Height")
     rh = g.math("MULTIPLY", (rt, "Color"), (rmask, 0)); rh2 = g.math("MULTIPLY", (bedn, "Fac"), (rmask, 0)); rh3 = g.math("ADD", (rh, 0), (g.math("MULTIPLY", (rh2, 0), 1.6), 0))
-    b2 = g.node("ShaderNodeBump", in_Strength=0.9, in_Distance=1.2); g.link(rh3, 0, b2, "Height"); g.link(b, 0, b2, "Normal")
+    b2 = g.node("ShaderNodeBump", in_Strength=0.9, in_Distance=1.2); g.link(g.math("MULTIPLY", (rh3, 0), far), 0, b2, "Height"); g.link(b, 0, b2, "Normal")
     # the woods' canopy: rounded crowns catching the light
     ch = g.math("MULTIPLY", (crown, "Fac"), wm); bw = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=7.0); g.link(ch, 0, bw, "Height"); g.link(b2, 0, bw, "Normal"); b2 = bw
+    nh = g.mix((rmask, 0), (grit, "Result"), (nrc0, "Result")); bn = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.16); g.link(g.math("MULTIPLY", (nh, "Result"), (near, 0)), 0, bn, "Height"); g.link(b2, 0, bn, "Normal"); b2 = bn
     # leaf relief on the bushes only
     lh = g.math("MULTIPLY", (leaff, "Fac"), (bm, 0)); b3 = g.node("ShaderNodeBump", in_Strength=0.8, in_Distance=0.25); g.link(lh, 0, b3, "Height"); g.link(b2, 0, b3, "Normal")
     g.link(b3, 0, g.bsdf, "Normal")

@@ -20,3 +20,8 @@ window.OLD_TOWN = ${JSON.stringify({ half: 400, b: B, s: S, t: T })};
 `;
 fs.writeFileSync('tools/ui/data/old-town.js', out);
 console.log(B.length, 'buildings', S.length, 'streets', T.length, 'trees', out.length, 'bytes');
+
+// The arrival picture, packed as a data address: a browser will not let a page opened from file:// hand a picture file to WebGL.
+const hut = fs.readFileSync('tools/ui/img/hut.jpg').toString('base64');
+fs.writeFileSync('tools/ui/img/hut.js', `// Made by tools/ui/make-sample.mjs from tools/ui/img/hut.jpg. Do not edit by hand.\nwindow.HUT_JPG = 'data:image/jpeg;base64,${hut}';\n`);
+console.log('hut picture', hut.length, 'characters');

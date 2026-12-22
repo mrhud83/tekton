@@ -17,7 +17,7 @@ export const shots = [
   ['04-loading-mountain', 'screen=loading&t=0.42&poem=0&line=1', P],
   ['05-loading-shore', 'screen=loading&t=0.72&poem=0&line=2', P],
   ['06-loading-hearths', 'screen=loading&t=1&poem=3&line=1', P],
-  ['07-loading-parting', 'screen=loading&t=1&open=0.42&line=9', P],
+  ['07-loading-becoming', 'screen=loading&t=1&open=0.6&line=9', P],
   ['08-loading-failed', 'screen=loading&t=0.31&fail=1', P],
   ['09-indoors', 'screen=indoors', P],
   ['10-indoors-attending', 'screen=indoors&attend=1&banked=0.55', P],
@@ -34,7 +34,10 @@ export const shots = [
   ['21-adrift', 'screen=adrift&adrift=0.85', P],
   ['22-adrift-returning', 'screen=adrift&adrift=0.4', P],
   ['23-figure-landscape', 'screen=figure', L],
-  ['24-loading-gentle', 'screen=loading&t=1&open=0.5&motion=gentle&line=9', P]
+  ['24-loading-gentle', 'screen=loading&t=1&open=0.6&motion=gentle&line=9', P],
+  ['25-far-smoke', 'screen=loading&far=1&t=0.6&poem=0', P],
+  ['26-far-becoming', 'screen=loading&far=1&t=1&open=0.62&line=9', P],
+  ['27-far-arrived', 'screen=loading&far=1&t=1&open=0.9&line=9', P]
 ];
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const only = process.argv[2];
