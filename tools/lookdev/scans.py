@@ -66,7 +66,10 @@ def _material(lib, item, kind, finish):
     nor = None if plant else tex("normal", True)      # thin blades have no usable tangent frame
     if nor:
         nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(nor.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs[0], bsdf.inputs["Normal"])
-    op = tex("opacity", True)
+    # opacity maps are for the packs' card levels; the top level is real blade geometry, which goes
+    # invisible under them, so alpha is used only for low-triangle (card) variants
+    cards = max(l["triangles"] for v in item["variants"].values() for l in v["lods"].values()) < 3000
+    op = tex("opacity", True) if cards else None
     if op:
         nt.links.new(op.outputs["Color"], bsdf.inputs["Alpha"])
         tr = tex("translucency", False)
