@@ -7,7 +7,8 @@ using Xunit;
 namespace Tekton.Tests
 {
     /// Faults found by the survey of other places, in files this work does not own. Each test states
-    /// the wanted behaviour and is skipped until the fault is fixed: remove the Skip to check a fix.
+    /// the wanted behaviour. B1, B2, B4 and B5 are fixed and guarded here; a test is skipped only while its
+    /// fault is still open: remove the Skip to check a fix.
     /// docs/REPRODUCIBILITY.md has the detail under the same numbers.
     public class KnownBugs
     {
@@ -17,7 +18,7 @@ namespace Tekton.Tests
             B4 = "B4 Landscape: the citadel can land on the mapped square when the slice is near the map's edge",
             B5 = "B5 Slice.Pick: a street of detached houses is never picked";
 
-        [Fact(Skip = B1)]
+        [Fact]
         public void A_U_shaped_house_keeps_its_court_open()
         {
             // two long arms and a short base: the bands House cuts across the long axis each hold both arms
@@ -28,7 +29,7 @@ namespace Tekton.Tests
             Assert.InRange(r.RoofCover, 0.75, 1.03);
         }
 
-        [Fact(Skip = B2)]
+        [Fact]
         public void On_a_slope_a_door_is_within_a_step_of_the_lane()
         {
             var w = Fix.Terrace(3); w.Height = CivicTests.Slope(0.15, north: true);   // the lane runs along the hill, the houses stand above it
@@ -44,7 +45,7 @@ namespace Tekton.Tests
             Assert.Equal(0, down);
         }
 
-        [Fact(Skip = B4)]
+        [Fact]
         public void The_citadel_never_stands_on_mapped_ground()
         {
             // a slice 50 m from the west edge of the map on a lane heading east: 650-800 m ahead is still the map
@@ -59,7 +60,7 @@ namespace Tekton.Tests
                 }
         }
 
-        [Fact(Skip = B5)]
+        [Fact]
         public void A_street_of_detached_houses_is_picked()
         {
             Assert.NotNull(Slice.Pick(new Plan(Fix.Terrace(6, gap: 3))));
