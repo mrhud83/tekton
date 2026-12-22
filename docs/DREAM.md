@@ -71,8 +71,7 @@ A wall is a boundary, never a building. It follows a mapped road edge or lot rin
 - Budget: 400k triangles a slice, spent nearest the slice centre first, in phases with their own
   shares (floors 8%, wide roads 20%, road walls 34%, lot walls 16%, meadows 20%, cairns 2%); far walls
   use lighter stones. Old Town uses about 215k, the Levittown sample about 280k.
-- Materials: all stone is `ground` as bare rock (weights x = y = 0, z dust), grass is `grass`, the
-  tree is the olive generator's `bark` and `leaf`.
+- Materials: stone is `ground` as bare rock (weights x = y = 0, z dust); grass `grass`; tree `bark`, `leaf`.
 
 ## Not yet
 
