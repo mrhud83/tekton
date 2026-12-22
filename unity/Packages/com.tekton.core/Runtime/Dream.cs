@@ -91,6 +91,17 @@ namespace Tekton
                 }
                 return false;
             }
+            /// Nearest mapped lot edge (lots big enough to be walled), capped.
+            public double LotEdge(V2 p, double cap)
+            {
+                double best = cap;
+                foreach (var l in Slice.Lots)
+                {
+                    var r = l.Ring; if (Math.Abs(Geo.Area(r)) < 60) continue;
+                    for (int i = 0; i < r.Count; i++) { var d = Geo.SegDist(p, r[i], r[(i + 1) % r.Count], out _); if (d < best) best = d; }
+                }
+                return best;
+            }
             public bool Kept(V2 p, double pad)
             {
                 foreach (var k in Keep) if ((p - k.at).Len < k.radius + pad) return true;
@@ -125,7 +136,7 @@ namespace Tekton
                 for (int side = -1; side <= 1; side += 2)
                 {
                     int sd = side;
-                    Wall(x, s => { var p = Geo.At(st.Line, s, out var d); return (p + d.Perp * (sd * off), d); }, len, $"{st.Id}|{side}", bank ? 0.85 : 0.6, st, bank ? sd : 0, 1.9, 6);
+                    Wall(x, s => { var p = Geo.At(st.Line, s, out var d); return (p + d.Perp * (sd * off), d); }, len, $"{st.Id}|{side}", bank ? 0.85 : 0.6, st, bank ? sd : 0, 1.9, 6, sd);
                 }
             }
             x.Phase(0.16);
@@ -146,7 +157,7 @@ namespace Tekton
         /// there. It wanders off its line, sags and rises, falls to a spill of stones in places, and
         /// stops with a taller jamb stone at every door way, joining street and standing thing.
         /// `mossSide` is the side the growth favours (0: either). `clear` is how far it keeps from a house wall.
-        static void Wall(Ctx x, Func<double, (V2 p, V2 dir)> path, double len, string id, double height, Street own, int mossSide, double clear, double minRun = 3.2)
+        static void Wall(Ctx x, Func<double, (V2 p, V2 dir)> path, double len, string id, double height, Street own, int mossSide, double clear, double minRun = 3.2, int outSide = 0)
         {
             var r = Rng.For("wall:" + id, x.Seed, Purpose.Structure); var rv = Rng.For("wall:" + id, x.Seed, Purpose.Vegetation);
             double key = Rng.Hash(id) % 4096 * 0.61; var c = x.Slice.Centre; const double ds = 0.42;
@@ -156,8 +167,12 @@ namespace Tekton
             {
                 var (p0, dir) = path(s); double far = (p0 - c).Len;
                 if (far > x.Reach + 3) { if (S.Count > 0 && solid[solid.Count - 1]) { S.Add((s, p0, dir, far)); solid.Add(false); } continue; }
-                var q = p0 + dir.Perp * ((x.N.At(s * 0.11, key + 3) - 0.5) * 0.8 + (x.N.At(s * 0.5, key + 31) - 0.5) * 0.12);
-                bool open = far > x.Reach || x.BuildingDist(q, 3) < clear || x.OnStreet(q, own, 0.7) || x.DoorWay(q, 0.9) || x.Kept(q, 0.5)
+                // it wanders: a slow drift away from the road, a quicker weave, a stone-to-stone wobble
+                double drift = x.N.At(s * 0.03, key + 77); drift = outSide != 0 ? outSide * 1.5 * drift * drift : (drift - 0.5) * 1.0;
+                var q = p0 + dir.Perp * (drift + (x.N.At(s * 0.11, key + 3) - 0.5) * 0.8 + (x.N.At(s * 0.5, key + 31) - 0.5) * 0.12);
+                // whole stretches are gone, robbed for other walls long ago; a road wall gives way to a lot's own wall
+                bool gone = x.N.At(s * 0.022, key + 101) < 0.3 || (own != null && x.LotEdge(q, 3) < 2.6);
+                bool open = gone || far > x.Reach || x.BuildingDist(q, 3) < clear || x.OnStreet(q, own, own != null ? 0.7 : 0.15) || x.DoorWay(q, 0.9) || x.Kept(q, 0.5)
                     || (own != null && Geo.LineDist(q, own.Line, out _, out _) < own.Width / 2 + 0.2);
                 S.Add((s, q, dir, far)); solid.Add(!open);
             }
@@ -278,7 +293,7 @@ namespace Tekton
             for (double s = 0; s < len; s += r.Range(0.07, 0.15))
             {
                 var p = Geo.At(st.Line, s, out var d); if ((p - c).Len > x.Reach || x.Spent) continue;
-                double mid = bedSide * (hw - 1.75 + (x.N.At(s * 0.045, key) - 0.5) * 1.3), half = 0.75 + 0.6 * x.N.At(s * 0.08, key + 20);
+                double half = 0.9 + 0.9 * x.N.At(s * 0.08, key + 20), mid = bedSide * Math.Max(0.9 + half, hw - 2.0 + (x.N.At(s * 0.04, key) - 0.5) * 2.4);
                 double u = r.Range(-1, 1) * Math.Abs(r.Range(-1, 1));                              // thick in the middle
                 var q = p + d.Perp * (mid + u * half);
                 if (Math.Abs(mid + u * half) > hw - 0.2 || x.BuildingDist(q, 2) < 0.6 || x.DoorWay(q, 0.5) || x.OnStreet(q, st, 0.2)) continue;
