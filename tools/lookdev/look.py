@@ -383,7 +383,7 @@ def thatch(mat):
 def ember(mat):
     """Firelight seen deep inside a door or window: warm and dim, a little above the level of open shade."""
     g = G(mat); g.bsdf.inputs["Base Color"].default_value = (0.02, 0.012, 0.008, 1)
-    fl = g.world_noise(2.0, 2.0); st = g.math("MULTIPLY", (fl, "Fac"), 1.2); st2 = g.math("ADD", (st, 0), 0.5)
+    fl = g.world_noise(2.0, 2.0); st = g.math("MULTIPLY", (fl, "Fac"), 4.0); st2 = g.math("ADD", (st, 0), 2.0)
     g.bsdf.inputs["Emission Color"].default_value = (1.0, 0.42, 0.12, 1); g.link(st2, 0, g.bsdf, "Emission Strength")
 
 def stone(mat):

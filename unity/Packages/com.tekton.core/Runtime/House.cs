@@ -365,9 +365,9 @@ namespace Tekton
         static void Thatch(MeshBuilder mb, Volume v, ValueNoise nz, double tone, Rng r)
         {
             var ring = Geo.Ccw(v.Ring); double over = r.Range(0.3, 0.42); var outer = Inset(ring, -over); var up = new V3(0, 1, 0);
-            bool turf = r.Chance(0.3); double low = v.Eave + v.Parapet - r.Range(0.3, 0.42), cap = r.Range(1.7, 2.5), steep = r.Range(1.0, 1.35);
+            bool turf = r.Chance(0.3); double low = v.Eave + v.Parapet - r.Range(0.3, 0.42), cap = r.Range(2.1, 3.0), steep = r.Range(1.45, 1.9);
             double Edge(V2 p) { double d = 1e9; for (int i = 0; i < outer.Count; i++) d = Math.Min(d, Geo.SegDist(p, outer[i], outer[(i + 1) % outer.Count], out _)); return d; }
-            double Rise(double d) => cap * (1 - Math.Exp(-d * steep / cap));
+            double Rise(double d) => cap * Math.Tanh(d * steep / cap);
             V3 At(V2 p)
             {
                 double d = Edge(p);
