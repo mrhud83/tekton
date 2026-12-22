@@ -205,3 +205,12 @@ humble, but full of potential and magic".
 - Fog takes light and shadow: it lies low, glows towards the sun, and walls and trees cast shadows in it.
 - Later: dawn, noon, dusk, lamplit night, rain, storm and still fog, following real local time and
   weather. Any interface is designed fresh and nearly invisible; nothing from the earlier UI is reused.
+
+## One continuous zoom (owner, 2026-12-22)
+
+The owner: "You should be able to zoom out and out as you do the island comes clear and it smoothly
+morphs into this larger handrawn map".
+
+- There is no map screen. Pulling back from the doorstep rises over the lane, the village and the
+  whole island in its mist, and the living picture becomes ink and wash until it is the great chart.
+  Coastlines line up exactly at every step, so the island in the world is the island on the chart.
