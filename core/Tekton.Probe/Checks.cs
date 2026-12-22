@@ -19,7 +19,10 @@ namespace Tekton.Probe
         public string Id, Role, Error;
         public double Area, Perimeter, MapHeight, Relief;
         /// The batter leans every wall in by 2.5 cm per metre of height, so a roof is smaller than its footprint by about its perimeter times 0.2-0.3 m.
-        public bool RoofOk => RoofCover <= 1.03 && RoofCover >= 1 - 0.30 * Perimeter / Math.Max(1, Area) - 0.03;
+        /// Roofs are pitched and meet over a house's inner walls, so cover is counted in plan: the share of the
+        /// footprint under a roof, and the share under two (only where two roofs of one house lap at their joint).
+        public bool RoofOk => RoofCover <= 1.03 && RoofCover >= 1 - 0.30 * Perimeter / Math.Max(1, Area) - 0.03 && RoofTwice <= 0.30 * Perimeter / Math.Max(1, Area) + 0.03;
+        public double RoofTwice;
         public int Floors, Triangles, Edges, Fronts, Parties, Doors;
         public double WallOut;     // furthest a wall or roof vertex lies outside the footprint, no gallery (m)
         public double AllOut;      // furthest any vertex lies outside the footprint, with a gallery asked for (m)
@@ -75,16 +78,62 @@ namespace Tekton.Probe
             return m;
         }
         /// Plan area of the upward-facing triangles of one material.
-        public static double UpArea(MeshBuilder mb, string mat)
+        public static double UpArea(MeshBuilder mb, string mat) => UpArea(mb, new[] { mat }, null);
+
+        /// Plan area of the upward faces of the given materials; with a ring, only the faces over that footprint
+        /// (a pitched roof overhangs its walls, and the overhang is not cover).
+        public static double UpArea(MeshBuilder mb, IEnumerable<string> mats, IList<V2> ring)
         {
-            if (!mb.Parts.TryGetValue(mat, out var p)) return 0;
             double a = 0;
-            for (int t = 0; t + 2 < p.Tri.Count; t += 3)
+            foreach (var mat in mats)
             {
-                var n = V3.Cross(p.P[p.Tri[t + 1]] - p.P[p.Tri[t]], p.P[p.Tri[t + 2]] - p.P[p.Tri[t]]);
-                if (n.Y > 0 && n.Y > 0.7 * n.Len) a += n.Y / 2;
+                if (!mb.Parts.TryGetValue(mat, out var p)) continue;
+                bool flat = mat == Mat.Roof;
+                for (int t = 0; t + 2 < p.Tri.Count; t += 3)
+                {
+                    V3 p0 = p.P[p.Tri[t]], p1 = p.P[p.Tri[t + 1]], p2 = p.P[p.Tri[t + 2]];
+                    var n = V3.Cross(p1 - p0, p2 - p0);
+                    if (n.Y <= 0 || n.Y <= (flat ? 0.7 : 0.15) * n.Len) continue;
+                    if (ring != null && !Geo.Inside(ring, new V2((p0.X + p1.X + p2.X) / 3, (p0.Z + p1.Z + p2.Z) / 3))) continue;
+                    a += n.Y / 2;
+                }
             }
             return a;
+        }
+
+        /// The share of a footprint that lies under an upward roof face, sampled every 0.2 m in plan, and the
+        /// share that lies under two or more.
+        public static double Cover(MeshBuilder mb, IEnumerable<string> mats, IList<V2> ring, out double twice)
+        {
+            const double h = 0.2; double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; twice = 0;
+            foreach (var p in ring) { x0 = Math.Min(x0, p.X); y0 = Math.Min(y0, p.Y); x1 = Math.Max(x1, p.X); y1 = Math.Max(y1, p.Y); }
+            int nx = Math.Max(1, (int)Math.Ceiling((x1 - x0) / h)), ny = Math.Max(1, (int)Math.Ceiling((y1 - y0) / h)); var hits = new byte[nx * ny];
+            foreach (var mat in mats)
+            {
+                if (!mb.Parts.TryGetValue(mat, out var part)) continue;
+                for (int t = 0; t + 2 < part.Tri.Count; t += 3)
+                {
+                    V3 a = part.P[part.Tri[t]], b = part.P[part.Tri[t + 1]], c = part.P[part.Tri[t + 2]];
+                    var n = V3.Cross(b - a, c - a); if (n.Y <= 0 || n.Y <= 0.15 * n.Len) continue;
+                    V2 a2 = new V2(a.X, a.Z), b2 = new V2(b.X, b.Z), c2 = new V2(c.X, c.Z); double area = V2.Cross(b2 - a2, c2 - a2); if (Math.Abs(area) < 1e-9) continue;
+                    int i0 = Math.Max(0, (int)Math.Floor((Math.Min(a.X, Math.Min(b.X, c.X)) - x0) / h - 0.5)), i1 = Math.Min(nx - 1, (int)Math.Ceiling((Math.Max(a.X, Math.Max(b.X, c.X)) - x0) / h - 0.5));
+                    int j0 = Math.Max(0, (int)Math.Floor((Math.Min(a.Z, Math.Min(b.Z, c.Z)) - y0) / h - 0.5)), j1 = Math.Min(ny - 1, (int)Math.Ceiling((Math.Max(a.Z, Math.Max(b.Z, c.Z)) - y0) / h - 0.5));
+                    for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
+                        {
+                            var q = new V2(x0 + (i + 0.5) * h, y0 + (j + 0.5) * h);
+                            double u = V2.Cross(b2 - a2, q - a2) / area, v = V2.Cross(q - a2, c2 - a2) / area;
+                            if (u >= 0 && v >= 0 && u + v <= 1 && hits[j * nx + i] < 255) hits[j * nx + i]++;
+                        }
+                }
+            }
+            int inside = 0, once = 0, two = 0;
+            for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++)
+                {
+                    if (!Geo.Inside(ring, new V2(x0 + (i + 0.5) * h, y0 + (j + 0.5) * h))) continue;
+                    inside++; if (hits[j * nx + i] >= 1) once++; if (hits[j * nx + i] >= 2) two++;
+                }
+            twice = inside > 0 ? (double)two / inside : 0;
+            return inside > 0 ? (double)once / inside : 0;
         }
 
         /// Deepest a carriageway (street width from the map) reaches inside a footprint.
@@ -120,7 +169,7 @@ namespace Tekton.Probe
                 var mb = new MeshBuilder(); var res = build(mb, plan, site, seed, false);
                 rep.Mesh = Mesh(mb); rep.Triangles = rep.Mesh.Triangles; rep.Floors = res?.Floors ?? 0;
                 rep.WallOut = MaxOutside(mb, b.Ring, Mat.Wall, Mat.Roof);
-                rep.RoofCover = rep.Area > 0 ? UpArea(mb, Mat.Roof) / rep.Area : 0;
+                rep.RoofCover = Cover(mb, House.RoofMats, b.Ring, out rep.RoofTwice);
                 if (res != null)
                 {
                     rep.Doors = res.Doors.Count;
@@ -154,7 +203,8 @@ namespace Tekton.Probe
         public static int Strays(MeshBuilder mb, Plan plan, double slack, out V3 example)
         {
             int n = 0; example = new V3(0, 0, 0); double half = plan.World.Half;
-            foreach (var mat in new[] { Mat.Wall, Mat.Roof })
+            var mats = new List<string> { Mat.Wall }; mats.AddRange(House.RoofMats);
+            foreach (var mat in mats)
             {
                 if (!mb.Parts.TryGetValue(mat, out var p)) continue;
                 foreach (var v in p.P)

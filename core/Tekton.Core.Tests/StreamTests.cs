@@ -153,7 +153,7 @@ namespace Tekton.Tests
             var a = Box(full); var b = Box(mid);
             Assert.InRange(b.Item1 - a.Item1, 0, 0.9); Assert.InRange(a.Item2 - b.Item2, 0, 0.9); Assert.InRange(a.Item3 - b.Item3, 0, 0.9);
             foreach (var kv in mid.Parts) foreach (var v in kv.Value.W) Assert.InRange(v.X, 0, 1.0001);
-            Assert.Contains(Mat.Wall, mid.Parts.Keys); Assert.Contains(Mat.Roof, mid.Parts.Keys);
+            Assert.Contains(Mat.Wall, mid.Parts.Keys); Assert.Contains(mid.Parts.Keys, k => Array.IndexOf(House.RoofMats, k) >= 0);
             log.WriteLine($"house {full.Triangles} -> middle {mid.Triangles} triangles");
         }
 

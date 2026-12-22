@@ -412,7 +412,7 @@ namespace Tekton
             // no flat roofs on the island: each room of a row or a hall has its own pitched roof (Thatching.cs)
             var rr = Rng.For(cx.Site.B.Id, cx.Seed, Purpose.Structure, 8000 + (int)(Rng.Hash($"{q[0].X:0.0}|{q[0].Y:0.0}") % 900));
             int pick = rr.Int(30); var w0 = mb.Weights;
-            var sp = new RoofSpec { Stuff = (RoofStuff)(pick % 5), Ridge = (RidgeKind)(pick % 4 == 3 ? 4 : pick % 4 == 2 ? 2 : pick % 4), Pitch = rr.Range(0.6, 1.15), WallTop = top, Level = cx.Far ? 0 : 1, MaxRise = 2.6 };
+            var sp = new RoofSpec { Stuff = (RoofStuff)(pick % 5), Ridge = (RidgeKind)(pick % 4 == 3 ? 4 : pick % 4 == 2 ? 2 : pick % 4), Pitch = rr.Range(0.6, 1.15), WallTop = top, Level = cx.Far ? 0 : 1, MaxRise = 2.6, Bound = cx.Site.B.Ring };
             Thatching.Build(mb, q, sp, rr); mb.Weights = w0;
         }
 
