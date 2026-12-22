@@ -89,7 +89,7 @@ namespace Tekton
             // the gate looks to the landward saddle: round the open side, away from the sea
             // (crag angles: 0 along `tang`, -90 degrees toward the eye)
             gateAng = Math.Atan2(-0.3, V2.Dot(side, tang) > 0 ? 0.95 : -0.95);
-            MakeIsles(); FindHarbour(); FindMagic();
+            SetInland(); MakeIsles(); FindHarbour(); FindMagic();
             if (Environment.GetEnvironmentVariable("TEKTON_LAND_DEBUG") != null)
             {
                 for (int deg = -8; deg <= 34; deg += 2) Console.Error.WriteLine($"skyline {deg}: {Skyline(deg * Deg) / Deg:0.0}");
@@ -229,14 +229,18 @@ namespace Tekton
             if (strips > 0) { double tt = land / 3.2, tf = Math.Floor(tt); land = Lerp(land, (tf + S(0.55, 0.95, tt - tf)) * 3.2, 0.85 * strips); }
             // low country on the coastal plain that is left
             land += (1 - hills) * S(0, 300, x) * 10 * near;
+            if (inlandOn && hills > 0 && x > 900) land = Inland(p, x, wx, wy, land, hills);
 
             // the crag: a level platform, a cliff, then slopes that run out into the hills
             double e = CragE(p, out var ang), saddle = Saddle(ang);
-            double ch = cliffH * (1 - 0.72 * saddle), foot = Math.Min(g0 + 26 + 45 * saddle, CitadelTop - ch - 8);
+            double roundN = nz.At(25 + 2.2 * Math.Cos(ang), 2.2 * Math.Sin(ang)), roundM = nz.At(52 + 3.4 * Math.Cos(ang), 3.4 * Math.Sin(ang));
+            double ch = cliffH * (1 - 0.72 * saddle) * (0.35 + 1.0 * roundN),   /* sheer here, broken slope there: never a drum */ foot = Math.Min(g0 + 26 + 45 * saddle, CitadelTop - ch - 8);
             // the cliff's face: buttresses and gullies round it, blocks and hollows across it
             double rib = 1 - Math.Abs(2 * nz.At(40 + 9 * Math.Cos(ang), 9 * Math.Sin(ang)) - 1), rib2 = 1 - Math.Abs(2 * nz.At(70 + 3.2 * Math.Cos(ang), 3.2 * Math.Sin(ang)) - 1);
             double eb = e + S(1.0, 1.10, e) * (0.10 * (nz.At(p.X / 17, p.Y / 17 + 5) - 0.5) + 0.05 * (nz.At(p.X / 6.5, p.Y / 6.5) - 0.5) - 0.08 * rib - 0.16 * rib2 * rib2);
-            double crag = CitadelTop - ch * S(1.0, 1.26, eb) - (CitadelTop - ch - foot) * Math.Pow(S(1.2, 5.2, eb), 0.75);
+            // the top is no level platform: it dips to one side and is hummocked, its rim broken
+            double dip = (11 * (0.5 + 0.5 * Math.Cos(ang - 6.28 * windX)) * Math.Min(1, e * e) + 8 * nz.At(p.X / 38 + 2, p.Y / 38) + 5 * nz.At(p.X / 13, p.Y / 13 + 4) * S(0.6, 1.0, e)) * S(1.4, 0.9, e);
+            double crag = CitadelTop - dip - ch * S(1.0, 1.1 + 0.55 * roundM, eb) - (CitadelTop - ch - foot) * Math.Pow(S(1.2, 5.2, eb), 0.75);
             // ledges in the cliff: the rock breaks along its beds
             double bed = 6.5, t = (crag + 0.16 * (p.X * windX + p.Y * windY)) / bed + 0.9 * (nz.At(p.X / 70, p.Y / 70) - 0.5)   /* the beds dip: strata lean across the face */, fl = Math.Floor(t);
             double ledged = (fl + S(0.25, 0.75, t - fl)) * bed;
@@ -250,8 +254,11 @@ namespace Tekton
             // the sea, by low cliffs here and long beaches there, with headlands and coves all the way round.
             double shore = coast + 50 * (nz.At(phi * 2.2 + 40, 1.7) - 0.5) + 18 * (n1 - 0.5);
             double cx = Math.Cos(phi), sx = Math.Sin(phi);   // noise round the circle, so the coast closes on itself
-            double backX = (420 + 900 * nz.At(60 + 1.1 * cx, 1.1 * sx)) * (0.72 + 0.56 * nz.At(20 + 4.5 * cx, 4.5 * sx)) + 70 * (nz.At(90 + 14 * cx, 14 * sx) - 0.5);
-            double fall = Lerp(35, 260, S(0.3, 0.7, nz.At(33 + 3.2 * cx, 3.2 * sx)));   // cliff or beach
+            // how far the island runs on this bearing: a kilometre at the sector's ends, 10-17 km behind the town
+            double phiU = phi < CitadelBearing - 60 * Deg ? phi + 2 * Math.PI : phi, reach = Math.Pow(S(0.05, 1.0, Math.Min(phiU - (CitadelBearing - 9 * Deg), 265 * Deg - phiU)), 1.4);
+            double nA = nz.At(60 + 1.1 * cx, 1.1 * sx);
+            double backX = (420 + 900 * nA + 12500 * reach * (0.85 + 0.4 * nA)) * (0.85 + 0.3 * nz.At(20 + 4.5 * cx, 4.5 * sx)) + 70 * (nz.At(90 + 14 * cx, 14 * sx) - 0.5) + 700 * reach * (nz.At(120 + 9 * cx, 9 * sx) - 0.5);
+            double fall = Lerp(35, 260, S(0.3, 0.7, nz.At(33 + 3.2 * cx, 3.2 * sx))) * (1 + 3 * reach);   // cliff or beach
             double shoreX = Lerp(shore, backX, hills), from = Lerp(0, Math.Max(0, shoreX - fall), hills);
             // (toward the open sea the crag's cliff stands straight out of the water; landward it keeps its slopes)
             double drop = S(from, shoreX + 40, x) * Lerp(S(1.25, 2.2, e), S(1.12, 1.45 + 0.9 * nz.At(15 + 2.5 * Math.Cos(ang), 2.5 * Math.Sin(ang)), e), open);   // talus under the sea cliff, wide here and narrow there
@@ -259,6 +266,49 @@ namespace Tekton
             if (HarbourOn) land = Cove(p, land);
             // (the isles are their own meshes: Archipelago.cs)
             return hf.At(p) * (1 - k) + land * k;
+        }
+        /// The island's height at any point: the real map inside the mapped extent, our own land beyond it.
+        public double HeightAt(V2 p) => Height(p);
+
+        bool inlandOn; V2 rangeAt, rangeDir, lakeAt, riverDir; double lakeH, lakeR;
+        void SetInland()
+        {
+            var r = Rng.For("inland", seed, Purpose.Structure);
+            double mid = (CitadelBearing + 5 * Deg + 220 * Deg) / 2 + r.Range(-0.12, 0.12);
+            rangeDir = Dir(mid); rangeAt = c + rangeDir * r.Range(7400, 8200);
+            double lb = mid - r.Range(0.35, 0.55); lakeAt = c + Dir(lb) * r.Range(2900, 3500); lakeH = g0 + r.Range(70, 100); lakeR = r.Range(240, 340);
+            riverDir = Dir(lb - r.Range(1.6, 1.85));
+            inlandOn = true;
+        }
+        /// Beyond the near hills: foothills rising inland, a lake in a hollow, the valley its stream has cut
+        /// down to an inlet of the sea, and far off the range itself, 900-1600 m, with its ridges and gullies.
+        double Inland(V2 p, double x, double wx, double wy, double land, double hills)
+        {
+            double w = hills * S(900, 2600, x);
+            land += w * (40 + 260 * Ridged(wx + 7000, wy + 1300, 2100, 5) * S(1500, 6000, x) + 60 * Ridged(wx - 300, wy + 5200, 640, 4));
+            var q = p - rangeAt; double u = V2.Dot(q, rangeDir), v = V2.Dot(q, rangeDir.Perp);
+            u += 900 * (nz.At(v / 2600 + 3, 7.7) - 0.5) + 260 * (nz.At(v / 600, 1.2) - 0.5);
+            double m = S(2600, 150, Math.Abs(u)) * S(5600, 2400, Math.Abs(v));
+            if (m > 0)
+            {
+                double crest = 900 + 700 * nz.At(v / 1700 + 9, 4.4), ridge = Ridged(wx + 300, wy - 8000, 1700, 6), gully = Ridged(wx + 50, wy + 90, 420, 4);
+                land += w * (crest * Math.Pow(m, 1.35) * (0.5 + 0.5 * ridge) + 120 * (gully - 0.5) * S(0.04, 0.5, m));
+            }
+            // the lake: a hollow with an uneven shore; its water is a sheet at lakeH (see Build)
+            double dl = (p - lakeAt).Len * (1 + 0.5 * (nz.At(p.X / 240 + 31, p.Y / 240) - 0.5));
+            if (dl < lakeR * 2.2)
+            {
+                land = Lerp(land, Math.Max(land, lakeH + 2 + 0.02 * dl), S(lakeR * 2.2, lakeR * 1.1, dl));
+                land = Lerp(land, lakeH - 6, S(lakeR * 1.05, lakeR * 0.7, dl));
+            }
+            // the valley from the lake to the sea, wandering; its last reach is drowned: an inlet
+            var rq = p - lakeAt; double sR = V2.Dot(rq, riverDir), dv = Math.Abs(V2.Dot(rq, riverDir.Perp) + 420 * (nz.At(sR / 1500 + 17, 2.2) - 0.5) + 110 * (nz.At(sR / 380, 6.1) - 0.5));
+            if (sR > lakeR && dv < 700)
+            {
+                double floor = Lerp(lakeH - 4, Sea - 7, Math.Pow(S(lakeR, 4600, sR), 0.8)), wide = 180 + 0.09 * sR;
+                land = Lerp(land, Math.Min(land, floor + 0.25 * dv), S(wide * 2.4, wide * 0.5, dv) * S(lakeR, lakeR + 300, sR));
+            }
+            return land;
         }
         double Unit(int i, int j) => new Rng(Rng.Hash($"isle|{seed}|{i}|{j}")).Next();
 
@@ -272,19 +322,20 @@ namespace Tekton
         {
             // rings: fine near the town where the street sees them (5-15 m), growing to the far coast
             int seg = 600; var radii = new List<double>();
-            for (double rr = R - 1; rr < rimMax + 1700; rr += rr < rimMin - 30 ? 14 : Math.Max(5.5, (rr - rimMin) * 0.032 + 5.5)) radii.Add(rr);
-            var part = mb.Of("land"); int i0 = part.P.Count; var inCrag = new List<bool>();
+            for (double rr = R - 1; rr < rimMax + 19500; rr += rr < rimMin - 30 ? 14 : Math.Max(5.5, (rr - rimMin) * 0.036 + 5.5)) radii.Add(rr);
+            var part = mb.Of("land"); int i0 = part.P.Count; var inCrag = new List<bool>(); var under = new List<bool>();
             foreach (var rr in radii) for (int s = 0; s < seg; s++)
                 {
                     double a = 2 * Math.PI * s / seg; var p = c + new V2(Math.Cos(a), Math.Sin(a)) * rr;
                     double h = Height(p); var n = rr > rimMin - 30 ? Normal(p, h) : new V3(0, 1, 0);
                     part.P.Add(new V3(p.X, h, p.Y)); part.N.Add(n); part.UV.Add(p); part.W.Add(Weight(p, n));
-                    inCrag.Add(CragE(p, out _) < CragPatch - 0.25);
+                    inCrag.Add(CragE(p, out _) < CragPatch - 0.25); under.Add(h < Sea - 12);
                 }
             for (int k = 0; k + 1 < radii.Count; k++) for (int s = 0; s < seg; s++)
                 {
                     int s2 = (s + 1) % seg, q = i0 + k * seg + s, q2 = i0 + k * seg + s2, u = q + seg, u2 = q2 + seg;
                     if (inCrag[q - i0] && inCrag[q2 - i0] && inCrag[u - i0] && inCrag[u2 - i0]) continue;   // the crag has its own finer mesh
+                    if (under[q - i0] && under[q2 - i0] && under[u - i0] && under[u2 - i0]) continue;   // deep water: the sea sheet covers it
                     // upward faces: plan CCW order seen from above is clockwise in x-up-z (see Floor)
                     part.Tri.Add(q); part.Tri.Add(u2); part.Tri.Add(q2); part.Tri.Add(q); part.Tri.Add(u); part.Tri.Add(u2);
                 }
@@ -293,6 +344,13 @@ namespace Tekton
             var sp = mb.Of("sea"); int j0 = sp.P.Count; double big = 60000;
             foreach (var (x, y) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }) { sp.P.Add(new V3(c.X + x * big, Sea, c.Y + y * big)); sp.N.Add(new V3(0, 1, 0)); sp.UV.Add(new V2(x * big, y * big)); sp.W.Add(new V3(0, 0, 0)); }
             sp.Tri.Add(j0); sp.Tri.Add(j0 + 2); sp.Tri.Add(j0 + 1); sp.Tri.Add(j0); sp.Tri.Add(j0 + 3); sp.Tri.Add(j0 + 2);
+            // the lake's water
+            if (inlandOn)
+            {
+                int l0 = sp.P.Count, ln = 40; sp.P.Add(new V3(lakeAt.X, lakeH, lakeAt.Y)); sp.N.Add(new V3(0, 1, 0)); sp.UV.Add(lakeAt); sp.W.Add(new V3(0, 0, 0));
+                for (int k = 0; k < ln; k++) { double a = 2 * Math.PI * k / ln; var q = lakeAt + new V2(Math.Cos(a), Math.Sin(a)) * (lakeR * 1.7); sp.P.Add(new V3(q.X, lakeH, q.Y)); sp.N.Add(new V3(0, 1, 0)); sp.UV.Add(q); sp.W.Add(new V3(0, 0, 0)); }
+                for (int k = 0; k < ln; k++) { sp.Tri.Add(l0); sp.Tri.Add(l0 + 1 + (k + 1) % ln); sp.Tri.Add(l0 + 1 + k); }
+            }
         }
 
         /// Rock where the ground is steep, broken by noise so the edge of the scree is ragged; z is a slow tone.
@@ -300,7 +358,14 @@ namespace Tekton
         {
             double steep = 1 - n.Y, rock = S(0.19, 0.35, steep + 0.14 * (nz.At(p.X / 30, p.Y / 30) - 0.5) + 0.08 * (nz.At(p.X / 110, p.Y / 110 + 9) - 0.5));
             rock = Math.Max(rock, 0.85 * S(0.66, 0.74, 0.75 * nz.At(p.X / 48 + 70, p.Y / 48) + 0.25 * nz.At(p.X / 11, p.Y / 11)));   // outcrops breaking gentle ground
-            return new V3(rock, 0, nz.At(p.X / 260 + 3, p.Y / 260));
+            double alt = 0, wood = 0;
+            if (inlandOn && (p - c).Len > rimMax + 900)
+            {
+                alt = Height(p) - g0; double belt = nz.At(p.X / 900 + 14, p.Y / 900) + 0.5 * nz.At(p.X / 210, p.Y / 210 + 8) - 0.25;
+                wood = S(60, 140, alt) * S(760, 560, alt + 160 * (belt - 0.5)) * S(0.38, 0.62, belt) * S(0.42, 0.2, steep);   // woods in belts on the middle slopes, thinning to high meadow
+                rock = Math.Max(rock, S(820, 1100, alt + 140 * (belt - 0.5)));   // bare rock and scree above
+            }
+            return new V3(rock, wood, wood > 0.3 ? 0.08 : nz.At(p.X / 260 + 3, p.Y / 260));
         }
 
         const double CragPatch = 3.3;
@@ -544,8 +609,8 @@ namespace Tekton
                 double full = rc.Range(4.5, 7.5);
                 for (int pc = 0; pc < 3; pc++)
                 {
-                    double u = rc.Next(), f = u < 0.14 ? 1 : u < 0.6 ? rc.Range(0.15, 0.7) : 0;
-                    var pa = V2.Lerp(a, b, pc / 3.0) - dir * rc.Range(0.2, 0.9); var pb = V2.Lerp(a, b, (pc + 1) / 3.0) + dir * rc.Range(0.2, 0.9); double py = top + full * f;
+                    double u = rc.Next(), f = u < 0.09 ? 1 : u < 0.36 ? rc.Range(0.15, 0.7) : 0;
+                    var pa = V2.Lerp(a, b, pc / 3.0) - dir * rc.Range(0.2, 0.9); var pb = V2.Lerp(a, b, (pc + 1) / 3.0) + dir * rc.Range(0.2, 0.9); double py = Height(V2.Lerp(pa, pb, 0.5)) + full * f;
                     if (f == 0) { if (rc.Chance(0.4)) for (int k = 0; k < 3; k++) { var q = V2.Lerp(pa, pb, rc.Next()) + o * rc.Range(-2, 3); Rock(land, new V3(q.X, Height(q), q.Y), rc.Range(0.7, 1.5), new Rng(rc.NextU())); } continue; }   // fallen: only its stones lie about
                     WallRun(mb, pa, pb, o + dir * rc.Range(-0.06, 0.06), py, false);
                     if (rc.Chance(0.55)) green.Add(V3.Plan(V2.Lerp(pa, pb, rc.Range(0.2, 0.8)) + o * rc.Range(-0.6, 1.3), py - 0.3));
@@ -584,10 +649,10 @@ namespace Tekton
                 }
             }
             // ---- overgrown: on the broken wall, in the hollow of the platform, on the ledges of the cliff ----
-            for (int k = 0; k < 620; k++)
+            for (int k = 0; k < 1300; k++)
             {
-                var q = CragPoint(rc.Range(-Math.PI, Math.PI), rc.Range(0.3, 1.7)); double e = CragE(q, out _), h = Height(q);
-                if (e > 0.99 && 1 - Normal(q, h, 0.8).Y > 0.36 || nz.At(q.X / 26 + 5, q.Y / 26) < 0.42) continue;   // in drifts; ledges, never the sheer faces
+                var q = CragPoint(rc.Range(-Math.PI, Math.PI), rc.Range(0.3, 2.1)); double e = CragE(q, out _), h = Height(q);
+                if (h < Sea + 1 || e > 0.99 && 1 - Normal(q, h, 0.8).Y > 0.4 || nz.At(q.X / 26 + 5, q.Y / 26) < 0.4) continue;   // in drifts; ledges, never the sheer faces
                 green.Add(new V3(q.X, h - 0.2, q.Y));
             }
             foreach (var g in green)
