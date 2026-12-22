@@ -28,7 +28,7 @@ ANCHOR["bark"] = (96, 86, 74); ANCHOR["hill"] = (170, 150, 118); ANCHOR["cliff"]
 # horizon colour a shade deeper, which is what the concept's far ridge measures. Clear for the first
 # HAZE_CLEAR metres, then surface * T + HAZE * (1 - T) with T = exp(-(d - clear) / HAZE_LENGTH).
 HAZE = (0.447, 0.502, 0.665)   # sRGB (177, 186, 211)
-HAZE_LENGTH = 4200.0; HAZE_LENGTH_SEA = 4000.0; HAZE_CLEAR = 30.0
+HAZE_LENGTH = 4200.0; HAZE_LENGTH_SEA = 9000.0; HAZE_LENGTH_LAND = 12000.0; HAZE_CLEAR = 30.0   # the island is 20 km long: its far capes must still show
 ANCHOR["door"] = (92, 78, 66)
 
 def lin(c):
@@ -724,7 +724,7 @@ def land(mat):
     # (the faces themselves carry joints and scars); pale and dark streaks from the generator's weight
     # (B: above 0.5 guano and dried salt, below it lichen and running water), broken along the fall line;
     # lichen in patches; turf and moss wherever the rock lies back far enough to hold soil.
-    ANCHOR.setdefault("cliff2", (170, 160, 144)); SRC.setdefault("cliff2", "cliff_side")
+    ANCHOR["cliff"] = (84, 80, 78); ANCHOR["cliff2"] = (66, 63, 62); SRC.setdefault("cliff2", "cliff_side")   # basalt: the island is a volcano
     ANCHOR.setdefault("lichen", (150, 146, 118)); SRC.setdefault("lichen", "lichen_rock")
     ANCHOR.setdefault("mossrock", (96, 110, 66)); SRC.setdefault("mossrock", "mossy_rock")
     tc = g.node("ShaderNodeTexCoord")
@@ -743,31 +743,75 @@ def land(mat):
     bedn = stretched(0.004, 0.23, 4.0, 0.6); bedf = stretched(0.011, 1.3, 2.0)
     bv = g.math("MULTIPLY", (g.math("SUBTRACT", (bedn, "Fac"), 0.5), 0), 1.15); bv2 = g.math("MULTIPLY", (g.math("SUBTRACT", (bedf, "Fac"), 0.5), 0), 0.30)
     beds = g.math("ADD", (g.math("ADD", (bv, 0), (bv2, 0)), 0), 1.0)
-    warm = g.mix(ramp((bedn, "Fac"), 0.35, 0.7), (0.90, 0.95, 1.04, 1), (1.12, 1.0, 0.82, 1))
+    warm = g.mix(ramp((bedn, "Fac"), 0.35, 0.7), (0.94, 0.97, 1.03, 1), (1.08, 1.0, 0.90, 1))
     rockw = g.mix(1.0, (rock, "Result"), (warm, "Result"), blend="MULTIPLY")
-    rockv = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(rockw, "Result", rockv, 0); g.link(beds, 0, rockv, "Scale")
+    rockv0 = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(rockw, "Result", rockv0, 0); g.link(beds, 0, rockv0, "Scale")
+    # between the flows lie beds of red-brown ash and rubble: thin, uneven, pinching out
+    ashn = stretched(0.0055, 0.31, 3.0); ashm = g.math("MULTIPLY", ramp((ashn, "Fac"), 0.60, 0.66), ramp((trade, "Fac"), 0.25, 0.6))
+    rocka = g.mix((g.math("MULTIPLY", (ashm, 0), 0.85), 0), (rockv0, 0), (lin(128), lin(74), lin(54), 1))
+    # columnar jointing: where a thick flow cooled slowly it split into six-sided columns. Cells of a
+    # Voronoi pattern drawn out along the fall line and leaning a few degrees, in tiers that stop at the
+    # ash beds, only on faces steep enough to show them; elsewhere the flow is massive or rubbly.
+    cmap = g.node("ShaderNodeMapping"); cmap.inputs["Scale"].default_value = (0.42, 0.42, 0.022); cmap.inputs["Rotation"].default_value = (0.07, -0.05, 0.6); g.link(tc, "Object", cmap, "Vector")
+    cwarp = g.world_noise(0.05, 2.0); cvec = g.node("ShaderNodeVectorMath", operation="ADD"); g.link(cmap, 0, cvec, 0); g.link(cwarp, "Color", cvec, 1)
+    colv = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", in_Scale=1.0); g.link(cvec, 0, colv, "Vector")
+    colc = g.node("ShaderNodeTexVoronoi", feature="F1", in_Scale=1.0); g.link(cvec, 0, colc, "Vector")
+    geo0 = g.node("ShaderNodeNewGeometry"); sep0 = g.node("ShaderNodeSeparateXYZ"); g.link(geo0, "True Normal", sep0, 0)
+    tier = g.math("MULTIPLY", (g.math("MULTIPLY", ramp((stretched(0.003, 0.11, 2.0), "Fac"), 0.44, 0.52), (g.math("SUBTRACT", 1.0, (ashm, 0)), 0)), 0), ramp((g.math("ABSOLUTE", (sep0, "Z")), 0), 0.72, 0.5))
+    joint = g.math("MULTIPLY", (g.math("SUBTRACT", 1.0, ramp((colv, "Distance"), 0.0, 0.085)), 0), (tier, 0))
+    cellv = g.math("ADD", (g.math("MULTIPLY", (g.math("MULTIPLY", (g.math("SUBTRACT", (colc, "Color"), 0.5), 0), 0.5), 0), (tier, 0)), 0), 1.0)   # each column its own value
+    rockcol = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(rocka, "Result", rockcol, 0); g.link(cellv, 0, rockcol, "Scale")
+    rockv = g.mix((g.math("MULTIPLY", (joint, 0), 0.8), 0), (rockcol, 0), (lin(18), lin(18), lin(20), 1))
     # streaks down the fall line: narrow, long, ragged
     run = stretched(0.42, 0.028, 4.0, 0.65); runm = ramp((run, "Fac"), 0.38, 0.62)
     pale = g.math("MULTIPLY", (g.math("MULTIPLY", (g.math("SUBTRACT", (w, "Blue"), 0.54), 0), 2.6, clamp=True), 0), runm)
     dark = g.math("MULTIPLY", (g.math("MULTIPLY", (g.math("SUBTRACT", 0.46, (w, "Blue")), 0), 2.6, clamp=True), 0), (g.math("SUBTRACT", 1.15, runm), 0), clamp=True)
-    r1 = g.mix((g.math("MULTIPLY", (pale, 0), 0.62), 0), (rockv, 0), (lin(226), lin(220), lin(204), 1))
-    r2 = g.mix((g.math("MULTIPLY", (dark, 0), 0.72), 0), (r1, "Result"), (lin(58), lin(60), lin(50), 1))
-    lpatch = g.world_noise(0.035, 4.0); r3 = g.mix((g.math("MULTIPLY", ramp((lpatch, "Fac"), 0.52, 0.66), 0.6), 0), (r2, "Result"), (lich, 0))
+    r1 = g.mix((g.math("MULTIPLY", (pale, 0), 0.5), 0), (rockv, "Result"), (lin(206), lin(202), lin(188), 1))
+    r2 = g.mix((g.math("MULTIPLY", (dark, 0), 0.6), 0), (r1, "Result"), (lin(30), lin(34), lin(30), 1))
+    lpatch = g.world_noise(0.035, 4.0); r3 = g.mix((g.math("MULTIPLY", ramp((lpatch, "Fac"), 0.56, 0.68), 0.4), 0), (r2, "Result"), (lich, 0))
     # turf on the ledges: where the true surface faces the sky
     geo = g.node("ShaderNodeNewGeometry"); sepn = g.node("ShaderNodeSeparateXYZ"); g.link(geo, "True Normal", sepn, 0)
     ledge = g.math("MULTIPLY", ramp((g.math("ADD", (sepn, "Z"), (g.math("MULTIPLY", (g.math("SUBTRACT", (fine, "Fac"), 0.5), 0), 0.35), 0)), 0), 0.60, 0.80), ramp((scrub, "Fac"), 0.36, 0.5))
     turfc = g.mix((fine, "Fac"), (mossc, 0), (lin(132), lin(128), lin(82), 1))
     rockc = g.mix((ledge, 0), (r3, "Result"), (turfc, "Result"))
     rm = g.math("MULTIPLY", (fine, "Fac"), 0.5); rm2 = g.math("ADD", (w, "Red"), (rm, 0)); rm3 = g.math("SUBTRACT", (rm2, 0), 0.62); rmask = g.math("MULTIPLY", (rm3, 0), 4.0, clamp=True)
-    # high meadow and the green of valley floors (B above 0.5 on open ground), then the woods (G to 0.45):
-    # crowns in clumps, each clump its own green, the wood's edge ragged
-    lush = g.math("MULTIPLY", (g.math("SUBTRACT", (w, "Blue"), 0.5), 0), 2.0, clamp=True); lushm = g.math("MULTIPLY", (lush, 0), ramp((grassn, "Fac"), 0.25, 0.6))
-    c1b = g.mix((g.math("MULTIPLY", (lushm, 0), 0.8), 0), (c1, "Result"), (lin(124), lin(134), lin(80), 1))
+    # Rich volcanic soil (G on the ground itself): 0 to 0.12 how green the grass is; 0.14 to 0.2 worked
+    # land; 0.25 to 0.45 woodland. B above 0.6 off the rock is black sand and bare ash.
+    notbush = (g.math("LESS_THAN", (w, "Green"), 0.6), 0)
+    lushm = g.math("MULTIPLY", (g.math("MULTIPLY", ramp((w, "Green"), 0.01, 0.11), (g.math("ADD", ramp((grassn, "Fac"), 0.2, 0.6), 0.35, clamp=True), 0)), 0), notbush)
+    greenc = g.mix((scrub, "Fac"), (lin(96), lin(124), lin(62), 1), (lin(136), lin(140), lin(78), 1))
+    c1b = g.mix((g.math("MULTIPLY", (lushm, 0), 0.86), 0), (c1, "Result"), (greenc, "Result"))
+    # worked land: terraces following the contours where the ground slopes (a wall every 3.4 m of height,
+    # wavering), and irregular plots where it lies level; each strip and plot its own crop, green, gold
+    # or turned dark earth; the walls are the island's own dark stone
+    sepz = g.node("ShaderNodeSeparateXYZ"); g.link(tc, "Object", sepz, 0)
+    tz = g.math("ADD", (g.math("MULTIPLY", (sepz, "Z"), 1 / 3.4), 0), (g.math("MULTIPLY", (scrub, "Fac"), 0.9), 0))
+    tfr = g.math("FRACT", (tz, 0)); tline = g.math("SUBTRACT", 1.0, ramp((tfr, 0), 0.06, 0.2))
+    pmap = g.node("ShaderNodeMapping"); pmap.inputs["Scale"].default_value = (1 / 46.0, 1 / 46.0, 1 / 400.0); g.link(tc, "Object", pmap, "Vector")
+    pwarp = g.world_noise(0.02, 2.0); pvec = g.node("ShaderNodeVectorMath", operation="ADD"); g.link(pmap, 0, pvec, 0); g.link(pwarp, "Color", pvec, 1)
+    plot = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", in_Scale=1.0); g.link(pvec, 0, plot, "Vector")
+    plotc = g.node("ShaderNodeTexVoronoi", feature="F1", in_Scale=1.0); g.link(pvec, 0, plotc, "Vector")
+    pline = g.math("SUBTRACT", 1.0, ramp((plot, "Distance"), 0.012, 0.04))
+    wallm = g.math("MAXIMUM", (tline, 0), (pline, 0))
+    crop_i = g.node("ShaderNodeTexWhiteNoise", noise_dimensions="1D"); g.link(g.math("FLOOR", (tz, 0)), 0, crop_i, "W")
+    crop = g.math("FRACT", (g.math("ADD", (crop_i, "Value"), (plotc, "Color")), 0))
+    cropa = g.mix(ramp((crop, 0), 0.30, 0.36), (lin(98), lin(128), lin(58), 1), (lin(170), lin(156), lin(92), 1))
+    cropb = g.mix(ramp((crop, 0), 0.62, 0.68), (cropa, "Result"), (lin(74), lin(58), lin(46), 1))
+    cropc = g.mix(ramp((crop, 0), 0.86, 0.9), (cropb, "Result"), (lin(70), lin(98), lin(52), 1))
+    cropv = g.mix((g.math("MULTIPLY", (fine, "Fac"), 0.5), 0), (cropc, "Result"), (c1b, "Result"))
+    fieldc = g.mix((g.math("MULTIPLY", (wallm, 0), 0.85), 0), (cropv, "Result"), (lin(46), lin(44), lin(44), 1))
+    workm = g.math("MULTIPLY", ramp((g.math("ADD", (w, "Green"), (g.math("MULTIPLY", (g.math("SUBTRACT", (fine, "Fac"), 0.5), 0), 0.02), 0)), 0), 0.13, 0.15), (g.math("LESS_THAN", (w, "Green"), 0.23), 0))
+    c1w = g.mix((workm, 0), (c1b, "Result"), (fieldc, "Result"))
+    # black sand and ash
+    ashg = g.math("MULTIPLY", ramp((g.math("ADD", (w, "Blue"), (g.math("MULTIPLY", (g.math("SUBTRACT", (fine, "Fac"), 0.5), 0), 0.2), 0)), 0), 0.62, 0.85), notbush)
+    ashc = g.mix((grassn, "Fac"), (lin(44), lin(42), lin(44), 1), (lin(82), lin(70), lin(64), 1))
+    c1a = g.mix((ashg, 0), (c1w, "Result"), (ashc, "Result"))
+    # the woods: crowns in clumps, each clump its own green, the wood's edge ragged
     crown = g.world_noise(0.085, 3.0); stand = g.world_noise(0.012, 2.0)
-    wedge = g.math("ADD", (w, "Green"), (g.math("MULTIPLY", (g.math("SUBTRACT", (crown, "Fac"), 0.5), 0), 0.16), 0)); wm = ramp((wedge, 0), 0.13, 0.22)
-    woodc0 = g.mix(ramp((stand, "Fac"), 0.35, 0.65), (lin(50), lin(64), lin(44), 1), (lin(86), lin(96), lin(58), 1))
-    woodc = g.mix(ramp((crown, "Fac"), 0.3, 0.7), (lin(30), lin(40), lin(30), 1), (woodc0, "Result"))
-    c1c = g.mix(wm, (c1b, "Result"), (woodc, "Result"))
+    wedge = g.math("ADD", (w, "Green"), (g.math("MULTIPLY", (g.math("SUBTRACT", (crown, "Fac"), 0.5), 0), 0.16), 0)); wm = (g.math("MULTIPLY", ramp((wedge, 0), 0.27, 0.36), notbush), 0)
+    woodc0 = g.mix(ramp((stand, "Fac"), 0.35, 0.65), (lin(44), lin(66), lin(40), 1), (lin(78), lin(98), lin(52), 1))
+    woodc = g.mix(ramp((crown, "Fac"), 0.3, 0.7), (lin(26), lin(38), lin(26), 1), (woodc0, "Result"))
+    c1c = g.mix(wm, (c1a, "Result"), (woodc, "Result"))
     c2 = g.mix((rmask, 0), (c1c, "Result"), (rockc, "Result"))
     # maquis: dusty grey-greens, a tone to each bush, darker in its own hollows
     # three tones by the bush's own weight: deep lentisk green, grey sage, sun-dried broom
@@ -782,6 +826,7 @@ def land(mat):
     col = macro(g, (c3, "Result"), 0.1)
     g.link(col, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.95
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.15
+    mat["aerial_length"] = HAZE_LENGTH_LAND
     b = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=1.5); g.link(fine, "Fac", b, "Height")
     rh = g.math("MULTIPLY", (rt, "Color"), (rmask, 0)); rh2 = g.math("MULTIPLY", (bedn, "Fac"), (rmask, 0)); rh3 = g.math("ADD", (rh, 0), (g.math("MULTIPLY", (rh2, 0), 1.6), 0))
     b2 = g.node("ShaderNodeBump", in_Strength=0.9, in_Distance=1.2); g.link(rh3, 0, b2, "Height"); g.link(b, 0, b2, "Normal")

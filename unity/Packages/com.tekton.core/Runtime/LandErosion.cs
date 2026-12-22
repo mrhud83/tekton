@@ -154,8 +154,7 @@ namespace Tekton
                 return path;
             }
             int At(V2 p) { int i = (int)Math.Round((p.X - eOrg.X) / eCell), j = (int)Math.Round((p.Y - eOrg.Y) / eCell); return i < 1 || j < 1 || i >= n - 1 || j >= n - 1 ? -1 : j * n + i; }
-            int lake = At(lakeAt); if (lake >= 0 && h[lake] > sea) rivers.Add(Trace(lake));
-            for (int pick = 0; pick < 3; pick++)
+            for (int pick = 0; pick < 5; pick++)
             {
                 // the largest stream reaching the sea that is not already a river, and not a near neighbour of one
                 int bestQ = -1; float bestA = 500;
@@ -277,27 +276,42 @@ namespace Tekton
             }
         }
 
+        V2 inlandAt; readonly List<V2> keepClear = new List<V2>();
+        /// Where the `inland` camera stands: the first rise past the town's edge from which the whole
+        /// volcano is in sight over the nearer hills. Kept clear of scrub so no bush stands in the lens.
+        void FindViews()
+        {
+            double baseB = Math.Atan2(V2.Dot(rangeDir, side), V2.Dot(rangeDir, ax)), bestScore = -1e9; inlandAt = c + rangeDir * (Rim(rangeDir) + 120);
+            var target = new V3(rangeAt.X, g0 + coneH * 0.25, rangeAt.Y);
+            for (double d = 70; d <= 900; d += 45) for (int k = -9; k <= 9; k++)
+                {
+                    var dir = Dir(baseB + k * 5 * Deg); var p = c + dir * (Rim(dir) + d); double h = Height(p) + 1.75; if (h < Sea + 4 || CragE(p, out _) < 2.2) continue;
+                    double margin = 1e9; var to = new V2(target.X - p.X, target.Z - p.Y); double len = to.Len;
+                    for (double t = 25; t < Math.Min(len, 5000); t *= 1.18) margin = Math.Min(margin, h + (target.Y - h) * t / len - Height(p + to * (t / len)));
+                    double score = Math.Min(margin, 30) - 0.03 * d - 0.2 * Math.Abs(k);
+                    if (score > bestScore) { bestScore = score; inlandAt = p; }
+                }
+            keepClear.Add(inlandAt);
+        }
+
         /// Cameras for the land: the whole island from the air, the look inland from the town's edge, the
         /// beach among the stacks, and the coast from above the last roofs.
         public List<Camera> Cameras()
         {
             var cams = new List<Camera>();
-            var back = rangeDir * -1; var isleAt = c + back * 3000;
-            cams.Add(new Camera { Name = "island", At = new V3(isleAt.X, g0 + 3000, isleAt.Y), Look = V3.Plan(c + rangeDir * 5200, g0 + 150), Fov = 58 });
-            // inland: from a rise at the town's edge, eye height, toward the range
-            {
-                V2 best = c + rangeDir * (Rim(rangeDir) + 120); double bh = -1e9;
-                for (int k = -6; k <= 6; k++) for (double d = 60; d <= 380; d += 40) { var dir = Dir(Math.Atan2(V2.Dot(rangeDir, side), V2.Dot(rangeDir, ax)) + k * 4 * Deg); var p = c + dir * (Rim(dir) + d); double h = Height(p) - 0.04 * d; if (h > bh && CragE(p, out _) > 2.2) { bh = h; best = p; } }
-                cams.Add(new Camera { Name = "inland", At = V3.Plan(best, Height(best) + 1.7), Look = V3.Plan(rangeAt, g0 + 420), Fov = 52 });
-            }
+            // island: from out over the sea beyond the town, the stacks below, the town on its shore, the range behind
+            var isleAt = c - rangeDir * 4600 + rangeDir.Perp * 900;
+            cams.Add(new Camera { Name = "island", At = new V3(isleAt.X, g0 + 3000, isleAt.Y), Look = V3.Plan(c + rangeDir * 4200, g0 + 300), Fov = 64 });
+            cams.Add(new Camera { Name = "inland", At = V3.Plan(inlandAt, Height(inlandAt) + 1.75), Look = V3.Plan(rangeAt, g0 + coneH * 0.42), Fov = 52 });
             if (HarbourOn)
             {
-                // shore: on the strand beside the cove, looking along the water to the nearest stack
-                Isle near = null; foreach (var s in isles) if (s.Kind == IsleKind.Stack && (near == null || (s.At - HarbourAt).Len < (near.At - HarbourAt).Len)) near = s;
-                var look = near != null ? near.At : HarbourAt + HarbourOut * 600; var alongShore = HarbourOut.Perp * (V2.Dot(HarbourOut.Perp, look - HarbourAt) > 0 ? 1 : -1);
-                V2 stand = HarbourAt; double bestS = 1e9;
-                for (double a = 30; a <= 110; a += 10) for (double b = -40; b <= 60; b += 4) { var p = HarbourAt + alongShore * a - HarbourOut * b; double h = Height(p) - Sea; double score = Math.Abs(h - 0.9) + a * 0.004; if (score < bestS) { bestS = score; stand = p; } }
-                cams.Add(new Camera { Name = "shore", At = V3.Plan(stand, Height(stand) + 1.6), Look = V3.Plan(look, Sea + (near != null ? near.H * 0.45 : 20)), Fov = 62 });
+                // shore: at the water's edge beside the cove, looking out between the two nearest stacks
+                var stacks = isles.FindAll(q => q.Kind == IsleKind.Stack); stacks.Sort((p, q) => (p.At - HarbourAt).Len.CompareTo((q.At - HarbourAt).Len));
+                var look = stacks.Count > 1 ? V2.Lerp(stacks[0].At, stacks[1].At, 0.35) : stacks.Count > 0 ? stacks[0].At : HarbourAt + HarbourOut * 600;
+                var alongShore = HarbourOut.Perp * (V2.Dot(HarbourOut.Perp, look - HarbourAt) > 0 ? 1 : -1);
+                var stand = HarbourAt + alongShore * 46; for (int k = 0; k < 80 && Height(stand) < Sea + 0.55; k++) stand = stand - HarbourOut * 1.0;
+                for (int k = 0; k < 80 && Height(stand) > Sea + 0.75; k++) stand = stand + HarbourOut * 0.5;
+                cams.Add(new Camera { Name = "shore", At = V3.Plan(stand, Height(stand) + 1.6), Look = V3.Plan(look, Sea + (stacks.Count > 0 ? stacks[0].H * 0.42 : 20)), Fov = 64 });
                 // coast: above the last roofs, the sea filling the frame beyond them
                 var inl = HarbourAt - HarbourOut * 260 - alongShore * 60;
                 cams.Add(new Camera { Name = "coast", At = V3.Plan(inl, Height(inl) + 48), Look = V3.Plan(HarbourAt + HarbourOut * 520 + alongShore * 120, Sea + 18), Fov = 56 });
