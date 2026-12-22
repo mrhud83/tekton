@@ -25,7 +25,7 @@ namespace Tekton
         /// Where the street camera stands (the near end of the stretch) and its eye height.
         public readonly V2 Eye; public readonly double EyeY;
         readonly V2 view, tang;                      // the crag's own axes: into its front face, and along it
-        readonly double cliffH, gateAng, coast;
+        readonly double cliffH, gateAng, coast; readonly double windX, windY;
         const double Rx = 135, Ry = 62;               // the platform's half sizes along its face and through it
         const double Deg = Math.PI / 180;
 
@@ -40,6 +40,7 @@ namespace Tekton
             Sea = Math.Min(lowest - 0.8, g0 - 3);
             coast = r.Range(45, 70);   // metres beyond the map's edge
             MeasureRim();
+            { double wa = r.Range(0, 2 * Math.PI); windX = Math.Cos(wa); windY = Math.Sin(wa); }
 
             // the citadel's bearing: the middle of the widest gap in the town's roofline between 10 degrees
             // to the built side and 30 to the open side (the street's own vista, or a break between houses),
@@ -82,8 +83,8 @@ namespace Tekton
             }
             // high enough that the foot of its walls clears the skyline by 1.2 degrees and stands at least
             // 7 degrees above eye level; never a tower of rock: 70 to 175 m above the street
-            double need = Math.Max(7 * Deg, Math.Min(13 * Deg, sky + 1.2 * Deg));
-            CitadelTop = Math.Max(g0 + 70, Math.Min(g0 + 175, EyeY + (CitadelAt - Eye).Len * Math.Tan(need)));
+            double need = Math.Max(7 * Deg, Math.Min(9.5 * Deg, sky + 1.2 * Deg));
+            CitadelTop = Math.Max(g0 + 70, Math.Min(g0 + 112, EyeY + (CitadelAt - Eye).Len * Math.Tan(need)));
             cliffH = r.Range(36, 50);
             // the gate looks to the landward saddle: round the open side, away from the sea
             // (crag angles: 0 along `tang`, -90 degrees toward the eye)
@@ -99,6 +100,8 @@ namespace Tekton
                 foreach (var st in plan.World.Streets) foreach (var q in st.Line) Check(q);
                 Console.Error.WriteLine($"mapped points with reshaped ground: {onMap} of {feats}");
                 Console.Error.WriteLine($"citadel file {CitadelAt.X - c.X:0.0} {CitadelTop - g0:0.0} {-(CitadelAt.Y - c.Y):0.0}");
+                if (HarbourOn) Console.Error.WriteLine($"harbour file {HarbourAt.X - c.X:0.0} {Sea - g0:0.0} {-(HarbourAt.Y - c.Y):0.0} out {HarbourOut.X:0.000} {-HarbourOut.Y:0.000}");
+                foreach (var mg in Magic) Console.Error.WriteLine($"magic {mg.kind} file {mg.at.X - c.X:0.0} {mg.at.Y - g0:0.0} {-(mg.at.Z - c.Y):0.0}");
                 Console.Error.WriteLine($"isles {isles.Count} arches {arches.Count} harbour {HarbourOn} corridor {corr0 / Deg:0.0}..{corr1 / Deg:0.0} magic {Magic.Count}");
                 Console.Error.WriteLine($"citadel bearing {bearing / Deg:0} gap {gap} skyline {sky / Deg:0.0} top +{CitadelTop - g0:0} m at {(CitadelAt - Eye).Len:0} m, rim {rimMin:0}-{rimMax:0}, ahead {Rim(ax):0}, sea {Sea - g0:0.0}, coast {coast:0}");
             }
@@ -217,8 +220,10 @@ namespace Tekton
             double hills = Math.Max(S(CitadelBearing - 9 * Deg, CitadelBearing + 5 * Deg, phi), S(-95 * Deg, -140 * Deg, phi));
             double dc = (p - CitadelAt).Len;
             double rise = S(0, 420, x) * (22 + 125 * near) * (0.4 + 0.6 * S(230, 1000, dc))   // kept below the citadel near it
-                        + S(1300, 4200, dist) * (120 + 620 * far);
-            land += hills * (rise + S(0, 260, x) * S(1.6, 3.0, CragE(p, out _)) * 16 * (Ridged(wx + 900, wy + 300, 170, 4) - 0.35));
+                        + S(250, 900, x) * (30 + 150 * far);   // the island's back: one higher mass inland, no mainland ranges
+            land += hills * (rise + S(0, 260, x) * S(1.6, 3.0, CragE(p, out _)) * 16 * (Ridged(wx + 900, wy + 300, 170, 4) - 0.35)
+                // wind-shaped ground: long uneven swells drawn out along the prevailing wind, steeper on their lee
+                + S(30, 300, x) * 13 * (Ridged((wx * windX + wy * windY) / 2.6, (wy * windX - wx * windY) * 1.0, 240, 3) - 0.4));
             // old field terraces on the lower slopes: level strips about 3 m apart, in patches
             double strips = hills * S(20, 90, x) * S(420, 260, x) * S(0.42, 0.58, nz.At(p.X / 190 + 50, p.Y / 190)) * S(1.9, 2.6, CragE(p, out _));
             if (strips > 0) { double tt = land / 3.2, tf = Math.Floor(tt); land = Lerp(land, (tf + S(0.55, 0.95, tt - tf)) * 3.2, 0.85 * strips); }
@@ -233,16 +238,23 @@ namespace Tekton
             double eb = e + S(1.0, 1.10, e) * (0.10 * (nz.At(p.X / 17, p.Y / 17 + 5) - 0.5) + 0.05 * (nz.At(p.X / 6.5, p.Y / 6.5) - 0.5) - 0.08 * rib - 0.16 * rib2 * rib2);
             double crag = CitadelTop - ch * S(1.0, 1.26, eb) - (CitadelTop - ch - foot) * Math.Pow(S(1.2, 5.2, eb), 0.75);
             // ledges in the cliff: the rock breaks along its beds
-            double bed = 6.5, t = crag / bed + 0.9 * (nz.At(p.X / 70, p.Y / 70) - 0.5), fl = Math.Floor(t);
+            double bed = 6.5, t = (crag + 0.16 * (p.X * windX + p.Y * windY)) / bed + 0.9 * (nz.At(p.X / 70, p.Y / 70) - 0.5)   /* the beds dip: strata lean across the face */, fl = Math.Floor(t);
             double ledged = (fl + S(0.25, 0.75, t - fl)) * bed;
             crag = Lerp(crag, ledged, 0.85 * S(1.0, 1.06, eb) * S(1.55, 1.3, eb));
             land = Lerp(Math.Max(land, crag), crag, S(1.7, 1.05, e));
 
             // the sea: ahead and round the built side; the shore swings out round the crag's foot
-            double open = OpenSea(phi, dist), seaSide = Math.Max(open, Bay(phi, dist));
+            double open = OpenSea(phi, dist);
+            // An island: the shore lies on every side. Close under the town where the street looks out and
+            // round the built side; on the hill side the island's back runs on 0.4-1.3 km before it falls to
+            // the sea, by low cliffs here and long beaches there, with headlands and coves all the way round.
             double shore = coast + 50 * (nz.At(phi * 2.2 + 40, 1.7) - 0.5) + 18 * (n1 - 0.5);
+            double cx = Math.Cos(phi), sx = Math.Sin(phi);   // noise round the circle, so the coast closes on itself
+            double backX = (420 + 900 * nz.At(60 + 1.1 * cx, 1.1 * sx)) * (0.72 + 0.56 * nz.At(20 + 4.5 * cx, 4.5 * sx)) + 70 * (nz.At(90 + 14 * cx, 14 * sx) - 0.5);
+            double fall = Lerp(35, 260, S(0.3, 0.7, nz.At(33 + 3.2 * cx, 3.2 * sx)));   // cliff or beach
+            double shoreX = Lerp(shore, backX, hills), from = Lerp(0, Math.Max(0, shoreX - fall), hills);
             // (toward the open sea the crag's cliff stands straight out of the water; landward it keeps its slopes)
-            double drop = seaSide * S(0, shore + 40, x) * Lerp(S(1.25, 2.2, e), S(1.06, 1.28, e), open);
+            double drop = S(from, shoreX + 40, x) * Lerp(S(1.25, 2.2, e), S(1.12, 1.45 + 0.9 * nz.At(15 + 2.5 * Math.Cos(ang), 2.5 * Math.Sin(ang)), e), open);   // talus under the sea cliff, wide here and narrow there
             land = Lerp(land, Sea - 22, drop);
             if (HarbourOn) land = Cove(p, land);
             // (the isles are their own meshes: Archipelago.cs)
@@ -260,7 +272,7 @@ namespace Tekton
         {
             // rings: fine near the town where the street sees them (5-15 m), growing to the far coast
             int seg = 600; var radii = new List<double>();
-            for (double rr = R - 1; rr < 12500; rr += rr < rimMin - 30 ? 14 : Math.Max(5.5, (rr - rimMin) * 0.032 + 5.5)) radii.Add(rr);
+            for (double rr = R - 1; rr < rimMax + 1700; rr += rr < rimMin - 30 ? 14 : Math.Max(5.5, (rr - rimMin) * 0.032 + 5.5)) radii.Add(rr);
             var part = mb.Of("land"); int i0 = part.P.Count; var inCrag = new List<bool>();
             foreach (var rr in radii) for (int s = 0; s < seg; s++)
                 {
@@ -472,11 +484,11 @@ namespace Tekton
                 for (int k = 0; k < nw; k++) Dark(-w / 2 + w * (k + 0.5 + r.Range(-0.2, 0.2)) / nw, wy, 0.7, 0.8);
             }
         }
-        static void Column(MeshBuilder mb, V3 at, double h, double rad)
+        static void Column(MeshBuilder mb, V3 at, double h, double rad, string mat = Mat.Pottery)
         {
             // the Aegean column: a shaft that widens upward, a cushion capital, a square slab
             var prof = new List<V2> { new V2(rad * 1.25, 0), new V2(rad * 1.25, 0.25), new V2(rad * 0.82, 0.3), new V2(rad, h - 0.75), new V2(rad * 1.45, h - 0.62), new V2(rad * 1.6, h - 0.42), new V2(rad * 1.3, h - 0.3) };
-            mb.Lathe(Mat.Pottery, at, prof, 10);
+            mb.Lathe(mat, at, prof, 10);
             Block(mb, "ashlar", new V2(at.X, at.Z), new V2(1, 0), at.Y + h - 0.3, at.Y + h, rad * 1.7, rad * 1.7, rad * 1.7, rad * 1.7);
         }
         /// The great hall: a columned porch between projecting side walls, a deep doorway, a raised
@@ -498,11 +510,7 @@ namespace Tekton
             var f = V3.Plan(face, 0); var tt = V3.Plan(t, 0); var back = V3.Plan(p + face * (d / 2 + 0.25), y);
             Q(mb, Mat.Dark, back - tt * 1.5, back + tt * 1.5, back + tt * 1.5 + Up * 4.4, back - tt * 1.5 + Up * 4.4, f);
             Block(mb, Mat.Timber, p + face * (d / 2 + 0.3), t, y + 4.4, y + 5.0, 2.1, 0.3, 2.1, 0.3);
-            // the lantern: a low upper room on short columns over the middle of the hall
-            double ly = y + h + 0.5; var lp = p - face * 0.5;
-            for (int k = 0; k < 4; k++) { var q = lp + t * ((k % 2 == 0 ? -1 : 1) * 3.3) + face * ((k < 2 ? -1 : 1) * 2.3); Column(mb, new V3(q.X, ly, q.Y), 2.6, 0.3); }
-            Block(mb, Mat.Timber, lp, t, ly + 2.6, ly + 3.0, 4.3, 3.3, 4.3, 3.3, Mat.Roof);
-            Block(mb, Mat.Wall, lp, t, ly, ly + 2.6, 2.6, 1.7, 2.6, 1.7);
+            // (the lantern over the hearth has fallen: the hall stands open-topped in places, a ruin among ruins)
         }
 
         /// A colonnade: a back wall, end walls and a flat roof on a row of columns, open toward `face`.
@@ -518,94 +526,105 @@ namespace Tekton
             Q(mb, Mat.Dark, back - tt * (w / 2 - 1), back + tt * (w / 2 - 1), back + tt * (w / 2 - 1) + Up * (h - 0.3), back - tt * (w / 2 - 1) + Up * (h - 0.3), f);
         }
 
-        /// The citadel on the crag. A ring wall of great blocks follows the platform's edge, battered and
-        /// stepped with the rock, with square towers and stepped bastions; a ramp climbs the landward
-        /// saddle to a gate between two towers; inside, two terraces step up to the great hall, whose
-        /// columned porch looks toward the town, with flat-roofed halls around the courts below it.
-        /// An original layout in the Late Bronze Age Aegean manner; every measure is drawn from the seed.
+        /// What stands on the crag: not a town and not a fortress, only what is left of something very old.
+        /// A broken ring of rough wall follows the rock; one tower stump leans; a few standing stones and
+        /// stubby columns show against the sky; trees bent by the wind hold the edge; a worn stair climbs
+        /// the landward face. Greenery has the ledges. Nothing here explains itself. All from the seed.
         public void Citadel(MeshBuilder mb)
         {
             var keep = mb.Weights; mb.Weights = p => new V3(0, 0, 0);
-            var rc = Rng.For("citadel", seed, Purpose.Structure);
-            int n = 30; var ring = new List<V2>(); var angs = new List<double>();
-            int gate = 0; double gd = 1e9;
-            for (int i = 0; i < n; i++)
-            {
-                double a = 2 * Math.PI * (i + rc.Range(-0.22, 0.22)) / n - Math.PI; angs.Add(a); ring.Add(CragPoint(a, rc.Range(0.92, 0.96)));
-                double dd = Math.Abs(AngDiff(a, gateAng)); if (dd < gd) { gd = dd; gate = i; }
-            }
-            double top = CitadelTop;
-            // ---- the ring wall ----
-            var wallTop = new double[n];
-            for (int i = 0; i < n; i++) wallTop[i] = top + rc.Range(7.8, 10.2);
+            var rc = Rng.For("citadel", seed, Purpose.Structure); var green = new List<V3>(); var land = mb.Of("land");
+            int n = 30; var ring = new List<V2>(); var angs = new List<double>(); double top = CitadelTop;
+            for (int i = 0; i < n; i++) { double a = 2 * Math.PI * (i + rc.Range(-0.22, 0.22)) / n - Math.PI; angs.Add(a); ring.Add(CragPoint(a, rc.Range(0.9, 0.96))); }
+            // ---- the broken ring: runs in pieces of uneven height, most down to a few courses, many gone ----
             for (int i = 0; i < n; i++)
             {
                 int j = (i + 1) % n; var a = ring[i]; var b = ring[j]; var dir = (b - a).Norm; var o = dir.Perp;
                 if (V2.Dot(o, V2.Lerp(a, b, 0.5) - CitadelAt) < 0) o = o * -1;
-                double yt = wallTop[i];
-                if (i == gate) { Gate(mb, a, b, o, yt, rc); continue; }
-                WallRun(mb, a - dir * 1.2, b + dir * 1.2, o, yt);
+                double full = rc.Range(4.5, 7.5);
+                for (int pc = 0; pc < 3; pc++)
+                {
+                    double u = rc.Next(), f = u < 0.14 ? 1 : u < 0.6 ? rc.Range(0.15, 0.7) : 0;
+                    var pa = V2.Lerp(a, b, pc / 3.0) - dir * rc.Range(0.2, 0.9); var pb = V2.Lerp(a, b, (pc + 1) / 3.0) + dir * rc.Range(0.2, 0.9); double py = top + full * f;
+                    if (f == 0) { if (rc.Chance(0.4)) for (int k = 0; k < 3; k++) { var q = V2.Lerp(pa, pb, rc.Next()) + o * rc.Range(-2, 3); Rock(land, new V3(q.X, Height(q), q.Y), rc.Range(0.7, 1.5), new Rng(rc.NextU())); } continue; }   // fallen: only its stones lie about
+                    WallRun(mb, pa, pb, o + dir * rc.Range(-0.06, 0.06), py, false);
+                    if (rc.Chance(0.55)) green.Add(V3.Plan(V2.Lerp(pa, pb, rc.Range(0.2, 0.8)) + o * rc.Range(-0.6, 1.3), py - 0.3));
+                }
             }
-            // ---- towers at the turns, stepped bastions on the faces the town and the sea look at ----
-            for (int i = 0; i < n; i++)
+            // ---- one tower stump, leaning, on the corner the town sees ----
             {
-                if (i == gate || i == (gate + 1) % n) continue;
-                var a = ring[i]; var o = (a - CitadelAt).Norm; double ang = angs[i];
-                bool front = Math.Sin(ang) < -0.25;   // the side toward the eye
-                if (front && i % 2 == 0)
-                {
-                    // a stepped bastion: a broad battered base, a narrower stage, a low parapet stage
-                    var at = a + o * 3.5; double y0 = Height(at + o * 6) - 5, y1 = wallTop[i] - rc.Range(2.5, 4.5), y2 = wallTop[i] + rc.Range(1.5, 3.0);
-                    double bw = rc.Range(7.5, 10.5), bd = rc.Range(5.5, 7.0), bat = 0.11 * (y1 - y0);
-                    Block(mb, "ashlar", at, o.Perp, y0, y1, bw + bat, bd + bat, bw, bd);
-                    Block(mb, "ashlar", at - o * 1.2, o.Perp, y1, y2, bw - 1.6, bd - 1.3, bw - 1.9, bd - 1.6);
-                    Block(mb, "ashlar", at - o * 1.2, o.Perp, y2, y2 + 1.0, bw - 1.9, bd - 1.6, bw - 1.9, bd - 1.6, Mat.Roof);
-                }
-                else if (i % 3 == 0 || front)
-                {
-                    var at = a + o * 1.0; double y0 = Height(at + o * 4) - 4, y1 = Math.Max(wallTop[i], wallTop[(i + n - 1) % n]) + rc.Range(2.2, 4.2); double tw = rc.Range(3.6, 4.8), bat = 0.09 * (y1 - y0);
-                    Block(mb, "ashlar", at, o.Perp, y0, y1, tw + bat, tw + bat, tw, tw, Mat.Roof);
-                }
+                int ti = 0; double bestT = -1e9; for (int i = 0; i < n; i++) { double sc = -V2.Dot((ring[i] - CitadelAt).Norm, (CitadelAt - Eye).Norm) + rc.Range(0, 0.3); if (sc > bestT) { bestT = sc; ti = i; } }
+                var at = ring[ti] - (ring[ti] - CitadelAt).Norm * 2.5; var d = new V2(Math.Cos(rc.Range(0, 3.14)), Math.Sin(rc.Range(0, 3.14))); var lean = new V2(windX, windY) * rc.Range(0.5, 0.8);
+                double y = Height(at) - 2, tw = rc.Range(3.2, 4.0), h1 = rc.Range(5, 6.5), h2 = h1 + rc.Range(3.5, 5), h3 = h2 + rc.Range(2, 3.5);
+                Block(mb, "ashlar", at, d, y, y + h1, tw + 0.7, tw + 0.7, tw, tw);
+                Block(mb, "ashlar", at + lean, d, y + h1, y + h2, tw * 0.97, tw * 0.97, tw * 0.9, tw * 0.9);
+                Block(mb, "ashlar", at + lean * 2 + d * (tw * 0.4), d, y + h2, y + h3, tw * 0.45, tw * 0.85, tw * 0.3, tw * 0.7);   // one broken corner stands higher
+                green.Add(V3.Plan(at + lean * 2 - d * (tw * 0.4), y + h2 - 0.3));
             }
-            // ---- terraces ----
-            var back = view * (-Ry * 0.19);   // the terraces crowd the front, so the halls stand over the wall as the street sees it
-            List<V2> Scaled(double k, V2 shift) { var l = new List<V2>(); for (int i = 0; i < n; i += 2) l.Add(CitadelAt + shift + (ring[i] - CitadelAt) * k); return l; }
-            double y1t = top + rc.Range(10.0, 11.0), y2t = y1t + rc.Range(7.0, 8.0);
-            var b1 = Scaled(0.64, back); var b2 = Scaled(0.35, back * 1.6);
-            var t1 = Platform(mb, b1, top - 2, y1t, 1.0, Mat.Roof);
-            var t2 = Platform(mb, b2, y1t - 1, y2t, 0.8, Mat.Roof);
-            // ---- the great hall on the upper terrace, porch toward the town ----
-            var hallAt = Geo.Centroid(t2) + view * 2; var face = (view * -1 + tang * rc.Range(-0.25, 0.25)).Norm;
-            GreatHall(mb, hallAt, face, y2t, rc);
-            // ---- halls: round the lower court and on the first terrace ----
-            var placed = new List<(V2 p, double rad)> { (hallAt, 24) };
-            // a long colonnade on the first terrace's front edge, below the great hall
-            var stoaAt = Geo.Centroid(t1) - view * (Ry * 0.64 * 0.94 - 6) + tang * rc.Range(-12, 12);
-            Stoa(mb, stoaAt, view * -1, y1t, rc.Range(34, 44)); placed.Add((stoaAt, 20));
-            void Halls(int count, double e0, double e1, double y, double insideOf, bool two, List<V2> keepOff)
+            // ---- standing stones on the brow toward the town; stubby columns of something roofless further in ----
+            var brow = CitadelAt - (CitadelAt - Eye).Norm * (Ry * 0.45) + tang * rc.Range(-25, 25);
+            StoneRing(land, brow, Height, rc);
+            var court = CitadelAt + tang * rc.Range(-50, 50) + view * rc.Range(-10, 10); var cd = new V2(Math.Cos(rc.Range(0, 3.14)), Math.Sin(rc.Range(0, 3.14)));
+            for (int k = 0; k < 5; k++)
             {
-                for (int k = 0, tries = 0; k < count && tries < count * 30; tries++)
+                if (rc.Chance(0.3)) continue;
+                var q = court + cd * ((k - 2) * 3.1) + cd.Perp * rc.Range(-0.3, 0.3); Column(mb, new V3(q.X, Height(q) - 0.2, q.Y), rc.Range(1.6, 3.8), 0.5, "ashlar");
+            }
+            // ---- wind-bent trees on the edge ----
+            for (int k = 0; k < 7; k++) { var q = CragPoint(rc.Range(-Math.PI, Math.PI), rc.Range(0.55, 0.93)); WindTree(mb, new V3(q.X, Height(q) - 0.2, q.Y), rc); }
+            // ---- a worn stair cut up the landward face, wandering with the rock ----
+            {
+                double a = gateAng + rc.Range(-0.2, 0.2), e = 2.3, turn = (rc.Chance(0.5) ? 1 : -1) * 0.004;
+                for (int k = 0; k < 900 && e > 0.97; k++)
                 {
-                    double a = rc.Range(-Math.PI, Math.PI), e = rc.Range(e0, e1); var p = CragPoint(a, e) + back * insideOf;
-                    double w = rc.Range(8, 15), d = rc.Range(5.5, 8.5), h = two && rc.Chance(0.7) ? rc.Range(6.8, 8.6) : rc.Range(4.2, 5.2);
-                    bool gateWay = Math.Abs(AngDiff(a, gateAng)) < 0.35 && insideOf == 0;
-                    bool clash = gateWay;
-                    for (int q = 0; q < keepOff.Count && !clash; q++) if (Geo.Inside(keepOff, p) || Geo.SegDist(p, keepOff[q], keepOff[(q + 1) % keepOff.Count], out _) < Math.Max(w, d) * 0.55) clash = true;
-                    foreach (var q in placed) if ((q.p - p).Len < q.rad + Math.Max(w, d) * 0.62) clash = true;
-                    if (clash) continue;
-                    // long side along the wall, door to the court
-                    var outward = (p - CitadelAt - back * insideOf).Norm; var f = (outward * -1 + outward.Perp * rc.Range(-0.2, 0.2)).Norm;
-                    Hall(mb, p, f, w, d, y, h, rc, h > 5.5 ? 2 : 1);
-                    placed.Add((p, Math.Max(w, d) * 0.62)); k++;
+                    var q = CragPoint(a, e); var q2 = CragPoint(a + turn, e - 0.004); var d = (q2 - q).Norm; double y = Height(q);
+                    if (k % 2 == 0) Block(mb, Mat.Stone, q, d, y - 0.6, y + 0.1, 0.5, rc.Range(0.7, 1.1), 0.45, rc.Range(0.65, 0.95));
+                    a += turn * (1 + 0.6 * Math.Sin(k * 0.05)); e -= 0.004 * Math.Max(0.25, 1.4 - 2.2 * (1 - Normal(q, y, 0.8).Y));   // slower where it is steep: the stair slants across the face
+                    if (k % 140 == 139) turn = -turn;
                 }
             }
-            Halls(22, 0.72, 0.80, top, 0, true, b1);
-            Halls(9, 0.42, 0.54, y1t, 1, true, b2);
+            // ---- overgrown: on the broken wall, in the hollow of the platform, on the ledges of the cliff ----
+            for (int k = 0; k < 620; k++)
+            {
+                var q = CragPoint(rc.Range(-Math.PI, Math.PI), rc.Range(0.3, 1.7)); double e = CragE(q, out _), h = Height(q);
+                if (e > 0.99 && 1 - Normal(q, h, 0.8).Y > 0.36 || nz.At(q.X / 26 + 5, q.Y / 26) < 0.42) continue;   // in drifts; ledges, never the sheer faces
+                green.Add(new V3(q.X, h - 0.2, q.Y));
+            }
+            foreach (var g in green)
+            {
+                double eyeD = (new V2(g.X, g.Z) - Eye).Len; Bush(land, g, rc.Range(0.8, 1.9), rc.Next() * 0.6, rc.Range(0, 6.28), true, rc, eyeD);
+                if (rc.Chance(0.5)) Bush(land, g + new V3(rc.Range(-1.5, 1.5), -0.2, rc.Range(-1.5, 1.5)), rc.Range(0.6, 1.3), rc.Next() * 0.6, rc.Range(0, 6.28), true, rc, eyeD);
+            }
             mb.Weights = keep;
         }
 
+        /// A tree the wind has bent: the trunk leans and curves downwind, the crown is swept out flat behind it.
+        void WindTree(MeshBuilder mb, V3 at, Rng r)
+        {
+            var bark = mb.Of(Mat.Bark); var wind = new V3(windX, 0, windY); var cross = new V3(-windY, 0, windX); int ns = 7, nc = 5, i0 = bark.P.Count;
+            double h = r.Range(2.6, 4.4), bend = r.Range(0.5, 1.0), r0 = r.Range(0.16, 0.26); V3 tip = at;
+            for (int j = 0; j <= ns; j++)
+            {
+                double t = j / (double)ns; var ctr = at + Up * (h * t * (1 - 0.25 * t * bend)) + wind * (h * bend * t * t * 0.9) + cross * (0.18 * Math.Sin(t * 5 + bend * 9));
+                tip = ctr; double rad = r0 * (1 - 0.72 * t);
+                for (int k = 0; k < nc; k++) { double a = 2 * Math.PI * k / nc; var o = wind * (Math.Cos(a) * rad) + cross * (Math.Sin(a) * rad); bark.P.Add(ctr + o); bark.N.Add(o.Norm); bark.UV.Add(new V2(k * 0.2, ctr.Y)); bark.W.Add(new V3(0, 0, 0)); }
+            }
+            for (int j = 0; j < ns; j++) for (int k = 0; k < nc; k++)
+                {
+                    int k2 = (k + 1) % nc, q = i0 + j * nc + k, q2 = i0 + j * nc + k2, u = q + nc, u2 = q2 + nc;
+                    bark.Tri.Add(q); bark.Tri.Add(q2); bark.Tri.Add(u2); bark.Tri.Add(q); bark.Tri.Add(u2); bark.Tri.Add(u);
+                    bark.Tri.Add(q); bark.Tri.Add(u2); bark.Tri.Add(q2); bark.Tri.Add(q); bark.Tri.Add(u); bark.Tri.Add(u2);
+                }
+            var land = mb.Of("land"); double eyeD = (new V2(at.X, at.Z) - Eye).Len; int lumps = 5 + r.Int(4);
+            for (int k = 0; k < lumps; k++)
+            {
+                double along = r.Range(-0.3, 2.8) * (0.6 + bend * 0.6);
+                Bush(land, tip + wind * along + cross * r.Range(-0.9, 0.9) + Up * (r.Range(-0.5, 0.25) - 0.12 * along), r.Range(0.55, 1.0) * (1 - 0.15 * along / 3), r.Range(0.05, 0.4), r.Range(0, 6.28), true, r, eyeD);
+            }
+        }
+
         /// One run of the ring wall: battered outside, upright inside, with a breastwork along its outer edge.
-        void WallRun(MeshBuilder mb, V2 a, V2 b, V2 o, double yt)
+        void WallRun(MeshBuilder mb, V2 a, V2 b, V2 o, double yt, bool breastwork = true)
         {
             double th = 1.7; V2 fa = a + o * th, fb = b + o * th;
             double ya = Math.Min(Height(fa + o * 3), Height(a)) - 4, yb = Math.Min(Height(fb + o * 3), Height(b)) - 4;
@@ -617,7 +636,7 @@ namespace Tekton
             Q(mb, "ashlar", V3.Plan(a - o * th, ya), V3.Plan(ba, ya), V3.Plan(fa, yt), V3.Plan(a - o * th, yt), along * -1);
             Q(mb, "ashlar", V3.Plan(b - o * th, yb), V3.Plan(bb, yb), V3.Plan(fb, yt), V3.Plan(b - o * th, yt), along);
             var mid = V2.Lerp(fa, fb, 0.5) - o * 0.45;
-            Block(mb, "ashlar", mid, (b - a).Norm, yt, yt + 1.15, (b - a).Len / 2, 0.45, (b - a).Len / 2, 0.4);
+            if (breastwork) Block(mb, "ashlar", mid, (b - a).Norm, yt, yt + 1.15, (b - a).Len / 2, 0.45, (b - a).Len / 2, 0.4);
         }
 
         /// The gate: two towers standing forward of the wall, a deep passage under a great lintel, and
