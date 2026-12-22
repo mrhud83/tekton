@@ -260,7 +260,7 @@ namespace Tekton
             var rr = Rng.For(cx.Site.B.Id, cx.Seed, Purpose.Structure, 7000 + (int)(Rng.Hash($"{b.C.X:0.0}|{b.C.Y:0.0}") % 900));
             int pick = rr.Int(10);
             var sp = new RoofSpec { Stuff = roof != Thatch ? RoofStuff.Turf : pick < 5 ? RoofStuff.OldThatch : pick < 7 ? RoofStuff.FreshThatch : pick < 9 ? RoofStuff.Shingle : RoofStuff.Fallen,
-                Ridge = pick % 3 == 0 ? RidgeKind.HalfHipped : pick % 3 == 1 ? RidgeKind.Gabled : RidgeKind.Hipped, Pitch = Math.Max(0.6, sl * 1.15), WallTop = ye, Level = cx.Far ? 0 : 1, MaxRise = rise * 1.25 + 0.3, WallWeight = new V3(1, 0.25, 0.35) };
+                Ridge = pick % 3 == 0 ? RidgeKind.HalfHipped : pick % 3 == 1 ? RidgeKind.Gabled : RidgeKind.Hipped, Pitch = Math.Max(0.6, sl * 1.15), WallTop = ye, Level = cx.Far ? 0 : 1, MaxRise = rise * 1.25 + 0.3, WallWeight = new V3(1, 0.25, 0.35), Bound = cx.Site.B.Ring };
             Thatching.Build(mb, b.Corners(), sp, rr);
             mb.Weights = w0;
         }

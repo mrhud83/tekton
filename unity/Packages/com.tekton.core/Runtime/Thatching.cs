@@ -22,6 +22,10 @@ namespace Tekton
         /// Weights for the wall that fills a gable or the high side of a lean-to.
         public V3 WallWeight = new V3(0, 0.2, 0.4);
         public double MaxRise = 3.3;
+        /// If set, nothing of the roof may pass this outline: eaves end flush with it (a civic building keeps to its footprint).
+        public IList<V2> Bound;
+        /// The whole building's outline, where the roof covers only a part of it: the eave's reach is measured from this.
+        public IList<V2> Footprint;
     }
 
     public sealed class RoofOut
@@ -42,7 +46,7 @@ namespace Tekton
         public static RoofOut Build(MeshBuilder mb, IList<V2> ring0, RoofSpec s, Rng r)
         {
             var res = new RoofOut(); var ring = Geo.Ccw(ring0); int n = ring.Count;
-            if (Environment.GetEnvironmentVariable("TEKTON_ROOFLOG") != null) Console.Error.WriteLine($"ROOF {s.Stuff} {s.Ridge} lv{s.Level} tris {mb.Triangles}");
+            var began = new Dictionary<string, (int p, int t)>(); foreach (var kv in mb.Parts) began[kv.Key] = (kv.Value.P.Count, kv.Value.Tri.Count);
             var nz = new ValueNoise(r.NextU());
             bool thatch = s.Stuff == RoofStuff.FreshThatch || s.Stuff == RoofStuff.OldThatch || s.Stuff == RoofStuff.Fallen || s.Stuff == RoofStuff.HomeThatch;
             bool turf = s.Stuff == RoofStuff.Turf; int lv = s.Level;
@@ -126,6 +130,7 @@ namespace Tekton
             // ---- the surface: a grid in the roof's frame; points outside are drawn in to the rounded edge
             double cell = lv >= 2 ? 0.11 : lv == 1 ? 0.26 : Math.Max(1.5, width * 0.34);
             double a0 = s0 - over - 0.05, b0 = t0 - over - 0.05; int nu = Math.Max(2, (int)Math.Ceiling((s1 - s0 + 2 * over + 0.1) / cell)), nv = Math.Max(2, (int)Math.Ceiling((t1 - t0 + 2 * over + 0.1) / cell));
+            if (lv == 0) { nu += nu & 1; nv += nv & 1; }   // a far roof keeps a row of points on its centre line, so its ridge is not cut off
             double du = (s1 - s0 + 2 * over + 0.1) / nu, dv = (t1 - t0 + 2 * over + 0.1) / nv;
             var P = new V2[(nu + 1) * (nv + 1)]; var inside = new bool[P.Length]; var Y = new double[P.Length]; var N3 = new V3[P.Length]; var Cc = new double[P.Length]; var E = new double[P.Length]; var ready = new bool[P.Length];
             int Ix(int i, int j) => j * (nu + 1) + i;
@@ -134,20 +139,36 @@ namespace Tekton
                     var p = ax * (a0 + i * du + (lv > 0 ? (nz.At(i * 7.3, j * 5.1) - 0.5) * du * 0.4 : 0)) + cr * (b0 + j * dv + (lv > 0 ? (nz.At(i * 3.7 + 50, j * 9.1) - 0.5) * dv * 0.4 : 0));
                     double sd = Sd(p, out _, out var near);
                     // the eave wanders in and out, so no stretch of it is straight
-                    double wander = lv == 0 ? 0 : (nz.At(p.X * 1.3 + 31, p.Y * 1.3) - 0.5) * 0.2 + (nz.At(p.X * 4.1, p.Y * 4.1 + 31) - 0.5) * 0.07;
+                    double wander = lv == 0 ? 0 : Math.Min(0.04, (nz.At(p.X * 1.3 + 31, p.Y * 1.3) - 0.5) * 0.24 - 0.03 + (nz.At(p.X * 4.1, p.Y * 4.1 + 31) - 0.5) * 0.07);
                     if (sd + rr + Math.Min(0, wander) > 0.02) inside[Ix(i, j)] = true;
                     else { var o = p - near; if (sd > 0) o = o * -1; p = o.Len > 1e-6 ? near + o.Norm * Math.Max(0.05, rr + wander) : near; }
+                    var lim = s.Footprint ?? ring; int ln = lim.Count;
+                    if (!Geo.Inside(lim, p))
+                    {
+                        // at a sharp corner the offset outline runs out too far: no eave reaches more than its overhang
+                        double rd = 1e9; V2 rn = p;
+                        for (int q = 0; q < ln; q++) { double dd = Geo.SegDist(p, lim[q], lim[(q + 1) % ln], out double rt); if (dd < rd) { rd = dd; rn = V2.Lerp(lim[q], lim[(q + 1) % ln], rt); } }
+                        if (rd > over + 0.06) p = rn + (p - rn).Norm * (over + 0.06);
+                    }
+                    if (s.Bound != null && !Geo.Inside(s.Bound, p))
+                    {
+                        double bd = 1e9; V2 bn = p;
+                        for (int q = 0; q < s.Bound.Count; q++) { var ba = s.Bound[q]; var bb = s.Bound[(q + 1) % s.Bound.Count]; double dd = Geo.SegDist(p, ba, bb, out double bt); if (dd < bd) { bd = dd; bn = V2.Lerp(ba, bb, bt); } }
+                        p = bn;
+                    }
                     P[Ix(i, j)] = p;
                 }
             void Ready(int k) { if (ready[k]) return; ready[k] = true; var p = P[k]; Y[k] = Top(p); N3[k] = NormalAt(p); Cc[k] = Course(p); E[k] = Math.Min(Run(p), R); }
             var part = mb.Of(mat); var edges = new Dictionary<long, (int a, int b, int c, int count)>();
             var strands = lv >= 1 && thatch ? mb.Of(Straw) : null; var rs = new Rng(r.NextU());
             double courseDensity = lv >= 2 ? 520 : 12, eaveDensity = lv >= 2 ? 2300 : 150, strandW = lv >= 2 ? 0.011 : 0.026;
+            bool Free(V3 q, double margin = 0) { if (s.Bound == null) return true; var q2 = new V2(q.X, q.Z); if (!Geo.Inside(s.Bound, q2)) return false; if (margin > 0) for (int k = 0; k < s.Bound.Count; k++) if (Geo.SegDist(q2, s.Bound[k], s.Bound[(k + 1) % s.Bound.Count], out _) < margin) return false; return true; }
             V3 Wt(int k) => new V3(C01(E[k] / R), C01(1 - E[k] / 0.7) * 0.6, tone);
             void Strand(V3 b, V3 dir, V3 nrm, double len, double w)
             {
                 var side = V3.Cross(nrm, dir); if (side.Len < 1e-6) return; side = side.Norm * (w / 2);
                 int i0 = strands.P.Count; var tip = b + dir * len; double tn = rs.Next();
+                if (s.Bound != null && (!Free(tip, 0.02) || !Free(b, 0.02))) return;
                 strands.P.Add(b - side); strands.P.Add(b + side); strands.P.Add(tip);
                 for (int k = 0; k < 3; k++) { strands.N.Add(nrm); strands.UV.Add(new V2(tn, k == 2 ? 1 : 0)); strands.W.Add(new V3(tn, k == 2 ? 1 : 0, tone)); }
                 if (V3.Dot(V3.Cross(b + side - (b - side), tip - (b - side)), nrm) >= 0) { strands.Tri.Add(i0); strands.Tri.Add(i0 + 1); strands.Tri.Add(i0 + 2); }
@@ -163,7 +184,10 @@ namespace Tekton
                 Sd(cen, out int ei, out _);
                 int i0 = part.P.Count;
                 var ids = new[] { ia, ib, ic }; var v3 = new V3[3];
-                for (int k = 0; k < 3; k++) { int q = ids[k]; v3[k] = V3.Plan(P[q], Y[q]); part.P.Add(v3[k]); part.N.Add(N3[q]); part.UV.Add(new V2(V2.Dot(P[q], eDir[ei]) + eOff[ei], Cc[q])); part.W.Add(Wt(q)); }
+                for (int k = 0; k < 3; k++) v3[k] = V3.Plan(P[ids[k]], Y[ids[k]]);
+                var gn = V3.Cross(v3[1] - v3[0], v3[2] - v3[0]); if (gn.Len < 1e-7) return; if (gn.Y < 0) gn = gn * -1; gn = gn.Norm;
+                bool steep = V3.Dot(gn, (N3[ia] + N3[ib] + N3[ic]).Norm) < 0.15;   // a sliver at the drawn-in edge: its own face normal, so winding and normals agree
+                for (int k = 0; k < 3; k++) { int q = ids[k]; part.P.Add(v3[k]); part.N.Add(steep ? gn : N3[q]); part.UV.Add(new V2(V2.Dot(P[q], eDir[ei]) + eOff[ei], Cc[q])); part.W.Add(Wt(q)); }
                 if (V3.Cross(v3[1] - v3[0], v3[2] - v3[0]).Y >= 0) { part.Tri.Add(i0); part.Tri.Add(i0 + 1); part.Tri.Add(i0 + 2); } else { part.Tri.Add(i0); part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 1); }
                 for (int k = 0; k < 3; k++)
                 {
@@ -202,24 +226,45 @@ namespace Tekton
             {
                 var (ia, ib, ic, count) = kv.Value; if (count != 1) continue;
                 var pa = P[ia]; var pb = P[ib]; var d2 = pb - pa; if (d2.Len < 1e-4) continue;
-                var o2 = new V2(d2.Y, -d2.X).Norm; if (V2.Dot(o2, P[ic] - pa) > 0) o2 = o2 * -1;
+                var o2 = new V2(d2.Y, -d2.X).Norm; var mid2 = V2.Lerp(pa, pb, 0.5);
+                // outward is where the roof is not: away from the triangle, or, for a sliver, away from the outline's inside
+                double side2 = V2.Dot(o2, P[ic] - pa); if (Math.Abs(side2) > 0.02 ? side2 > 0 : Sd(mid2 + o2 * 0.05, out _, out _) > Sd(mid2 - o2 * 0.05, out _, out _)) o2 = o2 * -1;
                 bool atHole = holeR > 0 && (pa - hole).Len < holeR * 1.6 && Sd(pa, out _, out _) + rr > 0.25;
                 var o3 = V3.Plan(o2, 0); V3 ta = V3.Plan(pa, Y[ia]), tb = V3.Plan(pb, Y[ib]);
                 double tha = thick * (0.75 + 0.5 * nz.At(pa.X * 2.3 + 5, pa.Y * 2.3)), thb = thick * (0.75 + 0.5 * nz.At(pb.X * 2.3 + 5, pb.Y * 2.3));
                 double under = thatch ? 0.1 : turf ? 0.04 : 0;
                 V3 la = ta - Up * tha - o3 * under, lb = tb - Up * thb - o3 * under;
-                var w1 = new V3(0, 1, tone); int i0 = part.P.Count; var fn = (o3 + Up * (under > 0 ? -0.25 : 0)).Norm;
-                foreach (var p in new[] { la, lb, tb, ta }) { part.P.Add(p); part.N.Add(fn); part.UV.Add(new V2(p.X * 0.6 + p.Z * 0.8, p.Y)); part.W.Add(w1); }
-                bool ccw = V3.Dot(V3.Cross(lb - la, ta - la), fn) >= 0;
-                if (ccw) { part.Tri.Add(i0); part.Tri.Add(i0 + 1); part.Tri.Add(i0 + 2); part.Tri.Add(i0); part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 3); }
-                else { part.Tri.Add(i0); part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 1); part.Tri.Add(i0); part.Tri.Add(i0 + 3); part.Tri.Add(i0 + 2); }
+                if (!Free(la)) la = ta - Up * tha; if (!Free(lb)) lb = tb - Up * thb;
+                var w1 = new V3(0, 1, tone); var fn = (o3 + Up * (under > 0 ? -0.25 : 0)).Norm;
+                foreach (var (t0v, t1v, t2v) in new[] { (la, lb, tb), (la, tb, ta) })
+                {
+                    // each triangle of the cut face is wound for itself, so a twisted stretch never shows its back
+                    var tn = V3.Cross(t1v - t0v, t2v - t0v); if (tn.Len < 1e-6) continue; bool swap = V3.Dot(tn, fn) < 0;
+                    int j0 = part.P.Count; foreach (var q in swap ? new[] { t0v, t2v, t1v } : new[] { t0v, t1v, t2v }) { part.P.Add(q); part.N.Add(fn); part.UV.Add(new V2(q.X * 0.6 + q.Z * 0.8, q.Y)); part.W.Add(w1); }
+                    part.Tri.Add(j0); part.Tri.Add(j0 + 1); part.Tri.Add(j0 + 2);
+                }
                 if (lv >= 1 && !atHole)
                 {
                     // the underside, back to the wall
-                    V2 qa = pa - o2 * (over + 0.1), qb = pb - o2 * (over + 0.1);
+                    // the wall head under this stretch of eave: the nearest point of the outline, a hand's width further in
+                    V2 Wall(V2 p)
+                    {
+                        if (Geo.Inside(ring, p)) return p; double wd = 1e9; V2 wn = p;
+                        for (int q = 0; q < n; q++) { double dd = Geo.SegDist(p, ring[q], ring[(q + 1) % n], out double wt); if (dd < wd) { wd = dd; wn = V2.Lerp(ring[q], ring[(q + 1) % n], wt); } }
+                        return wn + (wn - p).Norm * 0.1;
+                    }
+                    V2 qa = Wall(pa), qb = Wall(pb);
                     V3 ua = V3.Plan(qa, Math.Max(s.WallTop - 0.02, Smooth(qa) - thick)), ub = V3.Plan(qb, Math.Max(s.WallTop - 0.02, Smooth(qb) - thick));
                     var saved = mb.Weights; mb.Weights = p => new V3(0, 0.8, tone);
-                    House.QuadN(mb, mat, la, lb, ub, ua, Up * -1); mb.Weights = saved;
+                    if (Free(ua) && Free(ub) && Free(la) && Free(lb) && (qa - pa).Len > 0.08 && (qb - pb).Len > 0.08)
+                        foreach (var (t0v, t1v, t2v) in new[] { (la, lb, ub), (la, ub, ua) })
+                        {
+                            // two triangles, each facing down by itself: at a corner the strip can twist
+                            var tn = V3.Cross(t1v - t0v, t2v - t0v); if (tn.Len < 1e-6) continue; bool swap = tn.Y > 0; if (swap) tn = tn * -1; tn = tn.Norm;
+                            int j0 = part.P.Count; foreach (var q in swap ? new[] { t0v, t2v, t1v } : new[] { t0v, t1v, t2v }) { part.P.Add(q); part.N.Add(tn); part.UV.Add(new V2(q.X * 0.6 + q.Z * 0.8, q.Y)); part.W.Add(new V3(0, 0.8, tone)); }
+                            part.Tri.Add(j0); part.Tri.Add(j0 + 1); part.Tri.Add(j0 + 2);
+                        }
+                    mb.Weights = saved;
                 }
                 if (strands != null && !atHole)
                 {
@@ -248,7 +293,15 @@ namespace Tekton
                     for (int k = 0; k < m; k++)
                     {
                         var q0 = V2.Lerp(a, b, (double)k / m); var q1 = V2.Lerp(a, b, (double)(k + 1) / m);
-                        House.GridOut(mb, Mat.Wall, V3.Plan(q0, s.WallTop - 0.06), V3.Plan(q1, s.WallTop - 0.06), V3.Plan(q1, Under(q1)), V3.Plan(q0, Under(q0)), o3, lv == 0 ? 1e9 : 0.45);
+                        double gy = s.WallTop - 0.06, gh0 = Under(q0) - gy, gh1 = Under(q1) - gy; if (gh0 < 0.02 && gh1 < 0.02) continue;
+                        V3 g0 = V3.Plan(q0, gy), g1 = V3.Plan(q1, gy);
+                        if (gh0 < 0.02 || gh1 < 0.02)
+                        {
+                            // where the roof comes down to the wall head the filling ends in a point
+                            var apex = gh0 < 0.02 ? V3.Plan(q1, gy + gh1) : V3.Plan(q0, gy + gh0);
+                            if (V3.Dot(V3.Cross(g1 - g0, apex - g0), o3) >= 0) mb.Tri(Mat.Wall, g0, g1, apex); else mb.Tri(Mat.Wall, g0, apex, g1);
+                        }
+                        else House.GridOut(mb, Mat.Wall, g0, g1, V3.Plan(q1, gy + gh1), V3.Plan(q0, gy + gh0), o3, lv == 0 ? 1e9 : 0.45);
                     }
                 }
                 mb.Weights = saved;
@@ -288,7 +341,7 @@ namespace Tekton
                     // a driftwood pole along the ridge and stones to hold the boards down
                     for (int k = 0; k + 1 < res.Ridge.Count; k++) Props.Bar(mb, Mat.Timber, res.Ridge[k] + Up * 0.05, res.Ridge[k + 1] + Up * 0.05, 0.05);
                     int ns = 5 + r.Int(6);
-                    for (int k = 0; k < ns; k++) { var p = ax * r.Range(s0, s1) + cr * r.Range(t0, t1); if (Sd(p, out _, out _) + rr > 0.3) Props.Rock(mb, On(p, 0.02), r.Range(0.12, 0.24), r, 7, 4, 0.25, 0.6); }
+                    for (int k = 0; k < ns; k++) { var p = ax * r.Range(s0, s1) + cr * r.Range(t0, t1); if (Sd(p, out _, out _) + rr > 0.3 && Free(V3.Plan(p, 0), 0.4)) { var gn = NormalAt(p); var gt = V3.Cross(gn, V3.Plan(cr, 0)).Norm; House.Block(mb, Mat.Stone, On(p, 0.06), gt, gn, V3.Cross(gt, gn), r.Range(0.1, 0.2), r.Range(0.05, 0.09), r.Range(0.08, 0.16), r, 0.03, 0.02); } }
                 }
                 mb.Weights = w0;
             }
@@ -306,6 +359,7 @@ namespace Tekton
                     foreach (var end in new[] { pts[0], pts[pts.Count - 1] })
                     {
                         var outw = new V3(end.X - res.Peak.X, 0, end.Z - res.Peak.Z).Norm; var hang = end - Up * r.Range(0.3, 0.55) + outw * 0.1;
+                        if (!Free(hang, 0.2)) continue;
                         Props.Bar(mb, Mat.Reed, end, hang, 0.011);
                         House.Block(mb, Mat.Stone, hang - Up * 0.07, V3.Plan(ax, 0), Up, V3.Plan(cr, 0), r.Range(0.06, 0.09), r.Range(0.07, 0.1), r.Range(0.05, 0.08), r, 0.018, 0.01);
                     }
@@ -329,7 +383,7 @@ namespace Tekton
                     for (int q = 0; q < tufts; q++)
                     {
                         double ang = r.Range(0, 2 * Math.PI), rad = Math.Abs(r.Range(-1, 1) + r.Range(-1, 1)) * 0.45; var p = at + new V2(Math.Cos(ang), Math.Sin(ang)) * rad;
-                        if (Sd(p, out _, out _) + rr < 0.12 || InHole(p)) continue;
+                        if (Sd(p, out _, out _) + rr < 0.12 || InHole(p) || !Free(V3.Plan(p, 0), 0.75)) continue;
                         Plants.Tuft(mb, V3.Plan(p, Top(p) - 0.015), r.Range(0.07, turf ? 0.3 : 0.2), r, lv >= 2 ? 0.5 : 0.12);
                     }
                 }
@@ -371,7 +425,43 @@ namespace Tekton
                 for (int k = 0; k < 8; k++) { double a1 = k * Math.PI / 4, a2 = (k + 1) * Math.PI / 4; mb.Tri(Mat.Dark, top, top + new V3(Math.Cos(a2), 0, Math.Sin(a2)) * 0.2, top + new V3(Math.Cos(a1), 0, Math.Sin(a1)) * 0.2); }
                 res.Smoke = top + Up * 0.1; mb.Weights = w0;
             }
+            Tidy(mb, began, s.Bound);
             return res;
+        }
+
+        /// Last pass over what this roof added: a triangle wound against its own normals is turned, and where the roof
+        /// must keep to an outline, any dressing that would pass it (a rope end, a grass blade) is left off.
+        static void Tidy(MeshBuilder mb, Dictionary<string, (int p, int t)> began, IList<V2> bound)
+        {
+            foreach (var kv in mb.Parts)
+            {
+                var part = kv.Value; began.TryGetValue(kv.Key, out var b0);
+                bool Out(V3 q) { var q2 = new V2(q.X, q.Z); if (Geo.Inside(bound, q2)) return false; for (int k = 0; k < bound.Count; k++) if (Geo.SegDist(q2, bound[k], bound[(k + 1) % bound.Count], out _) < 0.004) return false; return true; }
+                int w = b0.t;
+                for (int t = b0.t; t + 2 < part.Tri.Count; t += 3)
+                {
+                    int a = part.Tri[t], b = part.Tri[t + 1], c = part.Tri[t + 2];
+                    if (bound != null && (Out(part.P[a]) || Out(part.P[b]) || Out(part.P[c]))) continue;
+                    var g = V3.Cross(part.P[b] - part.P[a], part.P[c] - part.P[a]); var nn = part.N[a] + part.N[b] + part.N[c];
+                    if (kv.Key == Mat.Thatch || kv.Key == Shingle || kv.Key == Slab)
+                    {
+                        // a splinter thinner than a finger at the drawn-in edge has no sure facing: left out
+                        double e = Math.Max((part.P[b] - part.P[a]).Len, Math.Max((part.P[c] - part.P[b]).Len, (part.P[a] - part.P[c]).Len));
+                        if (g.Len < e * 0.04) continue;
+                    }
+                    if (V3.Dot(g, nn) < 0) { int x = b; b = c; c = x; }
+                    part.Tri[w] = a; part.Tri[w + 1] = b; part.Tri[w + 2] = c; w += 3;
+                }
+                if (w < part.Tri.Count) part.Tri.RemoveRange(w, part.Tri.Count - w);
+                if (bound == null) continue;
+                for (int i = b0.p; i < part.P.Count; i++)
+                {
+                    if (!Out(part.P[i])) continue;   // no longer part of any triangle: laid on the outline so nothing measures it outside
+                    var q2 = new V2(part.P[i].X, part.P[i].Z); double bd = 1e9; V2 bn = q2;
+                    for (int k = 0; k < bound.Count; k++) { double dd = Geo.SegDist(q2, bound[k], bound[(k + 1) % bound.Count], out double bt); if (dd < bd) { bd = dd; bn = V2.Lerp(bound[k], bound[(k + 1) % bound.Count], bt); } }
+                    part.P[i] = V3.Plan(bn, part.P[i].Y);
+                }
+            }
         }
     }
 }

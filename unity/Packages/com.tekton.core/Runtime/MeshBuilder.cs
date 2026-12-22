@@ -164,23 +164,25 @@ namespace Tekton
         /// "v x y z r g b"). Coordinates are written x east, y up, z = -north (a right-handed file).
         public void WriteObj(string file, V3 offset)
         {
-            var s = new StringBuilder(); var ci = CultureInfo.InvariantCulture; int baseV = 1;
+            // written out in pieces: a town near the home is more text than one string can hold
+            using var file1 = new StreamWriter(file); var s = new StringBuilder(); var ci = CultureInfo.InvariantCulture; int baseV = 1;
+            void Flush(bool force = false) { if (force || s.Length > (1 << 22)) { file1.Write(s.ToString()); s.Clear(); } }
             s.Append("# Tekton generated mesh\n");
             foreach (var kv in Parts)
             {
                 var p = kv.Value;
                 s.Append("o ").Append(kv.Key).Append('\n').Append("usemtl ").Append(kv.Key).Append('\n');
-                for (int i = 0; i < p.P.Count; i++) { var v = p.P[i] - offset; var w = p.W[i]; s.Append(string.Format(ci, "v {0:0.####} {1:0.####} {2:0.####} {3:0.###} {4:0.###} {5:0.###}\n", v.X, v.Y, -v.Z, w.X, w.Y, w.Z)); }
-                foreach (var t in p.UV) s.Append(string.Format(ci, "vt {0:0.####} {1:0.####}\n", t.X, t.Y));
+                for (int i = 0; i < p.P.Count; i++) { Flush(); var v = p.P[i] - offset; var w = p.W[i]; s.Append(string.Format(ci, "v {0:0.####} {1:0.####} {2:0.####} {3:0.###} {4:0.###} {5:0.###}\n", v.X, v.Y, -v.Z, w.X, w.Y, w.Z)); }
+                foreach (var t in p.UV) { Flush(); s.Append(string.Format(ci, "vt {0:0.####} {1:0.####}\n", t.X, t.Y)); }
                 for (int t = 0; t < p.Tri.Count; t += 3)
                 {
                     // the z flip mirrors the file, so the winding flips too
                     int a = p.Tri[t] + baseV, b = p.Tri[t + 2] + baseV, c = p.Tri[t + 1] + baseV;
-                    s.Append($"f {a}/{a} {b}/{b} {c}/{c}\n");
+                    s.Append($"f {a}/{a} {b}/{b} {c}/{c}\n"); Flush();
                 }
                 baseV += p.P.Count;
             }
-            File.WriteAllText(file, s.ToString());
+            Flush(true);
         }
     }
 }

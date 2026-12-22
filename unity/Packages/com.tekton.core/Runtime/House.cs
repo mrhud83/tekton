@@ -83,6 +83,8 @@ namespace Tekton
 
     public static class House
     {
+        /// Every material a roof surface is made of: the one list for anything that measures or finds roofs.
+        public static readonly string[] RoofMats = { Mat.Roof, Mat.Thatch, Thatching.Shingle, Thatching.Slab };
         /// The hearth of the home built last (the same as HouseResult.Hearth), for callers that hold no result.
         public static V3? HomeHearth;
 
@@ -243,7 +245,7 @@ namespace Tekton
                 if (cottage && !v.Open)
                 {
                     int vi = vols.IndexOf(v); var saved = mb.Weights;
-                    var ro = Thatching.Build(mb, v.Ring, RoofFor(look, v, vi, home, hp.Stones ? (home ? 2 : 1) : 1, look.Wall == WallStuff.Boulder || look.Wall == WallStuff.Rubble), Rng.For(b.Id, seed, Purpose.Structure, 950 + vi));
+                    var ro = Thatching.Build(mb, v.Ring, RoofFor(look, v, vi, home, hp.Stones ? (home ? 2 : 1) : 1, look.Wall == WallStuff.Boulder || look.Wall == WallStuff.Rubble, b.Ring), Rng.For(b.Id, seed, Purpose.Structure, 950 + vi));
                     mb.Weights = saved; if (ro.Smoke != null) res.Smoke = ro.Smoke;
                 }
                 if (home && !cottage && v == vols[0] && !v.Open)
@@ -752,6 +754,7 @@ namespace Tekton
             {
                 if (rubble == null) return 0;
                 double fv = rubble(Pt(u, v, 0));
+                if (fv >= 0.999) return fv;   // a wall of bare boulders was never rendered: no collar of lime round its openings, stones run to the jambs
                 foreach (var op in ops)
                 {
                     double du = Math.Max(0, Math.Max(op.U0 - u, u - op.U1)), dv = Math.Max(0, Math.Max(floor0 + op.V0 - v, v - (floor0 + op.V1)));
@@ -1255,7 +1258,7 @@ namespace Tekton
                         if (v.Floors == 2 && rs.Chance(0.7)) { double wu = Math.Min(e.Length - 0.6, u + rs.Range(1.2, 2.0)); QuadN(mb, Mat.Dark, P(wu - 0.25, floor0 + floorH + 1.0), P(wu + 0.25, floor0 + floorH + 1.0), P(wu + 0.25, floor0 + floorH + 1.6), P(wu - 0.25, floor0 + floorH + 1.6), o); }
                     }
                 }
-                if (!v.Open) Thatching.Build(mb, v.Ring, RoofFor(look, v, vols.IndexOf(v), home, 0, true), Rng.For(b.Id, seed, Purpose.Structure, 950 + vols.IndexOf(v)));
+                if (!v.Open) Thatching.Build(mb, v.Ring, RoofFor(look, v, vols.IndexOf(v), home, 0, true, b.Ring), Rng.For(b.Id, seed, Purpose.Structure, 950 + vols.IndexOf(v)));
             }
             mb.Weights = p => new V3(0, 0, 0);
             return look;
@@ -1324,9 +1327,9 @@ namespace Tekton
         }
 
         /// The roof of one volume: the house's own stuff and ridge on its main part; lesser parts differ again.
-        static RoofSpec RoofFor(HouseLook look, Volume v, int vi, bool home, int level, bool stoneGable)
+        static RoofSpec RoofFor(HouseLook look, Volume v, int vi, bool home, int level, bool stoneGable, IList<V2> footprint)
         {
-            var sp = new RoofSpec { Stuff = look.Roof, Ridge = look.Ridge, Pitch = look.Pitch, WallTop = v.Eave + v.Parapet, Level = level, Smoke = vi == 0 && (home || look.Roof != RoofStuff.Fallen && ((int)look.Wall + (int)look.Ridge) % 2 == 0), WallWeight = new V3(stoneGable ? 1 : 0, 0.25, stoneGable ? 0.35 : 0.4) };
+            var sp = new RoofSpec { Footprint = footprint, Stuff = look.Roof, Ridge = look.Ridge, Pitch = look.Pitch, WallTop = v.Eave + v.Parapet, Level = level, Smoke = vi == 0 && (home || look.Roof != RoofStuff.Fallen && ((int)look.Wall + (int)look.Ridge) % 2 == 0), WallWeight = new V3(stoneGable ? 1 : 0, 0.25, stoneGable ? 0.35 : 0.4) };
             if (vi > 0)
             {
                 sp.Ridge = home ? RidgeKind.LeanTo : (RidgeKind)(((int)look.Ridge + vi) % 5); sp.Pitch = look.Pitch * (vi % 2 == 1 ? 0.82 : 1.1);

@@ -30,8 +30,10 @@ namespace Tekton.Tests
             Assert.Equal(name.Split('-')[0], res.Kind);
             Assert.True(mb.Triangles > 200, "only " + mb.Triangles + " triangles");
             var ms = Checks.Mesh(mb);
-            Assert.Equal(0, ms.NaN); Assert.Equal(0, ms.BadIndex); Assert.Equal(0, ms.Flipped); Assert.Equal(0, ms.ZeroArea);
-            Assert.True(Checks.MaxOutside(mb, site.B.Ring) <= 0.01, $"{Checks.MaxOutside(mb, site.B.Ring):0.000} m outside the footprint");
+            string by = ""; foreach (var kv in ms.ZeroBy) by += $" zero {kv.Key} {kv.Value}"; foreach (var kv in ms.FlippedBy) by += $" flipped {kv.Key} {kv.Value}";
+            Assert.True(ms.NaN == 0 && ms.BadIndex == 0 && ms.Flipped == 0 && ms.ZeroArea == 0, $"nan {ms.NaN}, bad index {ms.BadIndex},{by}");
+            string outBy = ""; foreach (var k in mb.Parts.Keys) if (Checks.MaxOutside(mb, site.B.Ring, k) > 0.01) outBy += $" {k} {Checks.MaxOutside(mb, site.B.Ring, k):0.00}";
+            Assert.True(Checks.MaxOutside(mb, site.B.Ring) <= 0.01, $"{Checks.MaxOutside(mb, site.B.Ring):0.000} m outside the footprint:{outBy}");
             Assert.True(res.Doors.Count >= 1, "no entrance recorded");
             foreach (var d in res.Doors) Assert.True(Checks.Outside(site.B.Ring, new V2(d.at.X, d.at.Z)) <= 0.01);
         }
@@ -54,7 +56,10 @@ namespace Tekton.Tests
             if (near.mb.Parts.ContainsKey(Mat.Wall)) Assert.True(far.mb.Triangles < near.mb.Triangles * 0.8, "the far version is hardly lighter");
             double Top(MeshBuilder m) { double t = -1e9; foreach (var kv in m.Parts) foreach (var v in kv.Value.P) t = Math.Max(t, v.Y); return t; }
             // grand buildings settle through one smooth field, so a wall head's highest point can fall between the far version's corners
-            Assert.True(Math.Abs(Top(near.mb) - Top(far.mb)) <= (near.res.Variant == null ? 1e-6 : 0.03), $"tops differ: {Top(near.mb):0.000} and {Top(far.mb):0.000}");
+            // a pitched roof is the same roof near and far (Thatching.cs), but the near one carries its ridge dressing
+            // (spars, loose straw, grass) and a finer surface
+            bool pitched = false; foreach (var m in House.RoofMats) if (m != Mat.Roof && near.mb.Parts.ContainsKey(m)) pitched = true;
+            Assert.True(Math.Abs(Top(near.mb) - Top(far.mb)) <= (pitched ? 0.45 : near.res.Variant == null ? 1e-6 : 0.03), $"tops differ: {Top(near.mb):0.000} and {Top(far.mb):0.000}");
             Assert.True(Checks.MaxOutside(far.mb, far.site.B.Ring) <= 0.01);
         }
 
