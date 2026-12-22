@@ -111,11 +111,11 @@ namespace Tekton
             // ---------------------------------------------------------------- pine
             void Pine()
             {
-                double h = size, R0 = 0.05 * h * r.Range(0.8, 1.1);
+                double h = size, R0 = 0.034 * h * r.Range(0.85, 1.15);
                 double lean = r.Range(0.28, 0.5);
                 var d0 = (Up + wind * r.Range(0.02, 0.12) + Rand() * 0.05).Norm; var d1 = (Up + wind * lean * 2.0).Norm;
                 // the bole kinks once or twice, where old leaders were lost to a gale
-                var trunk = Grow(at - Up * 0.35, d0, d1, h * 0.92, R0, R0 * 0.3, 0.16, 0.035, wind * 0.012 + Up * 0.01, 0.75, 0, 0);
+                var trunk = Grow(at - Up * 0.35, d0, d1, h * 0.92, R0, R0 * 0.3, 0.16, 0.065, wind * 0.012 + Up * 0.01, 0.75, 0, 0);
                 int n = trunk.P.Count; double golden = r.Range(0, 6.28);
                 int tiers = 5 + r.Int(4);
                 for (int i = 0; i < tiers; i++)
@@ -337,7 +337,7 @@ namespace Tekton
                     acc += perTip; int n = (int)acc; acc -= n;
                     double shoot = r.Next();
                     // at a distance one big leaf stands for a whole spray, so it sits out where the spray would be
-                    double spread = (grow - 1) * len * 0.8;
+                    double spread = Math.Min(kind == TreeKind.Cypress ? 0.12 : 0.45, (grow - 1) * len * 0.5);
                     for (int i = 0; i < n; i++)
                     {
                         double s = tp.Size * grow * r.Range(0.75, 1.25);
