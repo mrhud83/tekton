@@ -15,13 +15,14 @@ using System.Collections.Generic;
 
 namespace Tekton
 {
-    public struct GroundSample { public double H, Track, Rut; public V3 W => new V3(Track, 1 - Track, Rut); }
+    /// Damp: off the track, where turf and moss hold (the shaded foot of a wall, hollows). It shares weight z with the wheel paths, which exist only on the track.
+    public struct GroundSample { public double H, Track, Rut, Damp; public V3 W => new V3(Track, 1 - Track, Math.Max(Rut, Damp * (1 - Track))); }
 
     public sealed class GroundField
     {
         readonly HeightField hf; readonly Slice slice; readonly Landscape land; readonly double R; readonly V2 c;
         readonly List<Street> streets = new List<Street>(); readonly List<double[]> cum = new List<double[]>(); readonly List<double> key = new List<double>();
-        readonly ValueNoise nz;
+        readonly ValueNoise nz; readonly V2 toSun;
         readonly List<(V2 a, V2 b)> walls = new List<(V2, V2)>();
         readonly Dictionary<long, List<int>> wallGrid = new Dictionary<long, List<int>>();
         const double WallCell = 4;
@@ -30,6 +31,7 @@ namespace Tekton
         {
             hf = plan.World.Height; this.slice = slice; this.land = land; R = radius; c = slice.Centre;
             nz = new ValueNoise(seed ^ 0x51ED);
+            double az = Math.Atan2(slice.Dir.Y, slice.Dir.X) - 55.0 * Math.PI / 180; toSun = new V2(Math.Cos(az), Math.Sin(az));   // as Town sets the sun
             foreach (var st in plan.World.Streets)
             {
                 if (Geo.LineDist(c, st.Line, out _, out _) > R + 60) continue;
@@ -110,13 +112,23 @@ namespace Tekton
             double dw = WallDist(p);
             cut *= 0.35 + 0.65 * Sm(dw / 1.5);
             double h = hf.At(p) - cut * 0.18 + dh + berm
-                + (1 - track) * ((nz.At(p.X * 0.33, p.Y * 0.33) - 0.5) * 0.16 + (nz.At(p.X * 1.1 + 17, p.Y * 1.1) - 0.5) * 0.06)
+                + (1 - track) * Sm(dw / 2.5) * (nz.At(p.X * 0.11 + 70, p.Y * 0.11) - 0.5) * 0.55   // rises and dips off the track, level at the walls
+                + (1 - track) * ((nz.At(p.X * 0.33, p.Y * 0.33) - 0.5) * 0.2 + (nz.At(p.X * 0.7 + 3, p.Y * 0.7 + 8) - 0.5) * 0.12 + (nz.At(p.X * 1.1 + 17, p.Y * 1.1) - 0.5) * 0.06)
                 + (nz.At(p.X * 3.1, p.Y * 3.1 + 5) - 0.5) * 0.014;
             // dirt and fallen render built up against the wall bases
             if (dw < 2) h += 0.11 * Math.Exp(-dw / 0.4) * (0.5 + nz.At(p.X * 0.8 + 5, p.Y * 0.8));
-            double edge = (p - c).Len, fade = Clamp01((edge - (R - 12)) / 12);
+            // towards the rim the worn ground eases into the land beyond, meets it, and in the last metre
+            // slips under it (the land starts at R - 1), so there is no step or gap between the two
+            double edge = (p - c).Len, fade = Sm((edge - (R - 14)) / 12);
             if (fade > 0) h = h * (1 - fade) + land.Height(p) * fade;
-            return new GroundSample { H = h, Track = track, Rut = rutW };
+            if (edge > R - 1.2) h -= 0.6 * Clamp01((edge - (R - 1.2)) / 1.5);
+            // damp ground: the foot of a wall on its shaded side, and the hollows between hummocks
+            double damp = 0;
+            if (dw < 2.5) { double ds = WallDist(p + toSun * 1.1); if (ds < dw) damp = Sm((dw - ds) / 0.8) * Sm((2.5 - dw) / 1.5); }
+            damp = Math.Max(damp, Sm((1.3 - dw) / 0.9) * Sm(nz.At(p.X * 0.5 + 21, p.Y * 0.5) * 3 - 1.1));   // clumps along any wall foot
+            damp = Math.Max(damp, Sm((0.45 - nz.At(p.X * 0.11 + 70, p.Y * 0.11)) / 0.12) * 0.9);   // the dips hold water
+            damp = Math.Max(damp, Sm((0.42 - nz.At(p.X * 0.33, p.Y * 0.33)) / 0.14) * Sm(nz.At(p.X * 0.06 + 40, p.Y * 0.06) * 2.4 - 0.9));
+            return new GroundSample { H = h, Track = track, Rut = rutW, Damp = damp * (1 - fade) };
         }
 
         /// Cells per metre for the 1 m cell whose centre is q: 8 on the hero carriageway, then 4, 2, 1.
@@ -135,7 +147,7 @@ namespace Tekton
             const int F = 8;   // finest steps per metre
             int n = (int)(2 * R); double x0 = c.X - R, y0 = c.Y - R;
             var sub = new int[n + 2, n + 2];
-            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) sub[i + 1, j + 1] = Sub(new V2(x0 + i + 0.5, y0 + j + 0.5));
+            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { var q = new V2(x0 + i + 0.5, y0 + j + 0.5); sub[i + 1, j + 1] = (q - c).Len > R + 0.8 ? 0 : Sub(q); }   // a disc: nothing beyond the rim
             var part = mb.Of(Mat.Ground); var index = new Dictionary<long, int>(); var cache = new Dictionary<long, GroundSample>();
             GroundSample True(int fx, int fy)
             {
@@ -143,7 +155,7 @@ namespace Tekton
                 if (!cache.TryGetValue(k, out var g)) cache[k] = g = At(new V2(x0 + fx / (double)F, y0 + fy / (double)F));
                 return g;
             }
-            GroundSample Mix(GroundSample a, GroundSample b, double t) => new GroundSample { H = a.H + (b.H - a.H) * t, Track = a.Track + (b.Track - a.Track) * t, Rut = a.Rut + (b.Rut - a.Rut) * t };
+            GroundSample Mix(GroundSample a, GroundSample b, double t) => new GroundSample { H = a.H + (b.H - a.H) * t, Track = a.Track + (b.Track - a.Track) * t, Rut = a.Rut + (b.Rut - a.Rut) * t, Damp = a.Damp + (b.Damp - a.Damp) * t };
             // a fine vertex on an edge shared with a coarser cell lies on that cell's straight edge
             GroundSample Snapped(int fx, int fy, int i, int j, int m)
             {
@@ -176,7 +188,7 @@ namespace Tekton
             int t0 = part.Tri.Count;
             for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
                 {
-                    int m = sub[i + 1, j + 1], step = F / m;
+                    int m = sub[i + 1, j + 1]; if (m == 0) continue; int step = F / m;
                     for (int b = 0; b < m; b++) for (int a = 0; a < m; a++)
                         {
                             int fx = i * F + a * step, fy = j * F + b * step;

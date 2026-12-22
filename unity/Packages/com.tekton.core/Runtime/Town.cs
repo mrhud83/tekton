@@ -75,7 +75,7 @@ namespace Tekton
             // the rest of the mapped town, simplified, out to the land's edge
             foreach (var b in plan.Near(c, 450))
                 if (!slice.Around.Contains(b) && (Geo.Centroid(b.Ring) - c).Len < 450 && !Civic.Far(mb, plan, plan.Site(b), seed)) House.Far(mb, plan, plan.Site(b), seed);
-            FarStreets(mb, plan, c, groundRadius - 6, Landscape.Town);
+            FarStreets(mb, plan, c, groundRadius - 3, Landscape.Town);
 
             // ---- ground and landscape ----
             var land = new Landscape(plan, slice, seed, groundRadius, sideSign);
@@ -137,21 +137,35 @@ namespace Tekton
             // mostly on the open side (the olive's), where the verge is wide
             for (double s = slice.S0 + rf.Range(1, 4); s < slice.S1 + 16; s += rf.Range(5, 9))
             {
-                int turn = rf.Chance(0.78) ? (int)-sideSign : (int)sideSign;
+                int turn = (int)-sideSign;   // the house fronts stay clear: only the doorstep there
                 var o = OnLine(s, turn * (hw + rf.Range(0.9, 2.2)));
                 BoulderAt(o, rf.Range(1.0, 1.7));
                 int more = 2 + rf.Int(3);
                 for (int q = 0; q < more; q++) { double a = rf.Range(0, 6.28); BoulderAt(o + new V2(Math.Cos(a), Math.Sin(a)) * rf.Range(1.2, 2.6), rf.Range(0.35, 0.8)); }
                 FlagCluster(mb, gf, OnLine(s + rf.Range(-1, 1), turn * (hw - rf.Range(0.2, 1.0))), slice.Dir, 2 + rf.Int(3), 1.4, rf, slice, flags);
             }
-            for (int k = 0; k < 26; k++)
-                BoulderAt(OnLine(rf.Range(slice.S0 - 20, slice.S1 + 20), (rf.Chance(0.5) ? 1 : -1) * (hw + rf.Range(0.2, 4.5))), rf.Range(0.3, 0.7));
+            for (int k = 0; k < 10; k++)
+                BoulderAt(OnLine(rf.Range(slice.S0 - 20, slice.S1 + 20), -sideSign * (hw + rf.Range(0.6, 6.5))), rf.Range(0.3, 0.7));
 
             // ---- planting and the stall ----
             var rv = Rng.For(st.Id, seed, Purpose.Vegetation);
             V2 olive = OnLine(slice.S0 + 8, -sideSign * (hw + 1.0));
             for (int t = 0; t < 12 && !Free(slice, olive, 2.0); t++) olive = olive + slice.Dir.Perp * (-sideSign * 0.8);
             Plants.Olive(mb, new V3(olive.X, gf.Height(olive), olive.Y), rv.Range(5.5, 6.8), rv, 2.0);
+            // the olive's roots break the surface and go under again
+            int roots = 5 + rv.Int(3); double ra0 = rv.Range(0, 6.28);
+            for (int k = 0; k < roots; k++)
+            {
+                double a = ra0 + k * 6.283 / roots + rv.Range(-0.3, 0.3), L = rv.Range(1.0, 2.4), bend = rv.Range(-0.5, 0.5), th = rv.Range(0.05, 0.085);
+                var pts = new List<V3>(); var rads = new List<double>();
+                for (int q = 0; q <= 7; q++)
+                {
+                    double t = q / 7.0, d = 0.25 + L * t, aa = a + bend * t * t;
+                    var p = olive + new V2(Math.Cos(aa), Math.Sin(aa)) * d; double rr = th * (1 - 0.75 * t);
+                    pts.Add(new V3(p.X, gf.Height(p) + rr * (0.5 - 1.6 * t * t) + 0.03 * Math.Sin(t * 9 + k), p.Y)); rads.Add(rr);
+                }
+                Props.Tube(mb, Mat.Bark, pts, rads, 7);
+            }
             foreach (var tr in slice.Trees)
             {
                 if ((tr.At - olive).Len < 5 || !Free(slice, tr.At, 1.5) || Geo.LineDist(tr.At, st.Line, out _, out _) < hw + 0.5) continue;
@@ -265,23 +279,38 @@ namespace Tekton
         /// Beyond the hero ground: each mapped street as a packed-earth ribbon laid on the real ground.
         static void FarStreets(MeshBuilder mb, Plan plan, V2 c, double r0, double r1)
         {
-            var hf = plan.World.Height; mb.Weights = p => new V3(1, 0, 0);
+            // Five points across: packed earth in the middle, the land's own ground at the edges (weight y),
+            // which lie on the land, so the shader frays the lane into it and no ribbon edge shows. The
+            // ribbon starts just inside the detailed ground's rim, level with it, and rises a hand's width.
+            var hf = plan.World.Height; var part = mb.Of(Mat.Ground); var nzs = new ValueNoise(0x5EED);
             foreach (var st in plan.World.Streets)
             {
                 double len = Geo.Length(st.Line), hw = Math.Min(st.Width / 2, st.Kind == "trail" ? 1.0 : 2.6);
-                for (double s = 0; s < len; s += 4)
+                int prev = -1;
+                for (double s = 0; s <= len + 1e-6; s += 3)
                 {
-                    double s2 = Math.Min(len, s + 4);
-                    var a = Geo.At(st.Line, s, out var da); var b = Geo.At(st.Line, s2, out var db);
-                    double ra = (a - c).Len, rb = (b - c).Len;
-                    if (Math.Min(ra, rb) < r0 || Math.Max(ra, rb) > r1) continue;
-                    var pa = da.Perp * hw; var pb = db.Perp * hw;
-                    // the ribbon rises out of the detailed ground, so its end is no visible step
-                    V3 H(V2 p) => new V3(p.X, hf.At(p) - 0.06 + 0.18 * Clamp01(((p - c).Len - r0) / 14), p.Y);
-                    mb.Quad(Mat.Ground, H(a - pa), H(a + pa), H(b + pb), H(b - pb));
+                    var a = Geo.At(st.Line, Math.Min(s, len), out var da); double ra = (a - c).Len;
+                    if (ra < r0 || ra > r1) { prev = -1; continue; }
+                    double rise = Clamp01((ra - r0) / 8), wid = hw * (0.85 + 0.3 * nzs.At(a.X * 0.05, a.Y * 0.05));
+                    int i0 = part.P.Count;
+                    for (int k = -2; k <= 2; k++)
+                    {
+                        double off = k == 0 ? 0 : Math.Sign(k) * (Math.Abs(k) == 1 ? wid * 0.6 : wid + 1.6);
+                        var p = a + da.Perp * off; bool rim = Math.Abs(k) == 2;
+                        double y = hf.At(p) + (rim ? 0.015 : (k == 0 ? 0.1 : 0.085) * rise + 0.02);
+                        part.P.Add(new V3(p.X, y, p.Y)); part.N.Add(new V3(0, 1, 0)); part.UV.Add(p); part.W.Add(rim ? new V3(0, 1, 0) : new V3(1, 0, 0));
+                    }
+                    if (prev >= 0)
+                        for (int k = 0; k < 4; k++)
+                        {
+                            int q = prev + k, u = i0 + k;   // upward faces
+                            var n = V3.Cross(part.P[q + 1] - part.P[q], part.P[u] - part.P[q]);
+                            if (n.Y >= 0) { part.Tri.Add(q); part.Tri.Add(q + 1); part.Tri.Add(u + 1); part.Tri.Add(q); part.Tri.Add(u + 1); part.Tri.Add(u); }
+                            else { part.Tri.Add(q); part.Tri.Add(u + 1); part.Tri.Add(q + 1); part.Tri.Add(q); part.Tri.Add(u); part.Tri.Add(u + 1); }
+                        }
+                    prev = i0;
                 }
             }
-            mb.Weights = p => new V3(0, 0, 0);
         }
 
         static double Clamp01(double x) => x < 0 ? 0 : x > 1 ? 1 : x;
