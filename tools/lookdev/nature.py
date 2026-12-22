@@ -43,6 +43,9 @@ DROPPED = {"namaqualand_stones_01": "pink and orange desert granite on the sheet
            "namaqualand_rocks_01": "the same pink granite",
            "rock_face_01": "a slab cut from a cliff, open-backed and straight-edged when stood alone; keep for cliff dressing only",
            "rock_face_02": "the same",
+           "wild_rooibos_bush": "renders black: its leaves are cards that need the separate alpha map, not wired",
+           "root_cluster_01": "a lump of red earth", "single_root": "a flat rectangular patch of ground with a straight edge",
+           "pine_roots": "flat mats with a visible cut outline",
            "periwinkle_plant": "a hot-pink tropical garden flower: reads as a modern flowerbed, not this island"}
 # believable largest dimension by kind, metres (lo, hi): a scan outside it is brought inside, seeded
 RANGE = {"stone": (0.12, 0.55), "rock": (0.7, 2.6), "rubble": (0.5, 2.2), "shrub": (0.5, 1.6), "tallgrass": (0.35, 1.1), "firewood": (0.4, 1.2),
