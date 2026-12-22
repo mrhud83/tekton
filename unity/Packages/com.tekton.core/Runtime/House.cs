@@ -457,7 +457,8 @@ namespace Tekton
             {
                 int i0 = part.P.Count;
                 foreach (var t in q) Vert(t.u, t.v, bedSide ? -step : LimeOff(t.f), bedSide ? 0.5 : 0);
-                bool ccw = (q[1].u - q[0].u) * (q[2].v - q[0].v) - (q[1].v - q[0].v) * (q[2].u - q[0].u) > 0;
+                // seen from outside, u runs to the left, so an outward face is clockwise in (u, v)
+                bool ccw = (q[1].u - q[0].u) * (q[2].v - q[0].v) - (q[1].v - q[0].v) * (q[2].u - q[0].u) < 0;
                 for (int k = 1; k + 1 < q.Length; k++) { part.Tri.Add(i0); part.Tri.Add(i0 + (ccw ? k : k + 1)); part.Tri.Add(i0 + (ccw ? k + 1 : k)); }
             }
             // the broken edge of the render between two crossing points; `ru, rv` is a point on the masonry side
@@ -467,7 +468,7 @@ namespace Tekton
                 int i0 = part.P.Count;
                 Vert(a.u, a.v, LimeOff(0.5), 0); Vert(b.u, b.v, LimeOff(0.5), 0); Vert(b.u, b.v, -step, 0.5); Vert(a.u, a.v, -step, 0.5);
                 // seen from outside, the face must turn towards the masonry side
-                bool flip = (b.u - a.u) * (rv - a.v) - (b.v - a.v) * (ru - a.u) > 0;
+                bool flip = (b.u - a.u) * (rv - a.v) - (b.v - a.v) * (ru - a.u) < 0;
                 if (flip) { part.Tri.Add(i0); part.Tri.Add(i0 + 1); part.Tri.Add(i0 + 2); part.Tri.Add(i0); part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 3); }
                 else { part.Tri.Add(i0); part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 1); part.Tri.Add(i0); part.Tri.Add(i0 + 3); part.Tri.Add(i0 + 2); }
             }
@@ -626,7 +627,7 @@ namespace Tekton
                         var p = f.Pt(Math.Max(0, Math.Min(L, pu)), pv, off);
                         part.P.Add(p); part.N.Add(V3.Plan(f.E.Out, 0)); part.UV.Add(new V2(f.UvU + pu + tint * 3.1, pv + tint * 1.7)); part.W.Add(new V3(rim ? 0.5 : washed, dirt(p), tint));
                     }
-                    void Q(int a, int b, int c, int d) { part.Tri.Add(i0 + a); part.Tri.Add(i0 + b); part.Tri.Add(i0 + c); part.Tri.Add(i0 + a); part.Tri.Add(i0 + c); part.Tri.Add(i0 + d); }
+                    void Q(int a, int b, int c, int d) { part.Tri.Add(i0 + a); part.Tri.Add(i0 + c); part.Tri.Add(i0 + b); part.Tri.Add(i0 + a); part.Tri.Add(i0 + d); part.Tri.Add(i0 + c); }
                     Q(4, 5, 6, 7); for (int k = 0; k < 4; k++) { int n2 = (k + 1) & 3; Q(k, n2, 4 + n2, 4 + k); }
                     return;
                 }
@@ -647,7 +648,7 @@ namespace Tekton
                 for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++)
                     {
                         int q = i0 + j * 4 + i;
-                        part.Tri.Add(q); part.Tri.Add(q + 1); part.Tri.Add(q + 5); part.Tri.Add(q); part.Tri.Add(q + 5); part.Tri.Add(q + 4);
+                        part.Tri.Add(q); part.Tri.Add(q + 5); part.Tri.Add(q + 1); part.Tri.Add(q); part.Tri.Add(q + 4); part.Tri.Add(q + 5);
                     }
             }
         }
@@ -681,7 +682,7 @@ namespace Tekton
                     var uv = new[] { new V2(ua, vo + vp[i]), new V2(ua, vo + vp[i + 1]), new V2(ub, vo + vp[i + 1]), new V2(ub, vo + vp[i]) };
                     var nrm = V3.Cross(q[1] - q[0], q[3] - q[0]); bool flip = V3.Dot(nrm, (q[0] + q[1]) * 0.5 - mids[k]) < 0;
                     int i0 = part.P.Count;
-                    for (int t = 0; t < 4; t++) { part.P.Add(q[t]); part.N.Add(nrm.Norm); part.UV.Add(uv[t]); var w = saved(q[t]); part.W.Add(new V3(0, w.Y, 0)); }
+                    for (int t = 0; t < 4; t++) { part.P.Add(q[t]); part.N.Add(flip ? nrm.Norm * -1 : nrm.Norm); part.UV.Add(uv[t]); var w = saved(q[t]); part.W.Add(new V3(0, w.Y, 0)); }
                     if (flip) { part.Tri.Add(i0); part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 1); part.Tri.Add(i0); part.Tri.Add(i0 + 3); part.Tri.Add(i0 + 2); }
                     else { part.Tri.Add(i0); part.Tri.Add(i0 + 1); part.Tri.Add(i0 + 2); part.Tri.Add(i0); part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 3); }
                 }
