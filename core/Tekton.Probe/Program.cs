@@ -29,6 +29,7 @@ if (args.Length >= 2 && args[0] == "civic") return CivicDemo.Run(args[1], ulong.
 if (args.Length >= 2 && args[0] == "hook") return HookPreview.Run(args[1], Opt("--out", "hook-preview"), ulong.Parse(Opt("--seed", "1")), Array.IndexOf(args, "--houses-only") >= 0);
 if (args.Length >= 2 && args[0] == "house-sweep") return HouseSweep.Run(args[1], ulong.Parse(Opt("--seed", "1")));
 if (args.Length >= 2 && args[0] == "civic-sweep") return CivicSweep.Run(args[1], ulong.Parse(Opt("--seed", "1")));
+if (args.Length >= 2 && args[0] == "stream") return StreamProbe.Run(args[1], ulong.Parse(Opt("--seed", "1")), double.Parse(Opt("--metres", "200")));
 if (args.Length >= 3 && args[0] == "building") return Inspect.Run(args[1], args[2], ulong.Parse(Opt("--seed", "1")));
 if (args.Length < 2 || args[0] != "survey") { Console.Error.WriteLine("usage: survey <world dir> [--seed N] [--name label] [--svg file] [--json file] | civic <out dir> | civic-sweep <world dir> | house-sweep <world dir> | hook <world dir> --out <dir> [--houses-only] | building <world dir> <id>"); return 2; }
 
