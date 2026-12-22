@@ -46,8 +46,8 @@ WEATHER = {
         "sky_horizon": tuple(srgb8(c) for c in (176, 186, 180)), "sky_zenith": tuple(srgb8(c) for c in (74, 98, 116)),
         "ambient_tint": (0.80, 0.98, 1.02), "haze": tuple(srgb8(c) for c in (150, 168, 168)), "exposure": 1.05, "knee": 0.72,
         "cloud": 0.62, "mist": {
-            "color": (0.30, 0.375, 0.385), "glow": (1.0, 0.70, 0.40), "glow_power": 3.0, "glow_amount": 1.15, "glow_base": 0.32,
-            "air": 1 / 4200.0, "sea": (1 / 120.0, 26.0, 240.0), "drift": (1 / 24.0, 2.0, 18.0), "clear": 7.0},
+            "color": (0.30, 0.375, 0.385), "glow": (1.0, 0.70, 0.40), "glow_power": 3.0, "glow_amount": 1.25, "glow_base": 0.42,
+            "air": 1 / 4200.0, "sea": (1 / 120.0, 26.0, 240.0), "drift": (1 / 26.0, 2.3, 22.0), "clear": 6.0},
     },
 }
 

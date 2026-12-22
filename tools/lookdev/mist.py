@@ -61,6 +61,17 @@ def sun_through(p, to_sun, gaps, shift):
     n = len(gaps); t = (CLOUD_HEIGHT - p[:, 2]) / to_sun[2]; u = (p[:, 0] + to_sun[0] * t - shift[0]) / CLOUD_TILE * n; v = (p[:, 1] + to_sun[1] * t - shift[1]) / CLOUD_TILE * n
     return gaps[np.floor(v).astype(np.int64) % n, np.floor(u).astype(np.int64) % n]
 
+class SunShadow:
+    """What the sun sees: along each sun ray, how near the sun the first solid thing is. centre (3,), right and
+    up (3,) unit axes of the square seen, size in metres, first (n, n) = that thing's distance along to_sun
+    (-1e9 for none). The engine's own shadow map does the same job on a phone."""
+    def __init__(s, centre, right, up, to_sun, size, first): s.c, s.r, s.u, s.s, s.size, s.first, s.reach = centre, right, up, to_sun, size, first, size * 0.55
+    def sees_sun(s, p):
+        import numpy as np
+        n = len(s.first); q = p - s.c; i = (q @ s.r / s.size + 0.5) * n; j = (0.5 - q @ s.u / s.size) * n
+        ok = (i >= 0) & (i < n) & (j >= 0) & (j < n); out = np.ones(len(p), "float32"); ii, jj = i[ok].astype(int), j[ok].astype(int)
+        out[ok] = (p[ok] @ s.s > s.first[jj, ii] - 0.3); return out
+
 def heavy_sky(rgb, d, to_sun, seed=5):
     """Torn cloud over the plain sky: dark bellies, edges lit towards the sun. d (n, 3) view directions."""
     import numpy as np
@@ -73,7 +84,7 @@ def heavy_sky(rgb, d, to_sun, seed=5):
     sky = rgb + np.array([1.0, 0.62, 0.32], "float32") * (0.55 * s ** 10 + 0.9 * s ** 90)
     return sky * (1 - c * 0.93) + (belly + (edge - belly) * (lit[:, None] ** 1.6) * (0.35 + 0.65 * s)) * c * 0.93
 
-def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(0, 0), clouds=False):
+def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(0, 0), clouds=False, shadow=None):
     """rgb (h,w,3) linear; pos (h,w,3) world hit points, z up; cover (h,w) 1 where something was hit;
     eye (3,); rays (h,w,3) unit view directions; to_sun (3,) unit. Returns the frame in mist."""
     import numpy as np
@@ -84,17 +95,27 @@ def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(
     n = M["steps"]; t0 = M["clear"]
     span = np.log(np.maximum(dist, t0 * 1.001) / t0); T = np.ones(len(dist), "float32"); lit = np.zeros(len(dist), "float32"); full = np.zeros(len(dist), "float32"); a = np.full(len(dist), t0, "float32")
     (sd, sh, ss), (dd, dh, ds) = M["sea"], M["drift"]
+    yy, xx = np.mgrid[0:h, 0:w]; jit = ((52.9829189 * ((0.06711056 * xx + 0.00583715 * yy) % 1)) % 1).reshape(-1).astype("float32")
     for k in range(n):
         b = t0 * np.exp(span * (k + 1) / n); za, zb = eye[2] + d[:, 2] * a, eye[2] + d[:, 2] * b
         od = M["air"] * _layer(za, zb, 900.0)[0] * (b - a); mid = eye + d * ((a + b) / 2)[:, None]
         lw, f = _layer(za, zb, sh); p = eye + d * (a + (b - a) * f)[:, None]; t = a + (b - a) * f
-        od += sd * lw * (0.3 + 1.1 * _breaks(p, ss, 11, 0.25, 0.75)) * np.clip((t - 18) / 110, 0, 1) * (b - a)
+        od += sd * lw * (0.3 + 1.1 * _breaks(p, ss, 11, 0.25, 0.75)) * np.clip((t - 12) / 70, 0, 1) * (b - a)
         lw, f = _layer(za, zb, dh); near = (lw > 1e-3) & (a < 900)
         if near.any():
             t = (a + (b - a) * f)[near]; p = eye + d[near] * t[:, None]
             od[near] += dd * lw[near] * _breaks(p, ds, 23, 0.36, 0.72) * np.clip((t - 5) / 14, 0, 1) * (b - a)[near]
         step = T * (1 - np.exp(-od)); T *= np.exp(-od); full += step
-        lit += step * (sun_through(mid, to_sun, gaps, shift) if gaps is not None else 1); a = b
+        g = sun_through(mid, to_sun, gaps, shift) if gaps is not None else np.ones(len(dist), "float32")
+        if shadow is not None and k and a.min() < shadow.reach:   # walls and trees throw shadows through the mist
+            g = g * sum(shadow.sees_sun(eye + d * (a + (b - a) * ((j + jit) / 3 % 1))[:, None]) for j in range(3)) / 3
+        lit += step * g; a = b
+    if shadow is not None:   # the jitter's grain goes, the shafts stay: a small blur of how sunlit each ray's mist is
+        q = (lit / np.maximum(full, 1e-6)).reshape(h, w); r = max(1, w // 420)
+        for ax in (0, 1):
+            pad = np.pad(q, [(r + 1, r) if i == ax else (0, 0) for i in (0, 1)], mode="edge"); c = np.cumsum(pad, axis=ax, dtype="float64"); m = 2 * r + 1
+            q = ((c[m:, :] - c[:-m, :]) if ax == 0 else (c[:, m:] - c[:, :-m])) / m
+        lit = (q.reshape(-1) * full).astype("float32")
     T = T[:, None]; full = full[:, None]; lit = lit[:, None]
     s = np.clip(d @ np.asarray(to_sun, "float32"), 0, 1)[:, None] ** M["glow_power"] * M["glow_amount"] + M["glow_base"]
     air = np.array(M["color"], "float32") * (full - lit * np.minimum(s, 1)) + np.array(M["glow"], "float32") * s * lit

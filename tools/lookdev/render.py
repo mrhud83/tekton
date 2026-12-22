@@ -171,7 +171,14 @@ for cam in frames["cameras"]:
         h, w = cover.shape; ty = math.tan(cd.angle / 2); m = np.array(co.matrix_world.to_3x3() if co.matrix_world else None)
         xs = ((np.arange(w) + 0.5) / w * 2 - 1) * ty * w / h; ys = (1 - (np.arange(h) + 0.5) / h * 2) * ty
         r = np.stack([np.broadcast_to(xs, (h, w)), np.broadcast_to(ys[:, None], (h, w)), np.full((h, w), -1.0)], -1); r /= np.linalg.norm(r, axis=-1, keepdims=True)
-        post = lambda lin: mist.apply(lin, pos, cover, tuple(at), r @ m.T, tuple(-travel), {**mist.MIST, **L.get("mist", {})}, gaps=GAPS, shift=SHIFT, clouds="cloud" in L)
+        # the sun's own view of the scene around the middle of the shot
+        ts_ = -travel; mid_ = at + (look - at).normalized() * 34; sc_ = bpy.data.cameras.new("suncam"); sc_.type = "ORTHO"; sc_.ortho_scale = 130; sc_.clip_end = 3000
+        cam_ = bpy.data.objects.new("suncam", sc_); scene.collection.objects.link(cam_); cam_.location = mid_ + ts_ * 400; cam_.rotation_mode = "QUATERNION"; cam_.rotation_quaternion = travel.to_track_quat("-Z", "Y")
+        res_ = (scene.render.resolution_x, scene.render.resolution_y); scene.render.resolution_x = scene.render.resolution_y = 1024; scene.camera = cam_; bpy.context.view_layer.update()
+        ps_, cs_ = position_frame(stem + "-sun.exr"); b_ = np.array(cam_.matrix_world.to_3x3()); s3 = np.array(ts_, "float32")
+        shadow = mist.SunShadow(np.array(mid_, "float32"), b_[:, 0].astype("float32"), b_[:, 1].astype("float32"), s3, 130.0, np.where(cs_ > 0.4, ps_ @ s3, -1e9).astype("float32"))
+        scene.render.resolution_x, scene.render.resolution_y = res_; scene.camera = co; bpy.data.objects.remove(cam_)
+        post = lambda lin: mist.apply(lin, pos, cover, tuple(at), r @ m.T, tuple(-travel), {**mist.MIST, **L.get("mist", {})}, gaps=GAPS, shift=SHIFT, clouds="cloud" in L, shadow=shadow)
     grade.exr_to_png(stem + ".exr", path, L, post)   # the fixed display grade
     if PASS == "all" and "--keep-exr" not in argv: os.remove(stem + ".exr")
     results.append((cam["name"], round(time.time() - t, 1), path))
