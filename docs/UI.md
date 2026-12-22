@@ -60,3 +60,5 @@ Text in four sizes (settings still fit one screen at the largest), plain letters
 - Indoors is one still render of the hut (`tools/ui/img/hut.jpg`), with only the fire's light breathing. The village painting, the walking figure, the figure shape and the chart sheet are placeholders painted in the browser. The island in the smoke is the same each time; in the game its outline should come from the island being made.
 - The smoke runs at about 5 frames a second in the headless test browser, which has no graphics chip. It has not been run on an iPhone, and has to be rewritten as a Unity shader.
 - Sound, the tick in the hand and lighter nights are kept as settings but do nothing here. The permission alert is a stand-in for the phone's own.
+
+**Map credit.** "© OpenStreetMap contributors", with the link to openstreetmap.org/copyright, shows briefly in the loading smoke and stays on the help page; never over the sky view (owner). The licence asks for a visible credit. The foundation's 2020 drafts for games accept a start-up screen plus a credits page; check the adopted text before release.

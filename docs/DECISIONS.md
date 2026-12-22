@@ -320,3 +320,12 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - "Your hut is as wide and long as your house on the real map." The inside follows the mapped outline.
 - "If it's a large house, you might need to have walls within it to break it up."
 - What the owner is most anxious to see: "what this will really look like on my computer and phone. From the sky view up to the map view, and down to street view." Order: that live move; the hut on a phone, true to size and divided; farms and market; the old temple; the people; the first iPhone test once the move runs smoothly on a computer. Cities, multiplayer and servers come after.
+
+## The sky view (owner, 2026-12-22)
+
+- "I really need the sky view to look incredible. I'm worried the roofs will look too similar, the streets too repetitive and boring. Everything should have a variable and real world look to it. When we're up in the sky, feel free to add a soft cloud if that makes sense, birds flying by, etc." Birds in the sky view are therefore wanted: a few real ones, not decoration near the ground.
+- "We should open with this sky view and a beautifully small indicator which shows where we are. We should be able to stylishly overlay the street names if we wish. We should be able to fly down to street view with a press."
+- "The neighborhood should be organically fitted on the foothills of the mountain, close to the ocean. Your home should be somewhere in the middle of the neighborhood with plenty of room in all directions to look around."
+- "We should be able to see dawn, noon, twilight and night all rendered." A sun slider if it is cheap enough; if not, four baked times.
+- "Should be able to navigate using gestures identical to using a map on a phone or computer."
+- The map credit is to sit somewhere out of the way, such as the help page. See docs/UI.md for what the licence asks.
