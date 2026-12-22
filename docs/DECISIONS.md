@@ -110,3 +110,20 @@ focusing on the look, that greek mythological/earthsea look".
   built yet; it only shapes the island: a harbour raiders could enter, crags and ruins a dragon could claim.
 - Creatures and events will be our own designs. Our reading: a dragon is an exception to "no animals".
 - The focus is the look: Greek myth and the feeling of Earthsea.
+
+## Humble, charged with magic, and the map dreamed anew (owner, 2026-12-22)
+
+The owner: "make the village you live in humble of origin. no palaces. just humble mysterious
+temple-like structures here and there where it makes sense"; "this should all be about atmoshpere and
+the feeling of magic electric in the air (but no corny things buzing around, i just mean the
+asthetics)"; "be ultra-creative about transforming the map you have into the map you wish you had".
+
+- No palaces at all. Big map buildings become humble village things: barns, boat sheds, storehouses,
+  walled yards. A few small, old, mysterious shrines stand where they make sense, always on a mapped
+  building.
+- Magic is in the air, not in objects flying about: light, colour, mist, stillness, wet stone.
+  Nothing hovers, sparkles or buzzes.
+- Every real thing on the map becomes its island self: a main road an old processional way or a dry
+  stream bed, a car park a misty meadow with a standing stone, a turning circle a threshing floor, a
+  roundabout a grove, a drain a stream. Streets and outlines stay where the map has them, so players
+  recognise their own neighbourhood.
