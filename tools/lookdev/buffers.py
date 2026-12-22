@@ -49,6 +49,7 @@ def material_names(scene):
     return sorted({o.name.split(".")[0] for o in scene.objects if o.type == "MESH"})
 
 SOFT = ("leaf", "grass", "reed")   # materials the ink leaves alone (ink.INK["soft"] takes their ids)
+ROUGH = ("bark", "stone", "land")  # materials whose many small folds are drawn faintly (ink.INK["rough"])
 
 def id_frame(scene, path):
     """Material id of what each pixel sees, a small whole number (0 = nothing). Objects are one per material
@@ -88,5 +89,6 @@ if __name__ == "__main__":
             T = (lit - air)[..., 1].astype("float32"); lin = lin * T[..., None] + air
         for k, v in (("lin", lin.astype("float32")), ("pos", pos), ("cover", cover), ("nrm", nrm), ("id", ident), ("T", T)): np.save(f"{stem}-{k}.npy", v)
         json.dump({"eye": [float(x) for x in eye], "exposure": L["exposure"], "knee": L["knee"], "fov": math.degrees(cd.angle), "names": material_names(scene),
-                   "soft": [material_names(scene).index(n) + 1 for n in SOFT if n in material_names(scene)]}, open(stem + "-meta.json", "w"))
+                   "soft": [material_names(scene).index(n) + 1 for n in SOFT if n in material_names(scene)],
+                   "rough": [material_names(scene).index(n) + 1 for n in ROUGH if n in material_names(scene)]}, open(stem + "-meta.json", "w"))
         print("buffers", stem)
