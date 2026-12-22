@@ -263,3 +263,5 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
   food and tools.
 - No markers over doors. The calling shows in what stands about the house.
 - The player's own house has no calling yet: finding it is theirs.
+- "You will meet and learn and be challenged by these different sources, and practice in your
+  neighborhood" (owner): each neighbour is a teacher, a practice nearby and a test. See `docs/NEIGHBOURS.md`.
