@@ -48,6 +48,7 @@ namespace Tekton
                 if (CragE(c + dir * dist, out _) < 2.6) return;
                 // the island's own shore decides how near an isle may lie: push out until it stands in open water
                 for (int k = 0; k < 40 && (Height(c + dir * dist) > Sea - 8 || Height(c + dir * (dist - 160)) > Sea - 3); k++) dist += 120;
+                if (Height(c + dir * dist) > Sea - 8) return;   // no open water on this bearing: the island's own land
                 var isle = new Isle { Kind = kind, At = c + dir * dist, Turn = ri.Range(0, Math.PI), Long = 1, N = new ValueNoise(ri.NextU()) };
                 switch (kind)
                 {
@@ -108,7 +109,7 @@ namespace Tekton
                         h = s.H * wall * (0.3 + 0.7 * lean) * (0.85 + 0.3 * n);
                         h *= 1 - 0.5 * Math.Max(0, s.N.At(p.X / (s.R * 0.22) + 40, p.Y / (s.R * 0.22)) - 0.5) * S(0.3, 0.8, h / s.H);   // notches in the crown
                         double tilt = 0.3 * x + 0.12 * y, bed = s.H / 7, t = (h + tilt) / bed + 0.7 * n2, f = Math.Floor(t);
-                        h = Lerp(h, Math.Max(0, (f + S(0.3, 0.7, t - f) - 0.7 * n2) * bed - tilt), 0.5 * S(0.05, 0.3, h / s.H));
+                        h = Lerp(h, Math.Max(0, (f + S(0.3, 0.7, t - f) - 0.7 * n2) * bed - tilt), 0.28 * S(0.05, 0.3, h / s.H));
                         h += (s.H * 0.3 * talus + 6) * Math.Pow(S(1.3, 0.5, d), 1.6) * (0.5 + n2); break;
                     }
                 case IsleKind.Terraced:
@@ -148,7 +149,7 @@ namespace Tekton
                         double h = IsleHeight(s, p), hx = IsleHeight(s, new V2(p.X + e, p.Y)) - h, hy = IsleHeight(s, new V2(p.X, p.Y + e)) - h;
                         var n = new V3(-hx, e, -hy).Norm; double steep = 1 - n.Y;
                         double rock = Math.Max(S(0.16, 0.34, steep + 0.12 * (s.N.At(p.X / 40, p.Y / 40) - 0.5)), s.Kind == IsleKind.Stack || s.Kind == IsleKind.Skerry ? 0.8 : S(700, 1000, h));
-                        part.P.Add(new V3(p.X, Sea + h, p.Y)); part.N.Add(n); part.UV.Add(p); part.W.Add(new V3(rock, 0, s.N.At(p.X / 300, p.Y / 300)));
+                        part.P.Add(new V3(p.X, Sea + h - 4 * S(0.5, 0, h), p.Y)); part.N.Add(n); part.UV.Add(p); part.W.Add(new V3(rock, 0, s.N.At(p.X / 300, p.Y / 300)));   // the skirt goes under: nothing lies in the plane of the sea
                     }
                 for (int j = 0; j < nr; j++) for (int i = 0; i < ns; i++)
                     {
