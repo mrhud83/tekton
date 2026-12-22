@@ -59,6 +59,9 @@ namespace Tekton
                     double s = far / 12 - Math.Abs(Math.Abs(a) - 30) / 30; if (s > best + 1e-9) { best = s; way = w; }
                 }
                 var to = step + way * 15; list.Add(new Camera { Name = "out", At = V3.Plan(step, y), Look = V3.Plan(to, res.Ground(to) + 1.7), Fov = 60 });
+                // turn0..turn4: a full circle from just off the doorstep; every way you look should hold something
+                var mid = step + way * 3.5; if (!g.Free(mid, 0.5)) mid = step;
+                for (int k = 0; k < 5; k++) { var w = Turn(way, 36 + 72 * k); var q = mid + w * 14; list.Add(new Camera { Name = "turn" + k, At = g.Stand(mid), Look = V3.Plan(q, res.Ground(mid) + 1.9), Fov = 66 }); }
             }
 
             // yard: behind or beside, looking back at the home
