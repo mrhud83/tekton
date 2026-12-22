@@ -57,8 +57,8 @@ namespace Tekton.Tests
             var plan = place == "old town" ? Fix.OldTownPlan : new Plan(w); var s = Slicer.Home(plan, 1); Assert.NotNull(s);
             var town = Town.BuildSlice(plan, s, 1); int usual = town.Cameras.Count; Views.Home(town, plan, s); Views.Clear(town, s);
             Assert.Contains(town.Doors, d => d.id == s.HomeId);
-            foreach (var n in new[] { "home", "door", "out", "yard", "above" }) Assert.Single(town.Cameras, c => c.Name == n);
-            Assert.Equal(usual + 5, town.Cameras.Count);
+            foreach (var n in new[] { "home", "door", "out", "yard", "above", "turn0", "turn1", "turn2", "turn3", "turn4" }) Assert.Single(town.Cameras, c => c.Name == n);
+            Assert.Equal(usual + 10, town.Cameras.Count);
             foreach (var c in town.Cameras)
             {
                 var p = new V2(c.At.X, c.At.Z); if (c.At.Y - town.Ground(p) > 3) continue;

@@ -214,3 +214,12 @@ morphs into this larger handrawn map".
 - There is no map screen. Pulling back from the doorstep rises over the lane, the village and the
   whole island in its mist, and the living picture becomes ink and wash until it is the great chart.
   Coastlines line up exactly at every step, so the island in the world is the island on the chart.
+
+## Humble and never repetitive (owner, 2026-12-22)
+
+The owner: "The streets and buildings should look humble and not repetitive."
+
+- Each house and each stretch of lane is chosen with its neighbours in view, so nothing within sight
+  is a twin. The choice comes only from map ids and data, so it is the same in any build order.
+- Humble means low, small, hand-made and mended. A big mapped footprint reads as several small
+  joined buildings and yards inside its outline. Lanes are worn tracks, not paved streets.

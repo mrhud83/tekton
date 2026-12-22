@@ -29,6 +29,8 @@ namespace Tekton
         public List<(V2 at, double radius)> KeepOut = new List<(V2, double)>();
         /// The height of the finished ground (lane, ruts, verges), not the raw terrain under it.
         public Func<V2, double> Ground;
+        /// Fires and lamps: where, how bright (1 = a small hearth seen through a door).
+        public List<(V3 at, double strength)> Lamps = new List<(V3, double)>();
         /// Where hearth smoke leaves a roof.
         public List<V3> Hearths = new List<V3>();
         public List<Wonder> Wonders = new List<Wonder>();
