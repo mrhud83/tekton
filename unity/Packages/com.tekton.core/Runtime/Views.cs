@@ -107,6 +107,40 @@ namespace Tekton
             double y = res.Ground(at); res.Cameras.Add(new Camera { Name = "follow", At = V3.Plan(from, y + 10.5), Look = V3.Plan(at - o * 1.0, y + 0.9), Fov = 48 });
         }
 
+        /// Standing by one of the village's working places (slice.Look): "place" at eye height across it, "place2" from
+        /// another side, "placeover" from above. Call it before NearGround.
+        public static void Place(TownResult res, Plan plan, Slice slice)
+        {
+            if (!(slice.Look is V2 look)) return; Holding h = null;
+            foreach (var q in res.Holdings.Made) if (h == null || (q.At - look).Len < (h.At - look).Len) h = q;
+            if (h == null || (h.At - look).Len > 12) return;
+            bool field = h.Kind == "field", market = h.Kind == "market"; double want = market ? h.Radius * 0.95 : field ? h.Radius * 0.9 : h.Radius + 3.0; V2? first = null;
+            foreach (var name in new[] { "place", "place2" })
+            {
+                double best = double.NegativeInfinity; V2 eye = h.At + new V2(want, 0);
+                for (int k = 0; k < 72; k++) for (double d = want - 2; d <= want + 3; d += 0.5)
+                    {
+                        var to = Turn(new V2(1, 0), k * 5); var p = h.At + to * d; if (res.Holdings.Covers(p, 0.4)) continue;
+                        if (first is V2 f && Math.Abs(V2.Dot((f - h.At).Norm, to)) > 0.75) continue;
+                        double clear = 9; foreach (var b in plan.Near(p, 30)) { if (Geo.Inside(b.Ring, p)) { clear = -1; break; } clear = Math.Min(clear, Geo.LineDist(p, b.Ring, out _, out _)); }
+                        if (clear < 1.2) continue;
+                        double s = -Math.Abs(d - want) * 0.4 + Math.Min(clear, 4) * 0.3;
+                        for (double t = 0.1; t < 1; t += 0.1) { var w = V2.Lerp(p, h.At, t); foreach (var b in plan.Near(w, 25)) if (Geo.Inside(b.Ring, w)) s -= 6; }
+                        // houses behind, not a blank wall close at either side
+                        foreach (double a in new[] { -30.0, -18, 0, 18, 30 }) for (double t = 2; t < 34; t += 2)
+                            { var w = p + Turn(to * -1, a) * t; bool hit = false; foreach (var b in plan.Near(w, 25)) if (Geo.Inside(b.Ring, w)) { hit = true; break; } if (hit) { s += t < d ? -2.5 : t < 26 ? 0.9 : 0.4; break; } }
+                        foreach (var pc in h.Pieces) if ((pc.at - p).Len < 3.4) s -= 2.5;
+                        // the light comes across the view, neither behind the eye nor in it
+                        s += 1.5 * (1 - Math.Abs(V2.Dot(res.SunPlanDir.Norm, to)));
+                        if (s > best + 1e-9) { best = s; eye = p; }
+                    }
+                double y = res.Ground(eye); first = eye;
+                res.Cameras.Add(new Camera { Name = name, At = V3.Plan(eye, y + 1.62), Look = V3.Plan(h.At, res.Ground(h.At) + (field ? 0.7 : 0.75)), Fov = 54 });
+                res.LayTurf?.Invoke(eye + (h.At - eye).Norm * 4.5, 7);
+                if (first is V2 e0 && name == "place") { var up = h.At + (e0 - h.At).Norm * (h.Radius * 0.8 + 5); res.Cameras.Add(new Camera { Name = "placeover", At = V3.Plan(up, res.Ground(h.At) + h.Radius * 0.9 + 7), Look = V3.Plan(h.At, res.Ground(h.At)), Fov = 48 }); }
+            }
+        }
+
         /// The ground just ahead of the home's own views is seen at arm's length: give it real grass. After Clear.
         public static void NearGround(TownResult res, Slice slice)
         {

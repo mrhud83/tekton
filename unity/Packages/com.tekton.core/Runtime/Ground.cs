@@ -29,7 +29,7 @@ namespace Tekton
         const double WallCell = 4;
         readonly List<V2> worn = new List<V2>(); readonly V2 homeAt;
         /// 1 round the home, where the ground is modelled finely enough to carry tussocks and scuffs, easing to 0.
-        double Fine(V2 p) => slice.HomeId == null ? 0 : 1 - Sm(((p - homeAt).Len - 12) / 5);
+        double Fine(V2 p) => Math.Max(slice.HomeId == null ? 0 : 1 - Sm(((p - homeAt).Len - 12) / 5), slice.Look is V2 k ? 1 - Sm(((p - k).Len - 12) / 5) : 0);
 
         public GroundField(Plan plan, Slice slice, ulong seed, double radius, Landscape land)
         {
@@ -53,7 +53,7 @@ namespace Tekton
                     for (int i = 0; i <= 18; i++) { double t = i / 18.0; worn.Add(V2.Lerp(V2.Lerp(slice.HomeFront, bend, t), V2.Lerp(bend, to, t), t)); }
                 }
             }
-            foreach (var b in slice.Around)
+            foreach (var b in slice.Known ?? slice.Around)
             {
                 var r = b.Ring;
                 for (int i = 0; i < r.Count; i++)
@@ -209,6 +209,7 @@ namespace Tekton
         int Sub(V2 q)
         {
             int near = 1; if (slice.HomeId != null) { double dq = (q - homeAt).Len; near = dq < 12 ? 8 : dq < 18 ? 4 : dq < 28 ? 2 : 1; }
+            if (slice.Look is V2 lk) { double dl = (q - lk).Len; near = Math.Max(near, dl < 11 ? 8 : dl < 17 ? 4 : dl < 28 ? 2 : 1); }
             return Math.Max(near, LaneSub(q));
         }
         int LaneSub(V2 q)

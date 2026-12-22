@@ -56,6 +56,7 @@ namespace Tekton
         [ThreadStatic] public static bool ListTrees;
         public static TownResult BuildSlice(Plan plan, Slice slice, ulong seed, double groundRadius = 70, double density = 1)
         {
+            slice.Known = new List<Building>(plan.Near(slice.Centre, groundRadius + 40));
             var res = new TownResult(); var mb = res.Mesh; var hf = plan.World.Height;
             var c = slice.Centre; double g0 = hf.At(c); var st = slice.Street; double w = st.Width;
             res.Origin = new V3(c.X, g0, c.Y);
@@ -258,11 +259,14 @@ namespace Tekton
                 var plots = Plots.Build(mb, seed, gf, turfAt[1], 46, 8, res.Doors, p => { if (!Free(slice, p, 0.5) || gf.At(p).Track > 0.04 || DoorWay(p, 7.0, 0.9) || (p - stallEye).Len < 5) return false; foreach (var q in pools) if ((q.at - p).Len < q.radius + 0.4) return false; return true; }, id => id == slice.HomeId ? "" : (called.TryGetValue(id, out var nb) ? nb.Calling.Name : "none"));
                 foreach (var q in plots) { pools.Add((q.at, q.radius / 0.75)); res.KeepOut.Add(q); }
                 // the working land: fields, folds, the market (Holdings.cs, docs/HOLDINGS.md); grass and all else keep out of it
-                var site = new HoldingsSite { Plan = plan, Seed = seed, Ground = gf.Height, GroundW = p => gf.At(p).W, Home = slice.HomeFront, HomeOut = slice.HomeOut, Track = p => gf.At(p).Track, TrackAt = c, TrackReach = groundRadius - 12 };
-                foreach (var d in res.Doors) site.Doors.Add(d); site.Doors.AddRange(midDoors); site.Taken.AddRange(pools); site.Taken.Add((stallAt, 5)); site.Taken.Add((stallEye, 3)); foreach (var cam in turfAt) site.Taken.Add((cam, 9));
-                res.Holdings = Holdings.Build(mb, site); res.KeepOut.AddRange(res.Holdings.KeepOut); foreach (var q in res.Holdings.KeepOut) if ((q.at - c).Len < 110) pools.Add(q);
-                Meadow(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 0.8));
-                Bracken(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 1.2));
+                var site = new HoldingsSite { Plan = plan, Seed = seed, Ground = gf.Height, GroundW = p => gf.At(p).W, Home = slice.HomeFront, HomeOut = slice.HomeOut, Eye = slice.Look, Track = p => gf.At(p).Track, TrackAt = c, TrackReach = groundRadius - 12 };
+                foreach (var d in res.Doors) if (d.id == slice.HomeId) site.Doors.Add(d);      // other doors: the layout goes by the mapped fronts, not by which houses are built in full site.Taken.AddRange(pools); site.Taken.Add((stallAt, 5)); site.Taken.Add((stallEye, 3)); foreach (var cam in turfAt) site.Taken.Add((cam, 9));
+                res.Holdings = Holdings.Build(mb, site); res.KeepOut.AddRange(res.Holdings.KeepOut); foreach (var q in res.Holdings.KeepOut) if ((q.at - c).Len < 110) { pools.Add(q); water.Add((q.at, q.radius * 0.8)); }
+                foreach (var about in slice.Look is V2 look ? new[] { turfAt[1], look } : new[] { turfAt[1] })
+                {
+                    Meadow(mb, slice, seed, gf, about, pools, p => DoorWay(p, 9.0, 0.8));
+                    Bracken(mb, slice, seed, gf, about, pools, p => DoorWay(p, 9.0, 1.2));
+                }
                 // and the yards of the houses further off
                 bool Open(V2 p, double clear)
                 {
@@ -339,7 +343,7 @@ namespace Tekton
 
         static bool Free(Slice slice, V2 p, double clear)
         {
-            foreach (var b in slice.Around)
+            foreach (var b in slice.By(p))
             {
                 if (Geo.Inside(b.Ring, p)) return false;
                 var r = b.Ring; for (int i = 0; i < r.Count; i++) if (Geo.SegDist(p, r[i], r[(i + 1) % r.Count], out _) < clear) return false;
@@ -547,7 +551,7 @@ namespace Tekton
                 drifts++;
                 for (int q = 0; q < n; q++)
                 {
-                    double gx = (r.Next() + r.Next() + r.Next() - 1.5) / 1.5, gy = (r.Next() + r.Next() + r.Next() - 1.5) / 1.5, sz = r.Range(0.75, 1.15), det = rad < 14 ? 1 : 0.5; var p = c0 + new V2(gx, gy * 0.7) * spread;
+                    double gx = (r.Next() + r.Next() + r.Next() - 1.5) / 1.5, gy = (r.Next() + r.Next() + r.Next() - 1.5) / 1.5, sz = r.Range(0.75, 1.15), det = rad < 14 || slice.Look is V2 lk && (c0 - lk).Len < 16 ? 1 : 0.5; var p = c0 + new V2(gx, gy * 0.7) * spread;
                     var g = gf.At(p); if (g.Track > 0.05 || !Free(slice, p, 0.25) || doorWay(p)) continue;
                     bool wet = false; foreach (var pl in pools) if ((pl.at - p).Len < pl.radius * 0.8) { wet = true; break; }
                     if (wet) continue;

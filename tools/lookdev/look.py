@@ -637,8 +637,9 @@ def basket(mat):
     u = g.math("MULTIPLY", (sep, "X"), 120.0); v = g.math("MULTIPLY", (sep, "Y"), 150.0)
     ph = g.math("ADD", (u, 0), (v, 0)); st = g.math("SINE", (ph, 0)); st2 = g.math("MULTIPLY", (st, 0), 0.5); st3 = g.math("ADD", (st2, 0), 0.5)
     nz = g.world_noise(9.0, 3.0); age = g.world_noise(2.5, 2.0)
-    straw = g.mix((age, "Fac"), (lin(200), lin(170), lin(120), 1), (lin(166), lin(134), lin(90), 1))
-    c = g.mix((st3, 0), (lin(124), lin(96), lin(62), 1), (straw, "Result"))
+    straw = g.mix((age, "Fac"), (lin(176), lin(160), lin(130), 1), (lin(128), lin(114), lin(92), 1))      # weathered withy and rush: grey-brown, not gold
+    st4 = g.math("ADD", (g.math("MULTIPLY", (st3, 0), 0.62), 0), (g.math("MULTIPLY", (nz, "Fac"), 0.45), 0), clamp=True)
+    c = g.mix((st4, 0), (lin(92), lin(78), lin(58), 1), (straw, "Result"))
     k = g.math("MULTIPLY", (nz, "Fac"), 0.3); c2 = g.mix((k, 0), (c, "Result"), (lin(132), lin(104), lin(70), 1))
     g.link(c2, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.82
     b = g.node("ShaderNodeBump", in_Strength=0.9, in_Distance=0.003); g.link(st3, 0, b, "Height"); g.link(b, 0, g.bsdf, "Normal")
@@ -651,6 +652,10 @@ def linen(mat):
     _, col = g.graded("awning", uv)
     stain = g.world_noise(1.3, 4.0); s1 = g.math("SUBTRACT", (stain, "Fac"), 0.45); s2 = g.math("MULTIPLY", (s1, 0), 2.0, clamp=True); s3 = g.math("MULTIPLY", (s2, 0), 0.22)
     c = g.mix((s3, 0), (col, 0), (lin(170), lin(150), lin(120), 1))
+    # plant dyes (weights: madder, weld, woad), faded in drifts by sun and washing
+    w = _weights(g); fade = g.math("ADD", (g.math("MULTIPLY", (g.world_noise(2.4, 5.0), "Fac"), 0.7), 0), 0.45)
+    for ch, dye in (("Red", (150, 74, 56)), ("Green", (178, 142, 70)), ("Blue", (84, 104, 122))):
+        k = g.math("MULTIPLY", (w, ch), (fade, 0), clamp=True); c = g.mix((k, 0), (c, "Result"), tuple(lin(q) * 1.35 for q in dye) + (1,), blend="MULTIPLY")
     g.link(c, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.9
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.15
     h = g.image(SRC["awning"], "disp", uv, data=True)

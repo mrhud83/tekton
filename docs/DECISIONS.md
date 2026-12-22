@@ -329,3 +329,17 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - "We should be able to see dawn, noon, twilight and night all rendered." A sun slider if it is cheap enough; if not, four baked times.
 - "Should be able to navigate using gestures identical to using a map on a phone or computer."
 - The map credit is to sit somewhere out of the way, such as the help page. See docs/UI.md for what the licence asks.
+
+## The staff (owner, 2026-12-22)
+
+- "Also build an option in street view to take out your staff and use it as a firelight glow. And shoot incredible waving rays of magic into the distance." One press raises it and its warm light falls on what is near; a second sends the rays. Light in mist, nothing cartoonish.
+
+## The village's outline (owner, 2026-12-22)
+
+- "For the map, make sure the neighborhood doesn't just look like a circle or square - have it stretch a bit around the mountain and feel naturally spread out as it would in real life." Mapped houses and streets stay where they are; the outline decides which of them stand, long round the mountain's foot and toward the shore, thinning into fields and paths.
+- "The sky view that morphs into the map should be a really awesome, beautiful and inspiring effect - stunning transition. The skyview should look like you are literally up in the sky." Real height, air and moving cloud; the land becomes ink in one continuous change, never a cross-fade.
+
+## Illustrated styles, as a trial (owner, 2026-12-22)
+
+- "While you are exploring the ultra realistic, can you show me what the inside and outside view from our hut would look like in a few different procedurally illustrated styles? I just want to see if there is something stylized that would bring out performance way up and allow for far more interaction and depth."
+- "Make sure the style matches the genre perfectly while also being incredibly artistic and stunning, full of atmosphere, power, clarity, and force." The realistic look stays the direction until the owner chooses.

@@ -160,6 +160,12 @@ namespace Tekton
                     }
                     else if (l.Blocked[i, j]) l.BlockedM[i, j] = true;
                 }
+            // before every mapped front the ground is left for its door, wherever along it the door turns out to be
+            foreach (var b in s.Plan.Near(s.Home, reach + 10)) foreach (var e in s.Plan.Site(b).Edges)
+                {
+                    if (e.Kind != EdgeKind.Front || e.Length < 1.4) continue; var o = e.Out.Norm; var m = V2.Lerp(e.A, e.B, 0.5);
+                    l.BlockSeg(m, m + o * 8, 2.2); for (double t = 0; t <= e.Length; t += 1.2) { var q = e.A + (e.B - e.A).Norm * t; l.BlockSeg(q, q + o * 4.5, 0.8); }
+                }
             foreach (var d in s.Doors) { var a = new V2(d.at.X, d.at.Z); var o = new V2(d.outward.X, d.outward.Z).Norm; l.BlockSeg(a, a + o * 8, d.width / 2 + 1.6); }
             foreach (var t in s.Taken) l.Block(t.at, t.radius + 1.0);
             if (s.HomeOut.Len > 0.5) l.BlockSeg(s.Home, s.Home + s.HomeOut.Norm * 16, 5.5);    // the ground before the home's own door stays as it is
@@ -211,8 +217,8 @@ namespace Tekton
                         cand.Add((p, rad + r.Range(0, 3.5)));
                     }
                 cand.Sort((x, y) => x.key.CompareTo(y.key));
-                var took = new List<V2>(); int want = 5 + r.Int(4);
-                foreach (var cd in cand) { if (took.Count >= want) break; bool ok = true; foreach (var q in took) if ((q - cd.p).Len < 3.7 + 1.3 * l.Nz.At(cd.p.X * 0.9, cd.p.Y * 0.9)) { ok = false; break; } if (ok) took.Add(cd.p); }
+                var took = new List<V2>(); int want = 6 + r.Int(3);
+                foreach (var cd in cand) { if (took.Count >= want) break; bool ok = true; foreach (var q in took) if ((q - cd.p).Len < 3.1 + 1.0 * l.Nz.At(cd.p.X * 0.9, cd.p.Y * 0.9)) { ok = false; break; } if (ok) took.Add(cd.p); }
                 if (took.Count < 4) continue;
                 double score = Math.Min(took.Count, 6) * 10 + took.Count + Math.Min(nd.ways, 6) * 2 - Math.Abs(dist - 38) * 0.7 + r.Range(0, 3);
                 if (score <= bestScore) continue; bestScore = score;
@@ -392,19 +398,23 @@ namespace Tekton
             var animals = Animals(l); foreach (var a in animals) l.Block(a.At, a.R + 2.2);
             spots.AddRange(animals); l.Measure();
             spots.AddRange(Fields(l));
-            // nearest first, so the triangles go where they are seen
-            var eye0 = s.Eye ?? s.Home; spots.Sort((a, b) => { int k = (a.At - eye0).Len.CompareTo((b.At - eye0).Len); return k != 0 ? k : string.CompareOrdinal(a.Kind + Name(a.At), b.Kind + Name(b.At)); });
+            // the market and the animals' places first, then the fields, each nearest first: two fields could else spend it all
+            var eye0 = s.Eye ?? s.Home; spots.Sort((a, b) => { int f = (a.Kind == "field").CompareTo(b.Kind == "field"); if (f != 0) return f; int k = (a.At - eye0).Len.CompareTo((b.At - eye0).Len); return k != 0 ? k : string.CompareOrdinal(a.Kind + Name(a.At), b.Kind + Name(b.At)); });
             var saved = mb.Weights;
             foreach (var sp in spots)
             {
                 var eye = s.Eye ?? s.Home; var h = new Holding { Kind = sp.Kind, Id = sp.Kind + ":" + Name(sp.At), At = sp.At, Radius = sp.R + 1.2, Dist = (sp.At - eye).Len, Ring = sp.Ring, Note = sp.Sub };
-                if (sp.Kind == "market") foreach (var p in sp.Pitches) h.Pieces.Add((p.at, 2.6)); else if (sp.Ring == null) h.Pieces.Add((sp.At, sp.R + 0.6));
+                if (sp.Kind == "market") { foreach (var p in sp.Pitches) h.Pieces.Add((p.at, 2.3)); } else if (sp.Ring == null) h.Pieces.Add((sp.At, sp.R + 0.6));
                 int t0 = mb.Triangles;
                 if (!s.PlanOnly && h.Dist <= s.BuildWithin && (s.Only == null || s.Only.Contains(sp.Kind)))
                 {
                     var r = Rng.For("holding:" + h.Id, s.Seed, Purpose.Yard); double detail = Detail(h.Dist);
                     // the budget is held whatever the map: once most of it is spent, what is left (the furthest) is made plainer
-                    if (res.Triangles > s.Budget * 0.5) detail = Math.Min(detail, 0.2); if (res.Triangles > s.Budget * 0.75) detail = 0.02;
+                    if (sp.Kind == "field")
+                    {   // a field may take under half of what is left; about 340 triangles to the square metre at full detail
+                        double fair = (s.Budget - res.Triangles) * 0.45 / Math.Max(1, sp.Area * FieldCost); if (fair < 1) detail = Math.Min(detail, Math.Max(0.02, Math.Pow(Math.Max(0, fair), 0.8)));
+                    }
+                    if (res.Triangles > s.Budget * 0.9) detail = 0.02;
                     var ctx = new Ctx { Mb = mb, S = s, G = s.Ground, R = r, Detail = detail, Res = res, H = h, L = l };
                     switch (sp.Kind)
                     {
@@ -422,6 +432,7 @@ namespace Tekton
                     for (double x = h.At.X - h.Radius; x <= h.At.X + h.Radius; x += 3.2) for (double y = h.At.Y - h.Radius; y <= h.At.Y + h.Radius; y += 3.2) { var p = new V2(x, y); if (Geo.Inside(h.Ring, p)) res.KeepOut.Add((p, 2.6)); }
                 }
                 else foreach (var q in h.Pieces) res.KeepOut.Add(q);
+                if (sp.Kind == "market") res.KeepOut.Add((sp.At, sp.R * 0.6));      // the trodden middle grows nothing
             }
             // one dog and one cat to the village: the nearest place offered for each
             foreach (var kind in new[] { "dog", "cat" })
@@ -432,13 +443,18 @@ namespace Tekton
             mb.Weights = saved; return res;
         }
 
+        const double FieldCost = 340;
         /// How finely a holding is made, by its distance from the home: 1 close by, falling to a few hundred triangles.
         public static double Detail(double dist) => dist < 30 ? 1 : dist < 60 ? 1 - 0.5 * (dist - 30) / 30 : dist < 110 ? 0.5 - 0.32 * (dist - 60) / 50 : dist < FarFrom ? 0.18 - 0.12 * (dist - 110) / (FarFrom - 110) : 0.02;
 
         sealed class Ctx
         {
             public MeshBuilder Mb; public HoldingsSite S; public Func<V2, double> G; public Rng R; public double Detail; public HoldingsResult Res; public Holding H; public Lay L;
-            public V3 On(V2 p, double lift = 0) => new V3(p.X, G(p) + lift, p.Y);
+            /// While set, things stand on this level (a table's), not on the ground.
+            public double? Level;
+            public V3 On(V2 p, double lift = 0) => new V3(p.X, (Level ?? G(p)) + lift, p.Y);
+            public V3 Foot(V2 p, double lift = 0) => new V3(p.X, G(p) + lift, p.Y);
+            public double Highest(V2 at, V2 along, double half) { double y = -1e9; for (int k = -2; k <= 2; k++) y = Math.Max(y, G(at + along * (half * k / 2))); return y; }
             public V3 Gw(V2 p) => S.GroundW != null ? S.GroundW(p) : new V3(0, 1, 0.3);
             public void Anchor(string kind, V2 at, V2 facing, int count = 1) => Res.Anchors.Add(new Anchor { Kind = kind, Holding = H.Id, At = On(at), Facing = facing.Norm, Count = count });
         }
@@ -490,7 +506,7 @@ namespace Tekton
         /// `dish` sinks the middle (a hollow) or, negative, heaps it.
         static void Patch(Ctx c, V2 at, double rad, V3 w, double lift = 0.03, double dish = 0, double oval = 1, double turn = 0, double rough = 0.02, Func<V2, bool> keep = null)
         {
-            double step = c.Detail >= 0.6 ? 0.28 : c.Detail >= 0.25 ? 0.45 : 0.8; int n = Math.Max(3, (int)Math.Ceiling(rad * 1.35 / step)); var nz = new ValueNoise(c.R.NextU());
+            double step = c.Detail >= 0.75 ? Math.Max(0.11, rad * 0.035) : c.Detail >= 0.6 ? 0.28 : c.Detail >= 0.25 ? 0.45 : 0.8; int n = Math.Max(3, (int)Math.Ceiling(rad * 1.35 / step)); var nz = new ValueNoise(c.R.NextU());
             var g = new V3[2 * n + 1, 2 * n + 1]; var ww = new V3[2 * n + 1, 2 * n + 1]; var has = new bool[2 * n + 1, 2 * n + 1]; var ax = Rot(new V2(1, 0), turn);
             for (int i = -n; i <= n; i++) for (int j = -n; j <= n; j++)
                 {
@@ -499,7 +515,7 @@ namespace Tekton
                     if ((keep != null && !keep(p)) || !OffWalls(c, p)) t = 9;
                     has[i + n, j + n] = t < 1.45 || (t == 9 && OffWalls(c, p, 0.05));
                     double h = t < 0.82 ? lift + rough * (nz.At(p.X * 3.1, p.Y * 3.1) - 0.5) * 2 - dish * (1 - Sm(t / 0.8)) : lift - (lift + 0.09) * Sm((t - 0.82) / 0.3);
-                    g[i + n, j + n] = c.On(p, h); ww[i + n, j + n] = Mix(w, c.Gw(p), Sm((t - 0.38) / 0.5 + 0.9 * (nz.At(p.X * 1.7 + 3, p.Y * 1.7) - 0.5)));
+                    g[i + n, j + n] = c.On(p, h); ww[i + n, j + n] = Mix(w, c.Gw(p), Sm((t - 0.3) / 0.62 + 1.0 * (nz.At(p.X * 0.9 + 3, p.Y * 0.9) - 0.5) + 0.55 * (nz.At(p.X * 2.9, p.Y * 2.9 + 7) - 0.5)));
                 }
             Skin(c.Mb.Of(Mat.Ground), g, ww, has);
         }
@@ -546,16 +562,18 @@ namespace Tekton
         }
 
         /// A rounded lump (a loaf, a fleece, a sack, an onion, a fish): a ball pulled about, facing outward.
-        static void Blob(Ctx c, string mat, V3 at, V3 ax, V3 ay, V3 az, double rx, double ry, double rz, int nu, int nv, double lump, V3 w, bool plainUv = false, double squash = 0)
+        static void Blob(Ctx c, string mat, V3 at, V3 ax, V3 ay, V3 az, double rx, double ry, double rz, int nu, int nv, double lump, V3 w, bool plainUv = false, double squash = 0, double curl = 0)
         {
             var part = c.Mb.Of(mat); var nz = new ValueNoise(c.R.NextU()); int i0 = part.P.Count; double k = c.R.Range(1.2, 2.4);
             for (int j = 0; j <= nv; j++) for (int i = 0; i < nu; i++)
                 {
                     double th = 2 * Math.PI * i / nu, ph = Math.PI * j / nv - Math.PI / 2; var v = new V3(Math.Cos(th) * Math.Cos(ph), Math.Sin(ph), Math.Sin(th) * Math.Cos(ph));
-                    double rr = 1 + lump * (nz.At3(v.X * k + 7, v.Y * k + 7, v.Z * k + 7) - 0.5) * 2; double y = v.Y * rr; if (squash > 0 && y < 0) y *= 1 - squash;
+                    double rr = 1 + lump * (nz.At3(v.X * k + 7, v.Y * k + 7, v.Z * k + 7) - 0.5) * 2; if (curl > 0) rr += curl * (nz.At3(v.X * 6 + 3, v.Y * 6 + 3, v.Z * 6 + 3) - 0.5) * 2 + curl * 0.6 * (nz.At3(v.X * 13 + 30, v.Y * 13 + 3, v.Z * 13 + 3) - 0.5) * 2; double y = v.Y * rr; if (squash > 0 && y < 0) y *= 1 - squash;
                     var p = at + ax * (v.X * rr * rx) + ay * (y * ry) + az * (v.Z * rr * rz);
                     part.P.Add(p); part.N.Add((ax * (v.X / rx) + ay * (v.Y / ry) + az * (v.Z / rz)).Norm); part.UV.Add(plainUv ? new V2(0.37, 0.61) : new V2(th * rx, y * ry)); part.W.Add(w);
                 }
+            if (curl > 0)      // locks and hollows are lit by their own shape
+                for (int j = 1; j < nv; j++) for (int i = 0; i < nu; i++) { int q = i0 + j * nu + i; var n = V3.Cross(part.P[q + nu] - part.P[q - nu], part.P[i0 + j * nu + (i + 1) % nu] - part.P[i0 + j * nu + (i + nu - 1) % nu]); if (n.Len < 1e-9) continue; n = n.Norm; if (V3.Dot(n, part.N[q]) < 0) n = n * -1; part.N[q] = n; }
             for (int j = 0; j < nv; j++) for (int i = 0; i < nu; i++)
                 {
                     int a = i0 + j * nu + i, b = i0 + j * nu + (i + 1) % nu, d = b + nu, e = a + nu; var want = part.N[a] + part.N[d];
@@ -699,7 +717,7 @@ namespace Tekton
                 return;
             }
             double Top(double s) { double hh = height * (0.62 + 0.6 * nz.At(s * 0.21, 1.7)) * Sm((Math.Min(s, len - s) + 0.25) / 0.9); return nz.At(s * 0.13, 9.3) > 0.74 ? hh * 0.45 : hh; }      // it steps down at its ends and has slumped in places
-            double half = 0.15 * thick;
+            double half = 0.19 * thick;
             {   // the hearting: small stuff packed between the two faces, so no daylight shows through
                 var part = c.Mb.Of(Mat.Ground); int n = Math.Max(2, (int)(len / 0.5)); int i0 = part.P.Count;
                 for (int i = 0; i <= n; i++)
@@ -709,21 +727,72 @@ namespace Tekton
                 }
                 for (int i = 0; i < n; i++) for (int k = 0; k < 3; k++) { int a = i0 + i * 4 + k, b = a + 1, e = a + 4, f = e + 1; var want = part.N[a] + part.N[b]; TriTo(part, a, b, f, want); TriTo(part, a, f, e, want); }
             }
-            foreach (int face in new[] { -1, 1 })
-                for (double s = c.R.Range(0, 0.2); s < len; )
+            foreach (int face in new[] { -1, 1 }) LayStones(c, line, len, Top, half, face, height, lod);
+            // the cope: rough slabs laid across, some gone; and what has fallen lies at the foot
+            for (double s = c.R.Range(0.05, 0.3); s < len - 0.1; )
+            {
+                double w = c.R.Range(0.16, 0.36) * lod, h = Top(s); var p = Geo.At(line, s, out var d);
+                if (h > height * 0.5 && c.R.Chance(0.86))
                 {
-                    var p = Geo.At(line, s, out var dir); double hh = Top(s); var o = dir.Perp * face; bool slump = hh < height * 0.42;
-                    double sz = c.R.Range(0.11, 0.2) * lod, y = 0; int course = 0;
-                    while (y < hh - 0.04 && course < 9)
-                    {   // big ones at the foot, smaller above; each sits a little off the one below
-                        double s2 = sz * (course == 0 ? 1 : c.R.Range(0.6, 0.95)), flat = c.R.Range(0.42, 0.7), batter = 0.05 * y / Math.Max(0.3, height);
-                        var q = p + dir * (c.R.Range(-0.09, 0.09) * Math.Min(course, 2)) + o * (half * 0.75 - batter + c.R.Range(-0.03, 0.03));
-                        Stone(c, c.On(q, y + s2 * flat * 0.5), s2, flat, course == 0 ? 0.2 : 0); y += s2 * flat * c.R.Range(1.25, 1.5); course++;
-                    }
-                    if (face > 0 && y > 0.3 && c.R.Chance(0.6)) Stone(c, c.On(p + o * c.R.Range(-half * 1.2, 0), hh + c.R.Range(-0.02, 0.05)), c.R.Range(0.12, 0.2) * lod, c.R.Range(0.35, 0.5), 0);      // a cope stone lying across
-                    if (slump || c.R.Chance(0.07)) for (int k = 0, m = slump ? 1 + c.R.Int(3) : 1; k < m; k++) { var q4 = p + dir * c.R.Range(-0.4, 0.4) + o * c.R.Range(0.35, 1.0); Stone(c, c.On(q4, 0.02), c.R.Range(0.07, 0.17), 0.6, 0.35); }
-                    s += sz * c.R.Range(1.2, 1.6);
+                    double t = c.R.Range(0.045, 0.085); var a = P3(Rot(d, c.R.Range(-0.22, 0.22))); var u = (Up + a * c.R.Range(-0.14, 0.14) + P3(d.Perp) * c.R.Range(-0.1, 0.1)).Norm;
+                    var o = V3.Cross(a, u).Norm; Hewn(c, c.On(p + d.Perp * c.R.Range(-0.04, 0.04), h + t * 0.75), V3.Cross(u, o).Norm, o, u, w / 2, half + c.R.Range(-0.01, 0.07), t, s);
                 }
+                if (c.R.Chance(h < height * 0.5 ? 0.9 : 0.12)) { var q = p + d.Perp * ((c.R.Chance(0.5) ? 1 : -1) * c.R.Range(half + 0.12, half + 0.75)); Stone(c, c.On(q, 0.02), c.R.Range(0.06, 0.16), 0.6, 0.38); }
+                s += w * c.R.Range(0.95, 1.12);
+            }
+        }
+
+        /// One face of a dry wall, laid as a man lays it: always at the lowest place in the top of what is there, a stone
+        /// that fits the gap, long side level, so it bridges the joint below. Large at the foot, thin above.
+        static void LayStones(Ctx c, IList<V2> line, double len, Func<double, double> top, double half, int face, double height, double lod)
+        {
+            const double Q = 0.04; int n = Math.Max(3, (int)(len / Q)); var sky = new double[n]; var r = c.R; for (int i = 0; i < n; i++) sky[i] = -0.06; var done = new bool[n];
+            for (int guard = 0; guard < 6000; guard++)
+            {
+                int lo = -1; for (int i = 0; i < n; i++) if (!done[i] && (lo < 0 || sky[i] < sky[lo] - 1e-6)) lo = i; if (lo < 0) break;
+                double y0 = sky[lo]; int a = lo, b = lo; while (a > 0 && !done[a - 1] && sky[a - 1] < y0 + 0.025) a--; while (b + 1 < n && !done[b + 1] && sky[b + 1] < y0 + 0.025) b++;
+                double up = Math.Max(0, y0) / Math.Max(0.3, height), room = (b - a + 1) * Q, big = 1 - 0.55 * up;
+                double w = r.Range(0.16, 0.46) * big * lod, h = Math.Min(w * 0.85, r.Range(0.075, 0.2) * (1 - 0.5 * up) * lod); if (r.Chance(0.12)) h *= 1.35;
+                if (w > room - 0.09) w = room; int m = Math.Max(1, (int)Math.Round(w / Q)); int s0 = r.Chance(0.5) ? a : Math.Max(a, b - m + 1); int s1 = Math.Min(b, s0 + m - 1); w = (s1 - s0 + 1) * Q;
+                double mid = (s0 + s1 + 1) * 0.5 * Q, t = top(mid); if (y0 > t - 0.05) { for (int i = s0; i <= s1; i++) done[i] = true; continue; }
+                h = Math.Min(h, Math.Max(0.05, t - y0 + 0.03)); double ybase = y0; for (int i = s0; i <= s1; i++) { ybase = Math.Max(ybase, sky[i]); }
+                var p = Geo.At(line, Math.Min(mid, len), out var d); var o2 = d.Perp * face; double batter = 0.07 * Math.Max(0, ybase) / Math.Max(0.3, height), proud = r.Range(-0.022, 0.026);
+                var along = (P3(d) + Up * r.Range(-0.06, 0.06)).Norm; var outw = (P3(o2) + P3(d) * r.Range(-0.1, 0.1) + Up * r.Range(-0.05, 0.12)).Norm; var upv = V3.Cross(outw, along).Norm; if (upv.Y < 0) upv = upv * -1;
+                Hewn(c, c.On(p + o2 * (half - batter + proud), ybase + h * 0.5), along, outw, upv, w * 0.5 + 0.004, 0.13, h * 0.5 + 0.005, mid, true);
+                for (int i = s0; i <= s1; i++) { sky[i] = ybase + h * (1 + 0.0); }
+            }
+        }
+
+        /// A roughly broken stone: a block with its corners knocked off and no face quite flat. `a`, `o`, `u` are its long,
+        /// outward and upward ways, with half sizes; a facing stone leaves off the back nobody sees.
+        static void Hewn(Ctx c, V3 at, V3 a, V3 o, V3 u, double ha, double ho, double hu, double run, bool facing = false)
+        {
+            var r = c.R; var part = c.Mb.Of(Mat.Ground); double tone = r.Range(0, 0.28), off = r.Range(0, 40); bool fine = c.Detail >= 0.75;
+            var ts = fine ? new[] { -1, -0.8, 0.0, 0.8, 1 } : new[] { -1, 0.0, 1 }; int n = ts.Length; var g = new V3[n, n]; var mids = r.Range(-0.35, 0.35); var midv = r.Range(-0.3, 0.3);
+            double tx = r.Range(-0.16, 0.16), ty = r.Range(-0.16, 0.16), cut = r.Range(0.05, 0.3); int corner = r.Int(4); double skew = r.Range(-0.1, 0.1);
+            double Jit(double k) => r.Range(-k, k);
+            foreach (int side in facing ? new[] { 1 } : new[] { 1, -1 })
+            {
+                for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
+                    {
+                        bool rim = i == 0 || j == 0 || i == n - 1 || j == n - 1; double x = ts[i], y = ts[j]; if (fine && i == 2) x = mids; if (fine && j == 2) y = midv;
+                        double kx = i < n / 2 ? -1 : 1, ky = j < n / 2 ? -1 : 1; bool at4 = i != n / 2 && j != n / 2 && (corner == (kx < 0 ? 0 : 1) + (ky < 0 ? 0 : 2));
+                        double trim = i != n / 2 && j != n / 2 ? (at4 ? cut : 0.09) : 0; x *= 1 - trim; y *= 1 - trim * 0.8;
+                        double z = rim ? (facing ? -1.0 : 0) : (fine ? 0.62 + 0.28 * tx * x * 3 + 0.28 * ty * y * 3 + Jit(0.09) + (i == 2 && j == 2 ? 0.14 : 0) : 0.8);
+                        g[i, j] = at + a * (x * ha + skew * y * hu + Jit(0.02) * ha) + u * (y * hu + Jit(0.05) * hu) + o * (side * z * (facing && rim ? ho : ho) * (facing && !rim ? 0.45 : 1));
+                    }
+                int i0 = part.P.Count; double by = c.G(new V2(at.X, at.Z));
+                for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
+                    {
+                        var du = g[Math.Min(n - 1, i + 1), j] - g[Math.Max(0, i - 1), j]; var dv = g[i, Math.Min(n - 1, j + 1)] - g[i, Math.Max(0, j - 1)]; var nn = V3.Cross(du, dv); nn = nn.Len < 1e-9 ? o * side : nn.Norm; if (V3.Dot(nn, o) * side < 0) nn = nn * -1;
+                        var p = g[i, j]; double low = Math.Max(0, 1 - (p.Y - by) / 0.22);
+                        part.P.Add(p); part.N.Add(nn); part.UV.Add(new V2(off + V3.Dot(p - at, a), off * 0.7 + V3.Dot(p - at, u) + V3.Dot(p - at, o))); part.W.Add(new V3(0, 0, Math.Min(0.8, tone + 0.5 * low * low + (nn.Y > 0.6 ? 0.12 : 0))));
+                    }
+                for (int i = 0; i + 1 < n; i++) for (int j = 0; j + 1 < n; j++)
+                    {
+                        int A = i0 + i * n + j, B = A + n, C = B + 1, D = A + 1; var want = part.N[A] + part.N[B] + part.N[C] + part.N[D]; TriTo(part, A, B, C, want); TriTo(part, A, C, D, want);
+                    }
+            }
         }
 
         /// Wattle: stakes driven in a wandering line and rods woven between them; rods end where they end, the top is ragged,
@@ -1412,6 +1481,40 @@ namespace Tekton
 
         // ------------------------------------------------------------------ the market
         /// A cloth tied by its four corners: it hangs in scallops between the ties and bellies in the middle; the hem is rolled.
+        /// A cloth as one smooth sheet from a grid of points, its face the way `want` points.
+        static void Sheet(Part part, V3[,] g, V3 w, V3 want)
+        {
+            int nu = g.GetLength(0), nv = g.GetLength(1), i0 = part.P.Count; double su = 0; var uv = new V2[nu, nv];
+            for (int i = 0; i < nu; i++) { if (i > 0) su += (g[i, nv / 2] - g[i - 1, nv / 2]).Len; double sv = 0; for (int j = 0; j < nv; j++) { if (j > 0) sv += (g[i, j] - g[i, j - 1]).Len; uv[i, j] = new V2(su, sv); } }
+            for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++)
+                {
+                    var n = V3.Cross(g[Math.Min(nu - 1, i + 1), j] - g[Math.Max(0, i - 1), j], g[i, Math.Min(nv - 1, j + 1)] - g[i, Math.Max(0, j - 1)]); n = n.Len < 1e-12 ? want.Norm : n.Norm; if (V3.Dot(n, want) < 0) n = n * -1;
+                    part.P.Add(g[i, j]); part.N.Add(n); part.UV.Add(uv[i, j]); part.W.Add(w);
+                }
+            for (int i = 0; i + 1 < nu; i++) for (int j = 0; j + 1 < nv; j++) { int a = i0 + i * nv + j, b = a + nv, d = b + 1, e = a + 1; TriTo(part, a, b, d, want); TriTo(part, a, d, e, want); }
+        }
+
+        /// A folded cloth lying: soft rounded fold at the front, layers showing at the side, corners never square.
+        static void Folded(Ctx c, V3 at, V3 ax, double hx, double hz, double thick, V3 dye)
+        {
+            var r = c.R; var az = V3.Cross(ax, Up).Norm; int layers = c.Detail >= 0.75 ? 2 + r.Int(2) : 1; double lt = thick / layers;
+            for (int l = 0; l < layers; l++)
+            {
+                double ox = r.Range(-0.008, 0.008), oz = r.Range(-0.008, 0.008), kx = r.Range(0.96, 1.0), ph = r.Range(0, 6.28); const int A = 20; var g = new V3[A + 1, 5];
+                for (int a = 0; a <= A; a++)
+                {   // a rounded square, closed over the top
+                    double th = 2 * Math.PI * a / A, cs = Math.Cos(th), sn = Math.Sin(th), k = Math.Pow(Math.Pow(Math.Abs(cs), 7) + Math.Pow(Math.Abs(sn), 7), -1 / 7.0), wob = 1 + 0.02 * Math.Sin(3 * th + ph);
+                    V3 P(double s, double y) => at + ax * (cs * k * hx * kx * wob * s + ox) + az * (sn * k * hz * wob * s + oz) + Up * (lt * (l + y));
+                    g[a, 0] = P(0.955, 0.03); g[a, 1] = P(1, 0.5); g[a, 2] = P(0.955, 0.94); g[a, 3] = P(0.6, 1.02 + 0.08 * Math.Sin(2 * th + ph)); g[a, 4] = P(0.0, 1.05);
+                }
+                var part = c.Mb.Of(Mat.Linen); int i0 = part.P.Count;
+                for (int a = 0; a <= A; a++) for (int b = 0; b < 5; b++) { double th = 2 * Math.PI * a / A; var o = (ax * Math.Cos(th) + az * Math.Sin(th)).Norm; part.P.Add(g[a, b]); part.N.Add(b == 0 ? (o - Up * 0.6).Norm : b == 1 ? o : b == 2 ? (o + Up).Norm : Up); var d = g[a, b] - at; part.UV.Add(b >= 2 ? new V2(V3.Dot(d, ax), V3.Dot(d, az)) : new V2(a * 0.05, b * lt)); part.W.Add(dye); }
+                for (int a = 0; a < A; a++) for (int b = 0; b < 4; b++) { int p0 = i0 + a * 5 + b, p1 = p0 + 5; var want = part.N[p0] + part.N[p1 + 1]; if (b < 3) TriTo(part, p0, p1, p1 + 1, want); else TriTo(part, p0, p1, p1 + 1, want); if (b < 3) TriTo(part, p0, p1 + 1, p0 + 1, want); }
+            }
+        }
+
+        /// What a cloth was dyed with, as the linen material reads it: madder, weld, woad; most are faint, some never dyed.
+        static V3 Dye(Rng r) { double k = r.Range(0.35, 0.85), p = r.Next(); return p < 0.3 ? new V3(k, 0, 0) : p < 0.52 ? new V3(0, k, 0) : p < 0.74 ? new V3(0, 0, k) : p < 0.84 ? new V3(k * 0.5, k * 0.6, 0) : new V3(0, 0, 0); }
         static void Cloth(Ctx c, V3 t0, V3 t1, V3 t2, V3 t3, double sagE, double sagC, bool topHeld = false)
         {
             var r = c.R; int nu = c.Detail >= 0.75 ? 16 : c.Detail >= 0.3 ? 10 : 6, nv = c.Detail >= 0.75 ? 12 : c.Detail >= 0.3 ? 8 : 5; double ph = r.Range(0, 6.28);
@@ -1426,7 +1529,8 @@ namespace Tekton
                     double fold = (0.022 * Math.Sin(u * f1 + ph + 2 * wn.At(u * 2, v * 2 + 5)) + 0.03 * Math.Sin(u * f2 - ph)) * (topHeld ? 0.4 + 0.6 * (1 - v) : a * b * 0.6);
                     grid[i, j] = p - Up * ((drop + wr) * held) + cn * fold;
                 }
-            for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++) House.QuadN(c.Mb, Mat.Linen, grid[i, j], grid[i + 1, j], grid[i + 1, j + 1], grid[i, j + 1], Up);
+            var dye = Dye(r);
+            Sheet(c.Mb.Of(Mat.Linen), grid, dye, Up);
             if (c.Detail < 0.3) return;
             var hem = new List<V3>(); var hr = new List<double>();
             for (int i = 0; i <= nu; i++) hem.Add(grid[i, 0]); for (int j = 1; j <= nv; j++) hem.Add(grid[nu, j]); for (int i = nu - 1; i >= 0; i--) hem.Add(grid[i, nv]); for (int j = nv - 1; j >= 0; j--) hem.Add(grid[0, j]);
@@ -1463,7 +1567,7 @@ namespace Tekton
             if (trestles) foreach (int sg in new[] { -1, 1 })
                 {
                     var m = at + along * (sg * len * r.Range(0.33, 0.4));
-                    Pole(c, Mat.Timber, c.On(m + o * (depth * 0.55), -0.03), c.On(m - o * (depth * 0.3) + along * r.Range(-0.04, 0.04), h - 0.03), 0.026, 0.022, 0.012); Pole(c, Mat.Timber, c.On(m - o * (depth * 0.55), -0.03), c.On(m + o * (depth * 0.3) + along * r.Range(-0.04, 0.04), h - 0.03), 0.026, 0.022, 0.012);
+                    Pole(c, Mat.Timber, c.Foot(m + o * (depth * 0.55), -0.05), c.On(m - o * (depth * 0.3) + along * r.Range(-0.04, 0.04), h - 0.03), 0.026, 0.022, 0.012); Pole(c, Mat.Timber, c.Foot(m - o * (depth * 0.55), -0.05), c.On(m + o * (depth * 0.3) + along * r.Range(-0.04, 0.04), h - 0.03), 0.026, 0.022, 0.012);
                     Pole(c, Mat.Timber, c.On(m - o * (depth * 0.42), h - 0.05), c.On(m + o * (depth * 0.42), h - 0.05), 0.02, 0.02, 0.004);
                 }
             return h + 0.02;
@@ -1473,11 +1577,12 @@ namespace Tekton
         static double Pier(Ctx c, V2 at, double h)
         {
             var r = c.R; double y = 0; var saved = c.Mb.Weights; var b = c.On(at); double turn = r.Range(0, 3.14);
-            while (y < h - 0.03)
-            {
-                double t = r.Range(0.05, 0.1), hx = r.Range(0.17, 0.25), hz = r.Range(0.13, 0.2); turn += r.Range(-0.5, 0.5); var ax = P3(Rot(new V2(1, 0), turn)); var az = V3.Cross(ax, Up).Norm;
-                double yy = y; c.Mb.Weights = p => new V3(0, 0, yy < 0.08 ? 0.5 : 0.12);
-                House.Block(c.Mb, Mat.Ground, b + Up * (y + t) + new V3(r.Range(-0.03, 0.03), 0, r.Range(-0.03, 0.03)), ax, (Up + ax * r.Range(-0.05, 0.05)).Norm, az, hx, t, hz, r, 0.018, 0.012); y += t * 2 - 0.005;
+            for (int course = 0; y < h - 0.02; course++)
+            {   // two or three broken stones to a course, turned a quarter over the last, small chips in the joints
+                double t = Math.Min(r.Range(0.035, 0.075), (h - y) / 2 + 0.004), w = r.Range(0.19, 0.24), dp = r.Range(0.14, 0.18); turn += Math.PI / 2 + r.Range(-0.2, 0.2); var ax = P3(Rot(new V2(1, 0), turn)); var az = V3.Cross(ax, Up).Norm; double split = r.Range(-0.35, 0.35) * w;
+                foreach (var (a0, a1) in r.Chance(0.75) ? new[] { (-w, split), (split, w) } : new[] { (-w, w) })
+                    Hewn(c, b + Up * (y + t) + ax * ((a0 + a1) / 2 + r.Range(-0.012, 0.012)) + az * r.Range(-0.02, 0.02), ax, az, (Up + ax * r.Range(-0.05, 0.05)).Norm, (a1 - a0) / 2 + 0.003, dp * 1.25, t + 0.004, course);
+                y += t * 2;
             }
             c.Mb.Weights = saved; return y;
         }
@@ -1496,13 +1601,47 @@ namespace Tekton
             }
         }
 
+        /// What gathers behind and beside anyone who sells: sacks slumped together, baskets with something in them, kindling
+        /// in a bundle, a jar, a rolled mat.
+        static void Clutter(Ctx c, V2 at, V2 face, int many)
+        {
+            var saved = c.R; var r = Rng.For(FormattableString.Invariant($"clutter:{at.X:0.0},{at.Y:0.0}"), c.S.Seed, Purpose.Props); c.R = r; var side = face.Perp; double a = r.Range(0.35, 0.8) * (r.Chance(0.5) ? 1 : -1);
+            for (int k = 0; k < many; k++)
+            {
+                var way = Rot(face * -1, a); a += Math.Sign(a) * r.Range(0.35, 0.6); var p = at + way * r.Range(1.25, 1.7); if (!OffWalls(c, p, 0.4)) continue; double pick = r.Next();
+                if (pick < 0.32)
+                    for (int q = 0, m = 1 + r.Int(3); q < m; q++)
+                    {   // a filled sack: broad at the foot, gathered and tied at the neck
+                        var p2 = p + Rot(way, 1.57) * (q * 0.36 - 0.2) + way * r.Range(-0.1, 0.1); double hh = r.Range(0.2, 0.27); var ax = P3(Rot(way, r.Range(0, 3))); var tilt = (Up + ax * r.Range(-0.25, 0.25)).Norm; var tint = r.Chance(0.5) ? new V3(0.12, 0.2, 0) : new V3(0, 0, 0.12);
+                        Blob(c, Mat.Linen, c.On(p2, hh * 0.92), ax, tilt, V3.Cross(ax, tilt).Norm, r.Range(0.19, 0.24), hh, r.Range(0.16, 0.2), 11, 7, 0.16, tint, false, 0.6); var neck = c.On(p2, hh * 1.75) + tilt * 0.02;
+                        Rod(c, Mat.Linen, new List<V3> { neck, neck + tilt * 0.05, neck + tilt * 0.12 + ax * 0.02 }, new List<double> { 0.06, 0.028, 0.055 }, 8); Rod(c, Mat.Basket, new List<V3> { neck + tilt * 0.04, neck + tilt * 0.06 }, new List<double> { 0.034, 0.034 }, 7, false);
+                    }
+                else if (pick < 0.68)
+                    for (int q = 0, m = 1 + r.Int(2); q < m; q++)
+                    {   // a basket of roots or fruit, heaped
+                        var p2 = p + Rot(way, 1.57) * (q * 0.62); double kq = r.Range(0.9, 1.15); Turned(c, Mat.Basket, c.On(p2, 0.0), kq, BasketTall); double rad = r.Range(0.028, 0.05); var kind = r.Chance(0.5) ? Mat.Pottery : Mat.Basket; int cnt = (int)(26 * Math.Min(1, c.Detail * 1.4));
+                        for (int z = 0; z < cnt; z++) { double an = r.Range(0, 6.28), dd = 0.17 * kq * Math.Sqrt(r.Next()), rr = rad * r.Range(0.8, 1.15); Blob(c, kind, c.On(p2 + new V2(Math.Cos(an), Math.Sin(an)) * dd, 0.31 * kq + 0.09 * (1 - dd / (0.17 * kq)) + r.Range(-0.01, 0.02)), new V3(1, 0, 0), Up, new V3(0, 0, 1), rr, rr * r.Range(0.75, 0.95), rr, 6, 4, 0.08, new V3(0, r.Range(0, 0.4), 0), true); }
+                    }
+                else if (pick < 0.86)
+                {   // kindling tied in a bundle, lying
+                    var ax = Rot(way, r.Range(0.9, 2.2)); var o = ax.Perp;
+                    for (int q = 0; q < (int)(18 * Math.Min(1, c.Detail * 1.4)); q++) { double x = r.Range(-0.13, 0.13), y = 0.02 + r.Range(0, 0.2) * (1 - Math.Abs(x) / 0.16), L = r.Range(0.35, 0.5); Pole(c, Mat.Bark, c.On(p - ax * L + o * (x + r.Range(-0.03, 0.03)), y), c.On(p + ax * L + o * (x + r.Range(-0.03, 0.03)), y + r.Range(-0.01, 0.03)), r.Range(0.009, 0.017), r.Range(0.006, 0.012), 0.02); }
+                }
+                else Turned(c, Mat.Pottery, c.On(p, 0.0), r.Range(1.5, 2.0), PotCrock);
+            }
+            c.R = saved;
+        }
+
         static void BuildMarket(Ctx c, Spot sp)
         {
             var r = c.R; int n = sp.Pitches.Count;
             // no two pitches alike; one or two stand empty today
-            var goods = new List<string> { "awning", "piers", "mat", "cart", "tripod", "bread" }; var empty = new List<string> { "bare", "left" };
+            var goods = new List<string> { "piers", "mat", "cart", "tripod", "bread" }; var empty = new List<string> { r.Chance(0.5) ? "bare" : "left" };
             void Shuffle(List<string> l) { for (int i = l.Count - 1; i > 0; i--) { int j = r.Int(i + 1); var t = l[i]; l[i] = l[j]; l[j] = t; } }
-            Shuffle(goods); Shuffle(empty); int ne = n >= 6 ? 2 : 1; var kinds = new List<string>(); kinds.AddRange(goods.GetRange(0, Math.Min(goods.Count, n - ne))); kinds.AddRange(empty.GetRange(0, ne)); Shuffle(kinds);
+            Shuffle(goods); goods.Insert(0, "awning"); goods.Insert(1, "cloths"); goods.Add("awning"); int ne = n >= 5 ? 1 : 0; var kinds = goods.GetRange(0, Math.Min(goods.Count, n - ne)); if (ne > 0) kinds.Add(empty[0]);
+            while (kinds.Count < n) kinds.Add("mat");
+            // the cloths go up where most is seen of them: anywhere, but never two of a kind side by side at the front of the list
+            Shuffle(kinds);
             c.H.Note = string.Join(" ", kinds);
             { var saved = c.R; c.R = Rng.For("geo:" + c.H.Id, c.S.Seed, Purpose.Props); Patch(c, sp.At, sp.R * 0.72, new V3(0.85, 0.15, 0.1), 0.02, 0, c.R.Range(1.0, 1.3), c.R.Range(0, 3), 0.012, p => OffWalls(c, p)); c.R = saved; }
             for (int k = 0; k < n && k < kinds.Count; k++)
@@ -1514,6 +1653,7 @@ namespace Tekton
                 Patch(c, at + face * pr.Range(0.2, 0.9) + side * pr.Range(-0.5, 0.5), pr.Range(1.3, 2.2), new V3(1, 0, 0.12), 0.03, 0, pr.Range(1.0, 1.6), pr.Range(0, 3.1), 0.012, p => OffWalls(c, p));
                 if (c.Detail < 0.05) continue;
                 V2 Pl(double u, double v) => at + side * u + face * v;
+                if (kinds[k] != "bare" && kinds[k] != "left" && c.Detail >= 0.12) Clutter(c, at, face, 2 + pr.Int(3));
                 switch (kinds[k])
                 {
                     case "awning":
@@ -1526,22 +1666,24 @@ namespace Tekton
                             for (int q = 0; q < 4; q++) { cl[q] = ties[q] + (mid - ties[q]).Norm * pr.Range(0.1, 0.2) - Up * 0.02; Rope(c, cl[q], ties[q], 0.004, 0.005, Mat.Linen); if (ties[q].Y > corner.Y + 0.05 || q != (low > 0 ? 3 : 2)) Tie(c, ties[q], 0.036); }
                             Cloth(c, cl[0], cl[1], cl[2], cl[3], pr.Range(0.2, 0.3), pr.Range(0.5, 0.68));
                             // fish on a board, in flat baskets with wet leaves; one basket still on the ground
-                            double top = Board(c, Pl(pr.Range(-0.2, 0.2), 0.05), Rot(side, pr.Range(-0.12, 0.12)), pr.Range(1.3, 1.6), 0.6, pr.Range(0.62, 0.72));
+                            c.Level = c.Highest(at, side, 0.8) + pr.Range(-0.02, 0.01); double top = Board(c, Pl(pr.Range(-0.2, 0.2), 0.05), Rot(side, pr.Range(-0.12, 0.12)), pr.Range(1.3, 1.6), 0.6, pr.Range(0.62, 0.72));
                             for (int q = 0; q < 2 + pr.Int(2); q++) { var p = Pl(-0.45 + q * pr.Range(0.42, 0.5), 0.05 + pr.Range(-0.08, 0.08)); double kq = pr.Range(0.72, 0.9); Turned(c, Mat.Basket, c.On(p, top), kq, BasketFlat); Fish(c, c.On(p, top + 0.07 * kq), side, (int)((7 + pr.Int(6)) * Math.Min(1, c.Detail * 1.4)), 0.11 * kq); }
+                            c.Level = null;
                             { var p = Pl(pr.Range(0.8, 1.1), pr.Range(0.5, 0.9)); Turned(c, Mat.Basket, c.On(p, 0.005), 1.0, BasketTall); Fish(c, c.On(p, 0.3), face, (int)(8 * Math.Min(1, c.Detail * 1.4)), 0.1); }
                             Stool(c, Pl(pr.Range(-0.3, 0.3), -0.75));
                             break;
                         }
                     case "piers":
                         {   // boards on two piers of stone: pots for sale, the big ones stood on the ground
-                            double span = pr.Range(1.4, 1.8); var along = Rot(side, pr.Range(-0.2, 0.2)); double h0 = Pier(c, at - along * (span / 2), pr.Range(0.48, 0.58)); double h1 = Pier(c, at + along * (span / 2), h0 + pr.Range(-0.05, 0.05));
-                            double top = Board(c, at, along, span + pr.Range(0.35, 0.55), 0.5, Math.Max(h0, h1) + 0.02, false);
+                            double span = pr.Range(1.4, 1.8); var along = Rot(side, pr.Range(-0.2, 0.2)); double lv = c.Highest(at, along, span / 2), hw = pr.Range(0.5, 0.6); foreach (int sg in new[] { -1, 1 }) { var pp = at + along * (sg * span / 2); Pier(c, pp, lv + hw - c.G(pp)); } c.Level = lv;
+                            double top = Board(c, at, along, span + pr.Range(0.35, 0.55), 0.5, hw + 0.015, false);
                             for (double u = -span / 2 - 0.05; u < span / 2 + 0.1; u += pr.Range(0.26, 0.4))
                             {
                                 var p = at + along * u + along.Perp * pr.Range(-0.1, 0.1); double pick = pr.Next(), kq = pr.Range(0.7, 0.95);
                                 if (pick < 0.4) Turned(c, Mat.Pottery, c.On(p, top), kq, PotRound); else if (pick < 0.7) Turned(c, Mat.Pottery, c.On(p, top), kq, PotJug);
                                 else for (int q = 0, m = 2 + pr.Int(3); q < m; q++) Turned(c, Mat.Pottery, c.On(p, top + q * 0.045 * kq), kq * (1 - 0.03 * q), PotBowl, 0.04, 0.02);      // bowls in a stack
                             }
+                            c.Level = null;
                             for (int q = 0, m = 2 + pr.Int(2); q < m; q++) { var p = Pl(pr.Range(-1.2, 1.2), pr.Range(0.5, 0.95)); if (q == 0 && c.Detail >= 0.9) Props.Jar(c.Mb, c.On(p, 0.0), pr.Range(0.7, 0.85), pr); else Turned(c, Mat.Pottery, c.On(p, 0.0), pr.Range(1.3, 1.7), q % 2 == 0 ? PotCrock : PotRound); }
                             Straws(c, c.On(at + face * 0.5, 0.03), 1.1, (int)(90 * c.Detail), 0.25, 0.1, 0.8);      // the packing straw
                             break;
@@ -1591,7 +1733,7 @@ namespace Tekton
                             for (int q = 0, m = 3 + pr.Int(2); q < m; q++)
                             {
                                 var p = bed + fwd * (bedL * pr.Range(-0.3, 0.4)) + o3 * pr.Range(-0.18, 0.18) + upb * (0.12 + 0.11 * q); var fa = P3(Rot(ca, pr.Range(0, 3.14)));
-                                Blob(c, Mat.Linen, p, fa, Up, V3.Cross(fa, Up).Norm, pr.Range(0.26, 0.36), pr.Range(0.1, 0.15), pr.Range(0.2, 0.28), c.Detail >= 0.5 ? 9 : 6, c.Detail >= 0.5 ? 5 : 4, 0.3, new V3(0, 0, 0), false, 0.4);
+                                Blob(c, Mat.Linen, p, fa, Up, V3.Cross(fa, Up).Norm, pr.Range(0.26, 0.36), pr.Range(0.1, 0.15), pr.Range(0.2, 0.28), c.Detail >= 0.75 ? 26 : c.Detail >= 0.5 ? 12 : 6, c.Detail >= 0.75 ? 15 : c.Detail >= 0.5 ? 7 : 4, 0.5, new V3(0.08, 0.16, 0.14), false, 0.4, 0.13);
                             }
                             { var p = at + co * (half + pr.Range(0.5, 0.8)) + ca * pr.Range(-0.3, 0.5); var fa = P3(Rot(ca, pr.Range(0, 3.14))); Blob(c, Mat.Linen, c.On(p, 0.2), fa, Up, V3.Cross(fa, Up).Norm, 0.3, 0.24, 0.24, 8, 5, 0.16, new V3(0, 0, 0), false, 0.7); Turned(c, Mat.Basket, c.On(p + ca * 0.65, 0.005), 1.1, BasketTall); Blob(c, Mat.Linen, c.On(p + ca * 0.65, 0.4), a3, Up, o3, 0.2, 0.1, 0.2, 7, 4, 0.3, new V3(0, 0, 0)); }
                             break;
@@ -1623,6 +1765,34 @@ namespace Tekton
                             var ridge0 = Stake(c, Pl(-0.95, -0.9), pr.Range(1.05, 1.2), 0.06, 0.03); var ridge1 = Stake(c, Pl(0.9, -1.0), pr.Range(1.15, 1.35), 0.06, 0.03); Pole(c, Mat.Timber, ridge0 - P3(side) * 0.2, ridge1 + P3(side) * 0.25, 0.024, 0.02, 0.008);
                             var f0 = c.On(Pl(-1.1, -1.6), 0.07); var f1 = c.On(Pl(1.0, -1.7), 0.06); Stone(c, f0, 0.13, 0.6, 0.2); Stone(c, f1, 0.14, 0.6, 0.2);
                             Cloth(c, f0 + Up * 0.05, f1 + Up * 0.05, ridge1 - Up * 0.02, ridge0 - Up * 0.02, 0.05, 0.16, true);
+                            break;
+                        }
+                    case "cloths":
+                        {   // cloth for sale: lengths hung over a rope between two poles, folded ones on a chest of boards
+                            double w = pr.Range(2.7, 3.3); var p0 = Stake(c, Pl(-w / 2, -0.3), pr.Range(1.95, 2.15)); var p1 = Stake(c, Pl(w / 2, -0.35), pr.Range(1.9, 2.1)); Pole(c, Mat.Timber, p0 - P3(side) * 0.25, p1 + P3(side) * 0.2, 0.027, 0.02, 0.012);
+                            for (double u = 0.07; u < 0.9; )
+                            {   // each doubled over the pole, one side longer
+                                double cw = pr.Range(0.4, 0.75), u1 = Math.Min(0.96, u + cw / w); var a0 = p0 + (p1 - p0) * u; var a1 = p0 + (p1 - p0) * u1; var dye = Dye(pr); var fo = P3(face); double front = pr.Range(0.75, 1.35), back = front * pr.Range(0.45, 0.8), ph = pr.Range(0, 6.28); int nu = c.Detail >= 0.75 ? 34 : c.Detail >= 0.5 ? 18 : 6, nv = c.Detail >= 0.75 ? 16 : c.Detail >= 0.5 ? 9 : 4;
+                                var sv = c.Mb.Weights; c.Mb.Weights = q => dye;
+                                foreach (int sd in new[] { 1, -1 })
+                                {
+                                    double L = sd > 0 ? front : back; var gg = new V3[nu + 1, nv + 1];
+                                    for (int a = 0; a <= nu; a++) for (int b = 0; b <= nv; b++)
+                                        {
+                                            double x = (double)a / nu, y = (double)b / nv, fold = Math.Sin(x * 11 * cw / 0.5 + ph + 1.3 * Math.Sin(y * 2.2 + ph)) * 0.6 + Math.Sin(x * 23 * cw / 0.5 + ph * 2 + 0.8 * y) * 0.4; var q = a0 + (a1 - a0) * (x + (0.5 - x) * 0.13 * y);
+                                            gg[a, b] = q + Up * (0.028 * (1 - y) - y * L * (1 + 0.04 * Math.Sin(x * 5 + ph))) + fo * (sd * (0.03 + 0.035 * y + fold * 0.03 * Math.Min(1, y * 2.5)));
+                                        }
+                                    Sheet(c.Mb.Of(Mat.Linen), gg, dye, fo * sd);
+                                }
+                                c.Mb.Weights = sv; u = u1 + pr.Range(0.02, 0.09);
+                            }
+                            var bd = Rot(side, pr.Range(-0.1, 0.1)); var bat = Pl(pr.Range(-0.3, 0.3), 0.75); c.Level = c.Highest(bat, bd, 0.7); double top = Board(c, bat, bd, pr.Range(1.2, 1.5), 0.55, pr.Range(0.42, 0.52));
+                            for (int st = 0; st < 3; st++)
+                            {
+                                var q = bat + bd * (-0.42 + st * 0.42 + pr.Range(-0.05, 0.05)); double y = top;
+                                for (int k2 = 0, m = 2 + pr.Int(4); k2 < m; k2++) { var dye = Dye(pr); double t = pr.Range(0.018, 0.034); var ax = P3(Rot(bd, pr.Range(-0.14, 0.14))); Folded(c, c.On(q, y), ax, pr.Range(0.16, 0.2), pr.Range(0.13, 0.16), t * 2, dye); y += t * 2; }
+                            }
+                            c.Level = null; Stool(c, Pl(pr.Range(-0.9, 0.9), -0.95));
                             break;
                         }
                     case "bare":
