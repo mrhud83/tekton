@@ -27,10 +27,12 @@ namespace Tekton
 
     public sealed class HouseParams
     {
-        public double FloorMin = 2.8, FloorMax = 3.2, ParapetMin = 0.2, ParapetMax = 0.6, ParapetThick = 0.3;
+        public double FloorMin = 2.8, FloorMax = 3.2, ParapetMin = 0.22, ParapetMax = 0.75, ParapetThick = 0.42;
         public double DoorWMin = 1.0, DoorWMax = 1.1, DoorHMin = 1.9, DoorHMax = 2.0, DoorDepth = 0.45, WinDepth = 0.4;
         public double FootMin = 0.45, FootMax = 0.95, Batter = 0.025, Lumps = 0.035, Sag = 0.1, Bulge = 0.06;
-        public double RenderProud = 0.07, Cell = 0.3, CornerMin = 0.09, CornerMax = 0.16;
+        /// Stones = false and a larger Cell give a lighter mesh for houses beyond the hero distance.
+        public bool Stones = true;
+        public double RenderProud = 0.055, Cell = 0.32, CornerMin = 0.09, CornerMax = 0.16;
         public double SplitArea = 45, EaveChance = 0.6, PergolaChance = 0.5, OpenDoorChance = 0.35, OpenShutterChance = 0.3, GroundWindowChance = 0.5;
     }
 
@@ -79,7 +81,7 @@ namespace Tekton
             var rs = Rng.For(b.Id, seed, Purpose.Structure, 1);
             double footH = rw.Range(hp.FootMin, hp.FootMax);
             res.Floor = vols[0].Floor0; res.Floors = floors;
-            foreach (var v in vols) if (v.Floors == 1 && floors == 2 && vols.Count > 1) v.Pergola = rs.Chance(hp.PergolaChance);
+            foreach (var v in vols) if (!v.Open && v.Floors == 1 && Math.Abs(Geo.Area(v.Ring)) > 16) v.Pergola = rs.Chance(floors == 2 && vols.Count > 1 ? hp.PergolaChance : 0.25);
             res.Eave = vols[0].Eave;
 
             var noise = new ValueNoise(Rng.Hash(b.Id + seed));
@@ -130,7 +132,7 @@ namespace Tekton
                     }
                     Facade(mb, face, v.BaseY, v.Floor0, top, v.Open ? v.BaseY : v.Eave, ops, hp, r, res, hf, e.Kind == EdgeKind.Party ? null : rubble, dirt, tone);
                     if (eave) Eave(mb, e, v.Eave, r);
-                    else if (e.Kind == EdgeKind.Front) Coping(mb, e, top, hp.ParapetThick, r);
+                    else if (e.Kind != EdgeKind.Party) Coping(mb, e, top, hp.ParapetThick, r);
                     if (e == galleryEdge) Gallery(mb, e, v.Floor0 + floorH, v.Eave, ops, r);
                 }
                 if (!v.Open) mb.Floor(Mat.Roof, Inset(v.Ring, 0.1), v.Eave);
@@ -488,7 +490,7 @@ namespace Tekton
                     var p00 = (U[i], Vv[j], F[i, j]); var p10 = (U[i + 1], Vv[j], F[i + 1, j]); var p11 = (U[i + 1], Vv[j + 1], F[i + 1, j + 1]); var p01 = (U[i], Vv[j + 1], F[i, j + 1]);
                     if (((i + j) & 1) == 0) { March(p00, p10, p11); March(p00, p11, p01); } else { March(p00, p10, p01); March(p10, p11, p01); }
                 }
-            if (rubble != null) Stones(mb, f, y0 + 0.2, y1, floor0, ops, Field, dirt, hp, r);
+            if (rubble != null && hp.Stones) Stones(mb, f, y0 + 0.2, y1, floor0, ops, Field, dirt, hp, r);
 
             // the wall top: a rounded cap back to the roof deck, following the same lattice
             if (e.Kind != EdgeKind.Party)
@@ -570,11 +572,11 @@ namespace Tekton
             while (y < y1 - 0.12)
             {
                 bool foot = course < 2;
-                double hc = foot ? r.Range(0.24, 0.38) : r.Range(0.16, 0.3); if (y + hc > y1 - 0.05) break;
+                double hc = foot ? r.Range(0.2, 0.32) : r.Range(0.13, 0.24); if (y + hc > y1 - 0.05) break;
                 double u = 0; course++;
                 while (u < L - 0.06)
                 {
-                    double w = Math.Min(L - u, hc * r.Range(0.8, foot ? 2.4 : 2.0)); bool pair = hc > 0.2 && r.Chance(0.3), tall = !pair && r.Chance(0.14);
+                    double w = Math.Min(L - u, hc * r.Range(0.8, foot ? 2.2 : 1.9)); bool pair = hc > 0.2 && r.Chance(0.3), tall = !pair && r.Chance(0.16);
                     double split = r.Range(0.4, 0.6); ulong js = r.NextU();
                     double u0 = u; u += w;
                     if (w < 0.09) continue;
@@ -588,8 +590,8 @@ namespace Tekton
 
             void One(double u0, double y, double w, double hc, Rng jr, double proud = 0)
             {
-                double gap = jr.Range(0.003, 0.016), hgt = jr.Range(0.026, 0.06) + proud, tint = jr.Next();
-                double a1 = jr.Range(0.08, 0.22), a2 = jr.Range(0.08, 0.22), b1 = jr.Range(0.1, 0.26), b2 = jr.Range(0.1, 0.26);
+                double gap = jr.Range(0.003, 0.016), hgt = jr.Range(0.026, 0.056) + proud, tint = jr.Next();
+                double a1 = jr.Range(0.16, 0.32), a2 = jr.Range(0.16, 0.32), b1 = jr.Range(0.18, 0.34), b2 = jr.Range(0.18, 0.34);
                 double tu = jr.Range(-0.018, 0.018), tv = jr.Range(-0.014, 0.014), rot = jr.Range(-0.22, 0.22), cr = Math.Cos(rot), sr = Math.Sin(rot);
                 // each stone overruns its place a little and sits askew, so pillows meet along broken lines
                 double gu = w * jr.Range(0.0, 0.16), gv = hc * jr.Range(0.0, 0.4); u0 -= gu * jr.Next(); w += gu; y -= gv * jr.Next(); hc += gv;
