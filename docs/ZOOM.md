@@ -88,6 +88,10 @@ then serve the repo's root and open `/tools/zoom/?data=../../private/zoom/data`.
   bounce are worked out per point (28 rays); the sun is a shadow map drawn once when the page opens.
 - The ground keeps the island's own colour and lets the scans in only near the eye, so there is no ring where it changes.
   Grass stands where the core grew it, in clumps, and is thinned by distance.
+- **Any hour.** The street level is lit by `TEKTON_LIGHT` (`light.js` is a stand-in until `sky.js` brings the real one; `?hour=21`
+  sets it). No sun is baked in: only how much sky each point sees, how much open ground and wall it faces, and what falls on it
+  from 133 lamps behind doors and windows, which come up with `night`. The sun or moon is two shadow maps, drawn again
+  when it has moved a third of a degree and otherwise free.
 - The sun is a low morning one from the south-east on the living island and turns to the pen's north-west light between
   1.8 and 15 km across. The air is one law of height and distance at every zoom.
 - If frames come late the picture is drawn at fewer pixels, down to one per CSS pixel.

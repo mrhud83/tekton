@@ -23,4 +23,4 @@ canvas{display:block;width:100vw;height:100vh;height:100dvh;-webkit-user-select:
 <div id="smoke"><i></i><i></i><i></i><span>© OpenStreetMap contributors</span></div>
 <!-- ?data=folder reads another place, ?z=0.8 opens there, ?meter shows frame times, ?play goes down and back. Serve the folder: docs/ZOOM.md -->
 <script>{ const q = new URLSearchParams(location.search); window.TEKTON_DATA = (q.get('data') || 'data').replace(/[^\w./-]/g, '').replace(/^\/+|\/+$/g, ''); if (q.has('still')) document.getElementById('smoke').remove();
-for (const f of [...['land', 'chart', 'near', 'names'].map(n => TEKTON_DATA + '/' + n), 'zoom', 'shaders', 'village', 'street', 'hands', 'over', 'view']) document.write('<script src="' + f + '.js"><\/script>'); }</script></body></html>
+for (const f of [...['land', 'chart', 'near', 'names'].map(n => TEKTON_DATA + '/' + n), 'light', 'zoom', 'shaders', 'village', 'street', 'hands', 'over', 'view']) document.write('<script src="' + f + '.js"><\/script>'); }</script></body></html>

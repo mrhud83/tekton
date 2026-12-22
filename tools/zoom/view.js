@@ -79,7 +79,7 @@
         ranges.push({ id, k, s, low, d, a0, a1, b0, b1, cs: [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([u, v]) => [d[0] * u - d[1] * v, d[1] * u + d[0] * v]) }); });
   });
   const VG = window.VILLAGE(meta, G, sample, ranges.map(r => r.cs)); texture('uMask', VG.mask[0], VG.mask[0], VG.mask[1]); texture('uLand', VG.land[0], VG.land[0], VG.land[1]); texture('uWet', VG.wet[0], VG.wet[0], VG.wet[1]);
-  { const im = await createImageBitmap(await (await fetch(CH.paper).catch(() => ({ blob: () => { const b = atob(CH.paper.split(',')[1]); return new Blob([Uint8Array.from(b, c => c.charCodeAt(0))], { type: 'image/jpeg' }); } }))).blob()); texture('uPaper', im.width, im.height, im); }
+  { const im = await createImageBitmap(await (await fetch(CH.paper).catch(() => ({ blob: () => { const b = atob(CH.paper.split(',')[1]); return new Blob([Uint8Array.from(b, c => c.charCodeAt(0))], { type: 'image/jpeg' }); } }))).blob(), { resizeWidth: 1800, resizeHeight: 1170, resizeQuality: 'high' }); texture('uPaper', im.width, im.height, im); }
 
   // ---------- meshes ----------
   const indices = (n, g) => { const B = 7, a = new Uint32Array((n - 1) * (n - 1) * 6), blocks = []; let o = 0; const cut = k => Math.round(k * (n - 1) / B), st = 2 * g.half / (n - 1);
@@ -145,10 +145,11 @@
   let free = null, over = null;
   const see = (z, pan, fr, bare) => zoom.at(z, pan, !bare && street && street.ready ? street.who(ink.w / ink.h) : null, fr);
   const draw = (z, time, pan) => {
+    const LT = window.TEKTON_LIGHT, morning = [2.85, 2.20, 1.50], skyM = [0.34, 0.41, 0.52], over1 = (a, b) => a.map((v, i) => v / b[i]), same = LT.sunDir.reduce((a, v, i) => a + v * dawn[i], 0); if (street) street.relight(LT.sunDir);
     const v = see(z, pan, free), cam = camera(v), Sr = 1000 / (v.across / zoom.metres), ease = (a, b) => { const t = Math.max(0, Math.min(1, Math.log(v.across / a) / Math.log(b / a))); return t * t * (3 - 2 * t); }; tris = calls = 0;
     // the light turns to the pen's own, and the air clears, while the view is too high to see either move
-    const chart = ease(1800, 15000), turn = dawn.map((a, i) => a * (1 - chart) + [sun[0], sun[2], sun[1]][i] * chart), tl = Math.hypot(...turn), mix = (a, b) => a.map((x, i) => x * (1 - chart) + b[i] * chart), show = street && street.ready ? (1 - ease(330, 760)) * street.fade : 0; if (street) street.shown = show;
-    const use = (pr, extra = {}) => { gl.useProgram(pr.p); const u = pr.u, set = { uEye: v.eye, uPlace: [v.flat, C.shear * v.lift, v.drawn, v.told], uSheet: [...C.home, zoom.metres, Sr], uSun: turn.map(a => a / tl), uSunC: mix([2.85, 2.20, 1.50], [2.35, 2.05, 1.62]), uSkyC: mix([0.34, 0.41, 0.52], [0.34, 0.42, 0.52]), uChart: chart, uAir: 1 - ease(5000, 17000), uDawn: dawn, uHasN: show > 0 ? 1 : 0, uNear: street ? [...street.at.slice(0, 1), street.at[2], show >= 1 ? 60 : 0, 0] : [0, 0, 0, 0], uMid: C.mid, uAcross: v.across, uTime: time, uSettle: v.sheet, uLost: zoom.adrift([v.focus[0], v.focus[2]]), uFray: Math.max(0, Math.min(1, (zoom.beyond(zoom.toSheet([v.focus[0], v.focus[2]])) + 560) / 420)), uPx: [1 / ink.w, 1 / ink.h], uL0: [G[0].x, G[0].y, G[0].half], uL1: [G[1].x, G[1].y, G[1].half], uL2: [G[2].x, G[2].y, G[2].half], uL3: VG.country, ...extra };
+    const chart = ease(1800, 15000), turn = LT.sunDir.map((a, i) => a * (1 - chart) + [sun[0], sun[2], sun[1]][i] * chart), tl = Math.hypot(...turn), mix = (a, b) => a.map((x, i) => x * (1 - chart) + b[i] * chart), show = street && street.ready ? (1 - ease(330, 760)) * street.fade : 0; if (street) street.shown = show;
+    const use = (pr, extra = {}) => { gl.useProgram(pr.p); const u = pr.u, set = { uEye: v.eye, uPlace: [v.flat, C.shear * v.lift, v.drawn, v.told], uSheet: [...C.home, zoom.metres, Sr], uSun: turn.map(a => a / tl), uSunC: mix(LT.sun, [2.35, 2.05, 1.62]), uSkyC: mix(LT.sky, [0.34, 0.42, 0.52]), uChart: chart, uAir: 1 - ease(5000, 17000), uDawn: LT.sunDir, uGlowC: over1(LT.sun, morning), uSkyT: over1(LT.sky, skyM), uNight: LT.night, uMorn: Math.max(0, Math.min(1, (same - 0.95) / 0.04)), uHasN: show > 0 ? 1 : 0, uNear: street ? [...street.at.slice(0, 1), street.at[2], show >= 1 ? 60 : 0, 0] : [0, 0, 0, 0], uMid: C.mid, uAcross: v.across, uTime: time, uSettle: v.sheet, uLost: zoom.adrift([v.focus[0], v.focus[2]]), uFray: Math.max(0, Math.min(1, (zoom.beyond(zoom.toSheet([v.focus[0], v.focus[2]])) + 560) / 420)), uPx: [1 / ink.w, 1 / ink.h], uL0: [G[0].x, G[0].y, G[0].half], uL1: [G[1].x, G[1].y, G[1].half], uL2: [G[2].x, G[2].y, G[2].half], uL3: VG.country, ...extra };
       if (u.uView) gl.uniformMatrix4fv(u.uView, false, cam.m); if (u.uRay) gl.uniformMatrix3fv(u.uRay, false, cam.ray); if (street) { if (u.uLitN) gl.uniformMatrix4fv(u.uLitN, false, street.litN.read); if (u.uLitF) gl.uniformMatrix4fv(u.uLitF, false, street.litF.read); } for (const k in set) if (u[k] !== undefined) { const a = set[k]; if (typeof a === 'number') gl.uniform1f(u[k], a); else gl['uniform' + a.length + 'fv'](u[k], a); } for (const k in units) if (u[k] !== undefined) gl.uniform1i(u[k], units[k].i); };
     gl.viewport(0, 0, ink.w, ink.h);
     // ink
@@ -185,6 +186,7 @@
     comeDown: p => hands.comeDown(p), street, least: hands.least,
     finish: () => { const b = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); }, tris: () => tris, calls: () => calls, memory: () => bytes, zoom: () => zoom, where: () => hands.z, gl };
   if (street) { street.fade = 0; const come = street.load().then(() => { aim(); if (q.has('still')) street.fade = 1; }, e => { console.warn('no street level: ' + e.message); }); if (q.has('still') || q.get('z') < 0) await come; if (street.ready) street.fade = 1; }
+  if (q.has('hour')) window.TEKTON_LIGHT.set(+q.get('hour'));
   if (q.has('still')) { window.READY = true; return; }
   const meter = q.has('stats') || q.has('meter'); if (meter) stats.style.display = 'block'; let last = performance.now(), slow = 0, quick = 0;
   const loop = now => { const real = now - last, dt = Math.min(0.1, real / 1000); last = now; if (street && street.ready) street.fade = Math.min(1, street.fade + dt * 1.2);
