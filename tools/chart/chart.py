@@ -438,7 +438,7 @@ class Chart:
         self.wood = fbm(seeded(self.seed, 'woods'), (gh, gw), 26, 3)
         self.rough = fbm(seeded(self.seed, 'rough'), (gh, gw), 40, 3)
         gy, gx = np.gradient(self.height)
-        self.sgy, self.sgx = np.gradient(blur(self.height, 3.0))     # the broad fall of the land, for rivers
+        self.sgy, self.sgx = np.gradient(blur(self.height, 3.0)); self.broad = blur(np.clip(self.height, -0.1, 0.6), 7.0)      # where the land is wide as well as high     # the broad fall of the land, for rivers
         self.shore = blur((self.height > 0).astype(np.float32), 4.0)      # falls from 0.5 at the shore to nothing about 20 px out
         self.gx, self.gy = gx, gy
 
@@ -582,7 +582,7 @@ class Chart:
             step = max(4.0, (x1 - x0) / 46, (y1 - y0) / 46)
             xs = np.arange(x0, x1, step); ys = np.arange(y0, y1, step)
             hh = self.height[np.ix_(np.clip((ys / G).astype(int), 0, gh - 1), np.clip((xs / G).astype(int), 0, gw - 1))]
-            order = np.argsort(-hh, axis=None)
+            order = np.argsort(-self.broad[np.ix_(np.clip((ys / G).astype(int), 0, gh - 1), np.clip((xs / G).astype(int), 0, gw - 1))], axis=None)      # ranges rise from the body of the land
             q = p - c; ev, evec = np.linalg.eigh(np.cov(q.T)); ax = evec[:, 1]
             span = float((x1 - x0) * (y1 - y0)); wide = not isl['closed'] and span > 20000
             big = max(isl['area'], span * 0.6) if wide else isl['area']; rad = max(isl['r'], 170) if wide else isl['r']      # a land running off the sheet is larger than what shows
@@ -594,7 +594,7 @@ class Chart:
             for flat in order[:3000]:
                 if len(spines) >= nr: break
                 i, j = divmod(int(flat), hh.shape[1]); tx, ty, th = float(xs[j]), float(ys[i]), float(hh[i, j])
-                if th < hmin * 0.75: break
+                if th < hmin * 0.75: continue
                 if not ok(tx, ty) or (isl['closed'] and not self.inside(p, tx, ty)): continue
                 if any(math.hypot(tx - a, ty - b) < 60 for a, b in taken): continue
 
@@ -612,6 +612,7 @@ class Chart:
                     return out
                 sp = walk(tx, ty, -ax)[::-1] + [(tx, ty, th)] + walk(tx, ty, ax)
                 spines.append(sp); taken += [(a, b) for a, b, _ in sp]
+            n0 = len(cand)
             for sp in spines:
                 S = np.array(sp, np.float32); n = len(S)
                 seg = np.hypot(*(S[1:, :2] - S[:-1, :2]).T) if n > 1 else np.zeros(0); cum = np.concatenate([[0], np.cumsum(seg)]); L = float(cum[-1])
@@ -625,9 +626,10 @@ class Chart:
                     s = (8.5 + 36 * max(0.0, h - hmin)) * (1 + 0.75 * math.exp(-(nearest_top / 16.0) ** 2)) * (0.8 + 0.4 * rng.rand())
                     s = float(np.clip(s, 7, max(8.5, min(28, rad * 0.42)))) * (1.12 if reg == 'cinder' else 1)
                     px_, py_ = x + rng.randn() * 2.2, y + s * 0.5 + rng.randn() * 1.5
-                    for _try in range(2):
+                    for _try in range(4):
                         if stand(px_, py_, s): cand.append((py_, 'm', px_, s, reg)); last_s = s; break
-                        s *= 0.68
+                        s *= 0.72; py_ -= s * 0.12
+                        if s < 6.2: break
                     if rng.rand() < 0.6:                                              # a foothill to one side
                         sd = 1 if rng.rand() < 0.5 else -1; dist = s * (0.9 + 0.9 * rng.rand())
                         fx, fy = x - t[1] * sd * dist + rng.randn() * 3, y + t[0] * sd * dist + s * 0.5 + abs(rng.randn()) * 4
@@ -659,6 +661,14 @@ class Chart:
                             if samp(self.height, x, y) <= 0.004: hit = True; break
                         if hit and len(pts) >= 14 and ok(*pts[len(pts) // 2]) and (best is None or len(pts) > len(best)) and all(np.hypot(*(np.array(pts[-1]) - r[-1])) > 30 for r in rivers): best = pts
                     if best: rivers.append(np.array(best, np.float32))
+            if not any(c[1] == 'm' for c in cand[n0:]) and big > 500 and rng.rand() < 0.8:                         # no range: a few low downs on the highest ground
+                for flat in order[:200]:
+                    i, j = divmod(int(flat), hh.shape[1]); tx, ty = float(xs[j]), float(ys[i])
+                    if not ok(tx, ty) or (isl['closed'] and not self.inside(p, tx, ty)) or samp(self.height, tx, ty) < 0.06: continue
+                    for _ in range(3 + rng.randint(0, 3 + (big > 4000) * 3)):
+                        fx, fy = tx + rng.randn() * min(30, rad * 0.4), ty + rng.randn() * min(14, rad * 0.22); fs = 5.5 + 4.5 * rng.rand()
+                        if samp(self.height, fx, fy) > 0.04 and stand(fx, fy, fs) and ok(fx, fy): cand.append((fy, 'f', fx, fs, reg))
+                    taken.append((tx, ty)); break
             # woods: one or two stands on low ground, bunched, never spread evenly
             nw = {'woods': 1 + rng.randint(0, 3), 'home': rng.randint(0, 2), 'mainland': 1 + rng.randint(0, 2), 'high': rng.randint(0, 2), 'mist': rng.randint(0, 2), 'edge': rng.randint(0, 2)}.get(reg, 0)
             if big < 900: nw = 1 if rng.rand() < {'woods': 0.55, 'home': 0.3}.get(reg, 0.12) else 0
