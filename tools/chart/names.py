@@ -26,7 +26,19 @@ westeros essos braavos valyria hyrule tamriel skyrim morrowind azeroth'''.split(
 REGION = {                      # each region keeps a thing root that suits it; the describing root is drawn
     'high': 'akhe', 'cinder': 'dra', 'woods': 'yle', 'home': 'onde', 'shoals': 'lyr', 'mist': 'thes', 'mainland': 'kor', 'edge': 'ossa',
 }
-REGION_DESC = {'cinder': 'zar', 'mist': 'dyr', 'shoals': 'tam', 'home': 'lim', 'high': 'khal', 'woods': 'myr', 'mainland': 'ves'}
+REGION_DESC = {             # describing roots that suit each region; the seed picks one
+    'cinder': ['zar', 'ker', 'ag'], 'mist': ['dyr', 'sen', 'eis'], 'shoals': ['tam', 'net', 'eph'], 'home': ['lim', 'mor', 'pse'],
+    'high': ['khal', 'ith', 'phal'], 'woods': ['myr', 'thou', 'mor'], 'mainland': ['ves', 'oly', 'ith'],
+}
+SEA = ['ari', 'ane', 'ossa', 'ume', 'ikhe', 'okh']
+
+
+def near(a, b):
+    """True when a and b are the same or one letter apart."""
+    if abs(len(a) - len(b)) > 1: return False
+    if len(a) == len(b): return sum(x != y for x, y in zip(a, b)) <= 1
+    if len(a) > len(b): a, b = b, a
+    return any(a == b[:i] + b[i + 1:] for i in range(len(b)))
 
 
 def join(a, b, end=''):
@@ -45,21 +57,25 @@ class Namer:
         name = join(d, t, end)
         return name, 'the %s %s' % (DESC[d], THING[t][1 if plural else 0])
 
-    def fixed(self, d, t, plural=False):
-        n = self._make(d, t, plural); self.used.add(n[0].lower()); return n
+    def ok(self, name):
+        k = name.lower()
+        return k not in self.used and not any(near(k, b) for b in BANNED) and not any(b in k for b in BANNED if len(b) > 4)
+
+    def pick(self, descs, things, plural=False):
+        """A name from the given roots, for the sea, a region or a landmark."""
+        for _ in range(60):
+            n = self._make(descs[self.rng.randint(len(descs))], things[self.rng.randint(len(things))], plural)
+            if self.ok(n[0]): self.used.add(n[0].lower()); return n
+        return self.island()
 
     def island(self):
         ds, ts = sorted(DESC), sorted(THING)
         for _ in range(200):
             d = ds[self.rng.randint(len(ds))]; t = ts[self.rng.randint(len(ts))]
             n = self._make(d, t, False, END[self.rng.randint(len(END))])
-            k = n[0].lower()
-            if k in self.used or k in BANNED or any(b in k for b in BANNED if len(b) > 4): continue
-            self.used.add(k); return n
+            if not self.ok(n[0]): continue
+            self.used.add(n[0].lower()); return n
         return self._make('oly', 'ysa')
 
     def region(self, kind):
-        d = REGION_DESC.get(kind) or sorted(DESC)[self.rng.randint(len(DESC))]
-        n = self._make(d, REGION[kind], True)
-        self.used.add(n[0].lower())
-        return n
+        return self.pick(REGION_DESC.get(kind) or sorted(DESC), [REGION[kind]], True)

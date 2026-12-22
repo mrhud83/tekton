@@ -17,7 +17,7 @@ import letters, names
 W, H, G = 2400, 1560, 2            # chart size in px; field grid step
 SS = 2                             # ink supersampling for the PNG
 NIB = math.radians(-38)            # the angle the reed is held at
-INK = {'sepia': (58, 40, 24), 'blue': (72, 104, 116), 'rust': (128, 52, 30), 'faint': (110, 86, 58)}
+INK = {'sepia': (48, 34, 22), 'blue': (84, 102, 106), 'rust': (128, 52, 30), 'faint': (104, 82, 58)}
 VELLUM = (233, 218, 184)
 WIND = math.radians(22)            # woods lean this far from upright, away from the prevailing wind
 
@@ -106,11 +106,23 @@ def area(p):
 
 
 class Chart:
-    def __init__(self, seed, sample):
+    def __init__(self, seed, sample, places=None):
         self.seed = seed; self.sample = sample
+        self.places = places       # destinations from places.json, or None to invent them all
+        self.placed = []           # every named place as drawn, in the shape places.json takes
         self.items = []            # ('poly', pts, ink, alpha) in drawing order; ink 'paper' erases
         self.boxes = []            # label boxes already taken
         self.log = {}
+
+    def given(self, kind):
+        return [p for p in (self.places or {}).get('places', []) if p.get('kind') == kind]
+
+    def rec(self, kind, n, x, y):
+        self.placed.append({'name': n[0], 'meaning': n[1], 'kind': kind, 'x': round(float(x) / W, 3), 'y': round(float(y) / H, 3)})
+
+    def nearest(self, g, lo=60, hi=1e9):
+        c = [s for s in self.islands if s['closed'] and lo < s['area'] < hi and not s.get('named')]
+        return min(c, key=lambda s: math.hypot(s['c'][0] - g['x'] * W, s['c'][1] - g['y'] * H)) if c else None
 
     # ---------- the pen ----------
     def pen(self, pts, w=1.6, ink='sepia', a=1.0, taper=(0.3, 0.3), wob=0.5, rng=None, faded=True, step=3.0):
@@ -142,6 +154,10 @@ class Chart:
         hw = (0.5 * w * tap * nib * press)[:, None]
         poly = np.vstack([q + nr * hw, (q - nr * hw)[::-1]])
         self.items.append(('poly', poly, ink, float(min(1, a))))
+        if w >= 1.2 and L > 7 and rng.rand() < 0.3:          # ink pools where the pen stops
+            e = q[-1] if rng.rand() < 0.75 else q[0]; r = w * (0.38 + 0.3 * rng.rand())
+            th = np.linspace(0, 2 * math.pi, 7)[:-1] + rng.rand() * 6; rr = r * (0.7 + 0.6 * rng.rand(6))
+            self.items.append(('poly', np.stack([e[0] + rr * np.cos(th), e[1] + rr * np.sin(th)], 1), ink, float(min(1, a))))
 
     def blot(self, x, y, r, ink='sepia', a=1.0, rng=None):
         rng = rng or self.rng
@@ -276,15 +292,21 @@ class Chart:
         arc(j(W * 0.95, 50), j(H * -0.35, 50), H * 0.86, math.radians(j(100, 4)), math.radians(j(152, 4)), 11, 34, 'cinder', big=0.2)
         arc(j(W * 0.62, 40), j(H * 0.38, 40), H * 0.30, math.radians(j(10, 8)), math.radians(j(115, 8)), 8, 30, 'woods')
         # clusters
-        cluster(j(W * 0.20, 40), j(H * 0.66, 30), 95, 15, 21, 'home')
-        cluster(j(W * 0.47, 40), j(H * 0.80, 25), 120, 26, 13, 'shoals')
+        few = bool(self.places)                                  # the story's own isles take the place of some of ours
+        cluster(j(W * 0.20, 40), j(H * 0.66, 30), 95, 5 if few else 15, 21, 'home')
+        cluster(j(W * 0.47, 40), j(H * 0.80, 25), 120, 11 if few else 26, 13, 'shoals')
         cluster(j(W * 0.80, 30), j(H * 0.24, 30), 105, 13, 26, 'mist')
         cluster(j(W * 0.10, 30), j(H * 0.30, 30), 70, 8, 22, 'woods')
         cluster(j(W * 0.93, 20), j(H * 0.70, 40), 80, 7, 18, 'edge')
-        arc(j(W * 0.0, 30), j(H * 1.27, 30), H * 0.52, math.radians(j(-84, 4)), math.radians(j(-28, 4)), 9, 25, 'woods', big=0.2)
+        arc(j(W * 0.0, 30), j(H * 1.27, 30), H * 0.52, math.radians(j(-84, 4)), math.radians(j(-28, 4)), 6 if few else 9, 25, 'woods', big=0.2)
         cluster(j(W * 0.66, 30), j(H * 0.13, 20), 70, 7, 17, 'high')
-        for _ in range(10):                                      # lone rocks in the open sea
+        for _ in range(3 if few else 10):                        # lone rocks in the open sea
             blob(rng.rand() * W, rng.rand() * H, 7 + 9 * rng.rand(), 5 + 6 * rng.rand(), rng.rand() * 3, 1.0)
+        # an island is raised at each destination in places.json, so the story's places are really there
+        for g in (self.places or {}).get('places', []):
+            if g.get('kind') in ('region', 'drowned'): continue
+            sz = {'small': 9, 'mid': 19, 'large': 31}.get(g.get('size'), 15) * (0.85 + 0.3 * rng.rand())
+            blob(g['x'] * W, g['y'] * H, sz * (1.0 + 0.7 * rng.rand()), sz * (0.65 + 0.3 * rng.rand()), rng.rand() * 3.14, 1.9)
         # greater lands running off the edge
         blob(j(W * 0.03, 30), j(-H * 0.02, 20), 330, 200, 0.5, 1.5)
         blob(j(W * 0.66, 60), j(H * 1.07, 12), 430, 170, -0.08, 1.6)
@@ -294,9 +316,10 @@ class Chart:
 
         n1 = fbm(rng, (gh, gw), 52, 5, 0.62); n2 = fbm(rng, (gh, gw), 40, 4, 0.55); n3 = fbm(rng, (gh, gw), 8, 3, 0.6); n4 = fbm(rng, (gh, gw), 20, 3, 0.6)
         valley = (1 - np.abs(2 * n2 - 1)) ** 4                    # drowned valleys: thin ridged cuts
-        Fp = F * (0.36 + 1.15 * n1) * (0.72 + 0.56 * n4) + 0.20 * (n3 - 0.5) * np.clip(F * 2, 0, 1) - 0.50 * valley * np.clip(F, 0, 1.2)
+        Fp = F * (0.36 + 1.15 * n1) * (0.72 + 0.56 * n4) + 0.25 * (n3 - 0.5) * np.clip(F * 2, 0, 1) - 0.50 * valley * np.clip(F, 0, 1.2)
         # clear water for the title, the wind mark and the home island
         hx, hy = self.regions[3]['x'] + rng.randn() * 30, self.regions[3]['y'] + rng.randn() * 20
+        if self.places and self.places.get('home'): hx, hy = self.places['home']['x'] * W, self.places['home']['y'] * H
         self.home = (float(hx), float(hy)); self.home_r = 25.0
         for (cx, cy, rx, ry) in ((hx, hy, 52, 46), (W * 0.865, H * 0.885, 190, 150), (W * 0.37, H * 0.105, 440, 78)):
             Fp *= 1 - np.exp(-(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2) ** 2)
@@ -316,6 +339,8 @@ class Chart:
         edge = np.clip((xx / W - (0.865 + 0.10 * (e - 0.5))) / 0.085, 0, 1)
         edge = np.maximum(edge, np.clip(((yy / H) - (0.90 + 0.12 * (e - 0.5)) - 0.5 * np.clip(0.55 - xx / W, -1, 1) * 0 - (xx / W < 0.33) * 0.0) / 0.07, 0, 1) * (xx / W < 0.30))
         mr = self.regions[5]
+        if self.places and self.places.get('mist'): mr = {'x': self.places['mist']['x'] * W, 'y': self.places['mist']['y'] * H}
+        self.mist_at = (mr['x'], mr['y'])
         mist = np.exp(-(((xx - mr['x']) / 250) ** 2 + ((yy - mr['y']) / 150) ** 2)) * (0.55 + 0.9 * fbm(fr, (gh, gw), 60, 3))
         self.mist = np.clip(mist * 1.25, 0, 1)
         self.fade = np.clip((1 - edge) * (1 - 0.66 * self.mist), 0, 1).astype(np.float32)
@@ -353,17 +378,18 @@ class Chart:
                 else:
                     self.pen(seg, 2.3, 'sepia', 1.0, taper=(0.1, 0.12), wob=0.8, rng=rng, faded=False, step=2.2)
         # water lines following the shore, thinner and more broken as they go out
-        for lvl, a, keep in ((-0.04, 0.95, 0.85), (-0.085, 0.7, 0.6), (-0.14, 0.5, 0.35)):
+        for lvl, a, keep in ((-0.028, 0.95, 0.92), (-0.055, 0.85, 0.85), (-0.085, 0.75, 0.7), (-0.12, 0.6, 0.5), (-0.16, 0.5, 0.3)):
             for c in contours(self.height, lvl):
                 p = chaikin(c * G, 2); i = 0
                 while i < len(p) - 1:
-                    n = rng.randint(10, 60); seg = p[i:i + n]; i += n + rng.randint(2, 14)
-                    if rng.rand() < keep and len(seg) > 4: self.pen(seg, 1.15, 'blue', a, taper=(0.4, 0.4), wob=0.5, rng=rng)
+                    n = rng.randint(14, 80); seg = p[i:i + n]; i += n + rng.randint(1, 9)
+                    if rng.rand() < keep and len(seg) > 4: self.pen(seg, 0.85, 'faint', a, taper=(0.3, 0.3), wob=0.22, rng=rng)
         self.islands.sort(key=lambda s: -s['area'])
         cin = [s for s in self.islands if s['closed'] and 150 < s['area'] < 1400 and self.fade_at(*s['c']) > 0.8 and self.region_at(*s['c'])['kind'] == 'cinder']
         cin = [s for s in self.islands if s['closed'] and 150 < s['area'] < 1500 and self.fade_at(*s['c']) > 0.8]
         cr = [r for r in self.regions if r['kind'] == 'cinder'][0]
         self.perch_isle = min(cin, key=lambda s: math.hypot(s['c'][0] - cr['x'], s['c'][1] - cr['y']))
+        if self.given('perch'): self.perch_isle = self.nearest(self.given('perch')[0], 100, 4000) or self.perch_isle
         self.keepout = [(self.perch_isle['c'][0], self.perch_isle['c'][1], 46), (W * 0.075, H * 0.085, 135)]
         self.log['islands'] = sum(1 for s in self.islands if s['closed'])
 
@@ -433,7 +459,7 @@ class Chart:
                 h = samp(self.height, x, y)
                 if h <= 0.035 or self.fade_at(x, y) < 0.55: continue
                 if math.hypot(x - self.home[0], y - self.home[1]) < self.home_r * 1.2: continue
-                if any(abs(x - kx) < kr and -kr * 0.2 < y - ky < kr * 0.34 for kx, ky, kr in self.keepout): continue
+                if any(abs(x - kx) < kr and -kr * 0.2 < y - ky < kr * 0.55 for kx, ky, kr in self.keepout): continue
                 reg = self.region_at(x, y)['kind']
                 ro = samp(self.rough, x, y); wd = samp(self.wood, x, y)
                 mt = {'high': 0.22, 'cinder': 0.17, 'mainland': 0.27, 'mist': 0.24, 'woods': 0.36, 'home': 0.32, 'shoals': 0.6, 'edge': 0.3}[reg]
@@ -483,7 +509,7 @@ class Chart:
         py, px = np.gradient(psi)
         made = 0
         for _ in range(400):
-            if made >= 44: break
+            if made >= 22: break
             x, y = 60 + rng.rand() * (W - 120), 60 + rng.rand() * (H - 120)
             if made % 4 and made: x, y = last[0] + rng.randn() * 16, last[1] + rng.randn() * 16   # streams run in company
             if samp(self.height, x, y) > -0.25 or self.fade_at(x, y) < 0.7: continue
@@ -616,6 +642,7 @@ class Chart:
     def features(self):
         rng = seeded(self.seed, 'features'); nm = names.Namer(seeded(self.seed, 'names'))
         self.nm = nm
+        for g in (self.places or {}).get('places', []): nm.used.add(g['name'].lower())
         closed = [s for s in self.islands if s['closed'] and self.fade_at(*s['c']) > 0.6]
         byreg = lambda k: [s for s in closed if self.region_at(*s['c'])['kind'] == k]
         used = []
@@ -631,30 +658,41 @@ class Chart:
         d = self.perch_isle
         self.perch(d['c'][0] - 3, d['c'][1] + 10, rng); used.append(tuple(d['c']))
         self.log['perch'] = [int(d['c'][0]), int(d['c'][1])]
-        marks.append((d['c'][0], d['c'][1] + d['r'] + 4, nm.fixed('zar', 'ath'), 'where the old one sits'))
+        g = self.given('perch')
+        n = (g[0]['name'], g[0].get('meaning') or 'where the old one sits') if g else (nm.pick(['zar', 'ker', 'ag'], ['ath', 'dra', 'akhe', 'ipe'])[0], 'where the old one sits')
+        marks.append((d['c'][0], d['c'][1] + d['r'] + 4, n, None)); self.rec('perch', n, *d['c'])
         d['named'] = True
         # ruins and standing stones, a few, on islands big enough to have had builders
         mid = [s for s in closed if 1500 < s['area'] < 40000 and not s.get('named')]
         rng.shuffle(mid)
-        for isl in mid[:5]:
-            p = spot(isl)
-            if p: self.ruin(p[0], p[1], rng, 1.5); self.log.setdefault('ruins', []).append([int(p[0]), int(p[1])])
-        for isl in mid[5:10]:
-            p = spot(isl, 0.04, 0.25)
-            if p: self.stones(p[0], p[1], rng); self.log.setdefault('stones', []).append([int(p[0]), int(p[1])])
+        for kind, auto, draw in (('ruin', mid[:5], lambda x, y: self.ruin(x, y, rng, 1.5)), ('stones', mid[5:10], lambda x, y: self.stones(x, y, rng))):
+            todo = [(self.nearest(g, 60), g) for g in self.given(kind)] if self.places else [(isl, None) for isl in auto]
+            for isl, g in todo:
+                if isl is None: continue
+                p = (g['x'] * W, g['y'] * H) if g and 0.04 < samp(self.height, g['x'] * W, g['y'] * H) < 0.3 else spot(isl, 0.04)
+                if not p: continue
+                draw(p[0], p[1])
+                n = (g['name'], g.get('meaning')) if g else nm.island()
+                marks.append((p[0], p[1] + 5, n, None)); self.rec(kind, n, *p)
         # a drowned place in open water
-        for _ in range(3000):
+        g = self.given('drowned')
+        for _ in range(3000 if not self.places else len(g)):
             x, y = W * (0.15 + 0.65 * rng.rand()), H * (0.2 + 0.65 * rng.rand())
+            if g:
+                x, y = g[_]['x'] * W, g[_]['y'] * H; self.drowned(x, y, rng); n = (g[_]['name'], g[_].get('meaning'))
+                marks.append((x, y + 36, n, None)); self.rec('drowned', n, x, y); continue
             if all(samp(self.height, x + dx, y + dy) < -0.17 for dx in (-75, 0, 75) for dy in (-32, 0, 32)) and self.fade_at(x, y) > 0.9:
                 self.drowned(x, y, rng)
-                marks.append((x, y + 36, nm.fixed('oul', 'ombe'), None)); self.log['drowned'] = [int(x), int(y)]; break
+                n = nm.pick(['oul'], ['ombe', 'onde', 'emn', 'ene', 'oura']); marks.append((x, y + 36, n, None)); self.rec('drowned', n, x, y); break
         self.marks = marks
 
     def lettering(self):
         rng = seeded(self.seed, 'lettering'); nm = self.nm
         # title, top left of centre in open water
         tx, ty = W * 0.37, H * 0.098
-        sea = nm.fixed('ves', 'ari')
+        sea = nm.pick(sorted(names.DESC), names.SEA)
+        if self.places and self.places.get('sea'): sea = (self.places['sea']['name'], self.places['sea'].get('meaning') or '')
+        self.sea = sea
         self.text('THE SEA OF ' + sea[0], tx, ty, 34, track=2.2, bow=5, rng=rng, w=4.3)
         self.text('which is to say ' + sea[1] + ', and all its isles as far as any have gone', tx, ty + 30, 11.5, 'faint', 0.4, bow=3, rng=rng)
         self.pen([(tx - 300 + i * 40, ty + 46 + math.sin(i * 1.1) * 2.5) for i in range(16)], 1.3, 'faint', 0.9, taper=(0.4, 0.4), wob=1.0, rng=rng)
@@ -662,46 +700,61 @@ class Chart:
         wx, wy = W * 0.865, H * 0.885
         self.boxes.append((wx - 140, wy - 155, wx + 140, wy + 90))
         self.boxes.append((self.home[0] - 44, self.home[1] - 42, self.home[0] + 44, self.home[1] + 42))
+        self.boxes.append((W * 0.895 - 170, H * 0.44 - 18, W, H * 0.44 + 28))
         # the marks
         for x, y, n, sub in self.marks:
-            self.label(n[0], x, y, 13, sub or n[1], tries=[(0, 1), (1, 0), (-1, 0), (0, -1)], rng=rng, force=True)
+            self.label(n[0], x, y, 12, sub or n[1], tries=[(0, 1), (1, 0), (-1, 0), (0, -1), (1, 1), (-1, 1)], rng=rng, force=True)
         # region names, large and wide-spaced, laid across their waters
+        big = [(0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1), (1, 0), (-1, 0), (0, 3), (0, -3), (0, 5), (0, -5), (2, 2), (-2, 2), (2, -2), (-2, -2)]
+        for g in self.given('region'):
+            n = (g['name'], g.get('meaning')); self.label(n[0], g['x'] * W, g['y'] * H, 17, n[1], track=3.4, rng=rng, force=True, a=0.9, tries=[(0, 0), (0, 1), (0, -1), (0, 2), (0, -2)]); self.rec('region', n, g['x'] * W, g['y'] * H)
+        for g in self.given('isle'):
+            isl = self.nearest(g)
+            if isl is None: continue
+            n = (g['name'], g.get('meaning')); isl['named'] = True; self.rec('isle', n, *isl['c'])
+            sub = n[1] if isl['area'] > 2500 else None; size = 15 if isl['area'] > 9000 else 12.5 if isl['area'] > 2500 else 11
+            if not self.name_isle(isl, n[0], sub, size, rng):
+                p = isl['p']; lo = p[np.argmax(p[:, 1])]; self.label(n[0], lo[0], lo[1] + 3, size, None, rng=rng, force=True)
         seen = set()
-        for r in self.regions:
+        for r in (self.regions if not self.places else []):
             if r['kind'] in seen or r['kind'] in ('edge',): continue
             seen.add(r['kind'])
             n = nm.region(r['kind'])
             x, y = r['mid']
             if r['kind'] == 'home': y += 120
-            r['name'] = n
+            r['name'] = n; self.rec('region', n, x, y)
             if r['kind'] == 'mainland':
                 self.label(n[0], W * 0.075, H * 0.085, 23, n[1], track=5.0, rng=rng, force=True, tries=[(0, 0)]); continue
             ok = self.label(n[0], x, y, 23, n[1], track=5.0, rng=rng, force=True, a=0.95,
                             tries=[(0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1), (1, 0), (-1, 0), (0, 3), (0, -3), (0, 5), (0, -5), (2, 2), (-2, 2), (2, -2), (-2, -2), (1.5, 4), (-1.5, 4)])
-        self.label(nm.fixed('ith', 'kor')[0], W * 0.66, H * 0.905, 21, 'the old stone, a coast without end', track=4.5, rng=rng, force=True,
+        sth = nm.pick(['ith', 'oly', 'khal', 'myr'], ['kor', 'akhe', 'emn'])
+        if not self.places: self.label(sth[0], W * 0.66, H * 0.905, 21, sth[1] + ', a coast without end', track=4.5, rng=rng, force=True,
                    tries=[(0, 0), (0, -1), (0, -2), (1, -1), (-1, -1), (1, 0), (-1, 0), (1.5, -2), (-1.5, -2)])
         # island names
         k = 0
         for isl in self.islands:
             if not isl['closed'] or isl.get('named') or isl['area'] < 500 or self.fade_at(*isl['c']) < 0.75: continue
-            if k >= 34: break
+            if k >= 34 or (self.places and self.places.get('name_the_rest') is False): break
             n = nm.island()
             size = 15 if isl['area'] > 9000 else 12.5 if isl['area'] > 2500 else 10.5
-            c = isl['c']; rr = isl['r']
-            p = isl['p']; lo = p[np.argmax(p[:, 1])]; ri = p[np.argmax(p[:, 0])]; le = p[np.argmin(p[:, 0])]; hi = p[np.argmin(p[:, 1])]
-            best = False
-            for (ax, ay, tr) in ((lo[0], lo[1] + 3, [(0, 1)]), (ri[0] + 5, ri[1], [(1, 0)]), (le[0] - 5, le[1], [(-1, 0)]), (hi[0], hi[1] - 3, [(0, -1)])):
-                if self.label(n[0], ax, ay, size, n[1] if (isl['area'] > 2500 and k % 2 == 0) else None, tries=tr, rng=rng):
-                    best = True; break
+            best = self.name_isle(isl, n[0], n[1] if (isl['area'] > 2500 and k % 2 == 0) else None, size, rng)
             k += best
+            if best: self.rec('isle', n, *isl['c'])
         self.log['names'] = k
+
+    def name_isle(self, isl, name, sub, size, rng):
+        """Set a name beside an island: under it, or to one side, or above, wherever there is clear water."""
+        p = isl['p']; lo = p[np.argmax(p[:, 1])]; ri = p[np.argmax(p[:, 0])]; le = p[np.argmin(p[:, 0])]; hi = p[np.argmin(p[:, 1])]
+        for (ax, ay, tr) in ((lo[0], lo[1] + 3, [(0, 1)]), (ri[0] + 5, ri[1], [(1, 0)]), (le[0] - 5, le[1], [(-1, 0)]), (hi[0], hi[1] - 3, [(0, -1)])):
+            if self.label(name, ax, ay, size, sub, tries=tr, rng=rng): return True
+        return False
 
     def navigator(self):
         """A later hand, in rust ink: corrections, doubts and the places he turned back."""
         rng = seeded(self.seed, 'navigator'); nm = self.nm
         closed = [s for s in self.islands if s['closed'] and self.fade_at(*s['c']) > 0.8]
         # an island that was not there: crossed through
-        small = [s for s in closed if 120 < s['area'] < 700 and self.region_at(*s['c'])['kind'] in ('shoals', 'woods', 'high')]
+        small = [s for s in closed if 120 < s['area'] < 700 and not s.get('named') and self.region_at(*s['c'])['kind'] in ('shoals', 'woods', 'high')]
         if small:
             s = small[rng.randint(len(small))]; x, y = s['c']; r = s['r'] + 5
             self.stroke_out(x - r, y - r * 0.7, x + r, y + r * 0.7, rng); self.stroke_out(x - r, y + r * 0.6, x + r, y - r * 0.8, rng)
@@ -714,8 +767,8 @@ class Chart:
             off = 6 + 7 * np.sin(np.linspace(0, math.pi, len(seg))) ** 1.5
             g = seg + out * off[:, None]
             for k in range(0, len(g) - 3, 3): self.pen(g[k:k + 3], 1.25, 'rust', 0.85, taper=(0.2, 0.4), wob=0.5, rng=rng, faded=False)
-            m = g[len(g) // 2] + out[len(g) // 2] * 12
-            self.text('the shore lies so', m[0], m[1], 8.5, 'rust', 0.3, rot=-0.08, rng=rng)
+            m = g[len(g) // 2] + out[len(g) // 2] * 14
+            self.label('the shore lies so', m[0], m[1], 8.5, None, 'rust', 0.3, rng=rng, force=True)
         # a name struck out and written again
         for _ in range(200):
             x, y = W * (0.15 + 0.6 * rng.rand()), H * (0.2 + 0.6 * rng.rand())
@@ -739,7 +792,7 @@ class Chart:
             x, y = W * (0.06 + 0.86 * rng.rand()), H * (0.12 + 0.8 * rng.rand())
             if samp(self.height, x, y) > -0.3: continue
             s = notes[put]
-            if s.startswith('mist'): x, y = self.regions[5]['x'] + rng.randn() * 60, self.regions[5]['y'] + 110 + rng.randn() * 20
+            if s.startswith('mist'): x, y = self.mist_at[0] + rng.randn() * 60, self.mist_at[1] + 110 + rng.randn() * 20
             tw = self.text_width(s, 8.5, 0.3); box = (x - tw / 2 - 8, y - 14, x + tw / 2 + 8, y + 8)
             if box[0] < 30 or box[2] > W - 30 or any(box[0] < o[2] and o[0] < box[2] and box[1] < o[3] and o[1] < box[3] for o in self.boxes): continue
             if any(samp(self.height, px, y - 4) > -0.12 for px in np.linspace(box[0], box[2], 8)): continue
@@ -813,8 +866,9 @@ class Chart:
         seaw = up(blur(seaw, 1.2))
         landw = up(blur(land * (0.5 + 0.7 * brush) * self.fade, 1.5))
         blue = np.array([0.62, 0.76, 0.78], np.float32); ochre = np.array([0.97, 0.90, 0.74], np.float32)
-        base *= 1 - np.clip(seaw, 0, 1)[:, :, None] * 0.72 * (1 - blue)
-        base *= 1 - np.clip(landw, 0, 1)[:, :, None] * 0.8 * (1 - np.array([0.96, 0.91, 0.82], np.float32))
+        seaw = np.roll(seaw, (3, -4), (0, 1)); landw = np.roll(landw, (-2, 3), (0, 1))      # the wash never sits quite on the line
+        base *= 1 - np.clip(seaw, 0, 1)[:, :, None] * 0.30 * (1 - blue)
+        base *= 1 - np.clip(landw, 0, 1)[:, :, None] * 0.45 * (1 - np.array([0.96, 0.91, 0.82], np.float32))
         # water stains: tide-marked rings
         for _ in range(4):
             cx, cy, r = rng.rand() * W, rng.rand() * H, 50 + rng.rand() * 150
@@ -885,8 +939,16 @@ def main():
     ap.add_argument('--seed', default='old-town'); ap.add_argument('--out', default='chart')
     ap.add_argument('--scale', type=float, default=1.0, help='PNG scale; the SVG is always full size')
     ap.add_argument('--no-svg', action='store_true')
+    ap.add_argument('--places', default=None, help='a places.json: destinations to draw as given (see docs/CHART.md)')
+    ap.add_argument('--write-places', default=None, help='write the places this run drew to a places.json you can edit')
     a = ap.parse_args()
-    c = Chart(a.seed, a.sample); c.generate()
+    c = Chart(a.seed, a.sample, json.load(open(a.places)) if a.places else None); c.generate()
+    if a.write_places:
+        doc = {'about': 'Destinations on the great chart. x and y are fractions of the sheet, from the top left. kind is one of: isle, region, ruin, '
+               'stones, perch, drowned. Move, rename or swap entries freely; isles and landmarks snap to the nearest fitting island. '
+               'Set name_the_rest to false to leave every other island unnamed.',
+               'sea': {'name': c.sea[0], 'meaning': c.sea[1]}, 'name_the_rest': True, 'places': c.placed}
+        open(a.write_places, 'w').write(json.dumps(doc, indent=1).replace('{\n   ', '{').replace(',\n   ', ', ').replace('\n  }', '}') + '\n')
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     c.png(a.out + '.png', a.scale)
     if not a.no_svg: c.svg(a.out + '.svg')
