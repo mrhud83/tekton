@@ -59,8 +59,8 @@ A wall is a boundary, never a building. It follows a mapped road edge or lot rin
 - is two faces of big stones, a smaller course and a cope, with stones missing above; falls for
   stretches to a spill of stones on the downhill side, with the grass through them;
 - stops, with a taller jamb stone and a chock, at every door way (the 14 m from each threshold out),
-  every joining street, drive and path, every wall of a house and everything already standing;
-- has growth in runs at its foot, mostly on one side.
+  every joining street, drive and path, every house wall and everything already standing; growth
+  runs along its foot, mostly on one side.
 
 ## Rules it keeps
 
@@ -76,5 +76,5 @@ A wall is a boundary, never a building. It follows a mapped road edge or lot rin
 
 ## Not yet
 
-Water (the world file's `water` and `waterLines` regions are not loaded into `World`), the salt pan,
-the common's seats, garden-path flags, a thorn of its own rather than a small olive, moss on the cope.
+Water (`water` and `waterLines` are not loaded into `World`), the salt pan, the common's seats,
+garden-path flags, a thorn of its own rather than a small olive, moss on the cope.
