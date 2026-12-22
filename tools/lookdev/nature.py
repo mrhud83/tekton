@@ -38,8 +38,8 @@ ITEMS = {
     "tree_stump_01": ["stump"], "tree_stump_02": ["stump"], "pine_roots": ["stump"], "root_cluster_01": ["stump"],
     "dead_tree_trunk": ["driftwood"], "dead_quiver_trunk": ["driftwood"], "single_root": ["driftwood"], "dry_branches_medium_01": ["driftwood", "firewood"],
 }
-# dropped after the contact sheet (see DROPPED in the report); kept here so nobody fetches them again
-DROPPED = {}
+# dropped on review, with the reason; kept here so nobody wires them back in
+DROPPED = {"periwinkle_plant": "a hot-pink tropical garden flower: reads as a modern flowerbed, not this island"}
 # believable largest dimension by kind, metres (lo, hi): a scan outside it is brought inside, seeded
 RANGE = {"stone": (0.12, 0.55), "rock": (0.7, 2.6), "rubble": (0.5, 2.2), "shrub": (0.5, 1.6), "tallgrass": (0.35, 1.1), "firewood": (0.4, 1.2),
          "driftwood": (0.9, 3.2), "stump": (0.45, 1.3), "fern": (0.3, 0.9), "flower": (0.12, 0.45)}
