@@ -177,7 +177,7 @@ def ground(mat):
     ANCHOR.setdefault("earth", (160, 138, 112)); SRC.setdefault("earth", "baseball_playground")
     ANCHOR.setdefault("verge2", (150, 132, 110)); SRC.setdefault("verge2", "rocks_ground_06")
     ANCHOR.setdefault("gravel", (174, 152, 128)); SRC.setdefault("gravel", "rocky_trail")
-    ANCHOR.setdefault("lane", (190, 164, 138)); SRC.setdefault("lane", "baseball_playground")
+    ANCHOR.setdefault("lane", (192, 162, 132)); SRC.setdefault("lane", "baseball_playground")
     g = G(mat); w = g.attr()
     def weight(ch):
         """The OBJ importer reads vertex colours as sRGB and hands them over linear: undo that, so
@@ -209,17 +209,17 @@ def ground(mat):
         h1 = g.image(SRC[key], "disp", uv1, data=True); h2 = g.image(SRC[key], "disp", uv2, data=True)
         h = fmix(m, (h1, "Color"), (h2, "Color"))
         return (col, "Result"), h, mul((g.math("SUBTRACT", h, 0.5), 0), depth)
-    dust, dust_h, dust_m = layer("lane", 3.2, 0.012, 0)
+    dust, dust_h, dust_m = layer("lane", 3.2, 0.02, 0)
     agg, agg_h, agg_m = layer("gravel", 2.6, 0.04, 1, desat=0.35)
     verge, verge_h, verge_m = layer("verge2", 3.0, 0.05, 2)
     scree, scree_h, scree_m = layer("earth", 4.1, 0.015, 3)
-    slab, slab_h, slab_m = layer("slab", 1.7, 0.03, 4)
+    slab, slab_h, slab_m = layer("slab", 2.2, 0.06, 4)
 
     # the lane: packed dust, stones showing on the crown and the track's edges, paler wheel paths
     crown = mul(R, (g.math("SUBTRACT", 1.0, mul(B, 0.85)), 0))
     stony = sm(add(mul(crown, 0.3), nz(0.55, 3.0, 5.0), mul(agg_h, 0.25)), 0.8, 0.95)
     # grit through the dust everywhere, loose stones where the mask opens
-    grit = (g.math("MAXIMUM", stony, 0.3), 0)
+    grit = (g.math("MAXIMUM", stony, 0.42), 0)
     road = g.mix(grit, dust, agg); road_m = fmix(grit, dust_m, agg_m)
     paths = mul(B, 0.55)
     road = g.mix(paths, (road, "Result"), (lin(206), lin(186), lin(158), 1))
@@ -236,6 +236,9 @@ def ground(mat):
     rmask = sm(add(rock, mul((g.math("SUBTRACT", nz(2.5, 3.0, 8.0), 0.5), 0), 0.3)), 0.4, 0.55)
     drift = sm(add(B, mul((g.math("SUBTRACT", nz(3.0, 4.0, 9.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, slab_h), 0), 0.9)), 0.56, 0.72)
     rcol = g.mix(drift, slab, dust); r_m = fmix(drift, slab_m, dust_m)
+    # fine grit over all the dirt: the same gravel heights at a third of the size
+    fine_h = g.image(SRC["gravel"], "disp", g.uv(0.9, 1.1, (0.21, 0.47)), data=True)
+    base_m = add(base_m, mul((g.math("SUBTRACT", (fine_h, "Color"), 0.5), 0), 0.014))
     col = g.mix(rmask, (base, "Result"), (rcol, "Result")); h_m = fmix(rmask, base_m, r_m)
     # a dark seam of damp dirt where the stone meets the ground
     seam = mul(mul(rmask, (g.math("SUBTRACT", 1.0, rmask), 0)), 2.4)

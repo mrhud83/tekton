@@ -192,7 +192,7 @@ namespace Tekton
             for (int k = 0; k < n * 3 && n > 0; k++)
             {
                 var p = at + along * r.Range(-spread, spread) + along.Perp * r.Range(-spread * 0.7, spread * 0.7);
-                double len = r.Range(0.7, 1.9) * (k == 0 ? 1.25 : 1), wid = len * r.Range(0.55, 0.85);
+                double len = r.Range(0.7, 1.9) * (k == 0 ? 1.25 : 1), wid = len * r.Range(0.4, 0.75);
                 if (!Free(slice, p, 0.3)) continue;
                 bool clash = false; foreach (var q in placed) if ((q.p - p).Len < (q.r + len / 2) * 0.92) { clash = true; break; }
                 if (clash) continue;
@@ -230,7 +230,7 @@ namespace Tekton
                     }
                 }
             }
-            for (int k = 0; k < 5200; k++)
+            for (int k = 0; k < 4200; k++)
             {
                 double s = r.Range(slice.S0 - 10, slice.S1 + 10); var p = Geo.At(st.Line, s, out var dir);
                 var q = p + dir.Perp * r.Range(-hw - 2.2, hw + 2.2);

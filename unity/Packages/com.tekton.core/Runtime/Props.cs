@@ -30,7 +30,7 @@ namespace Tekton
         {
             if (double.IsNaN(rise)) rise = r.Range(0.015, 0.06);
             var part = mb.Of(Mat.Ground); var perp = along.Perp;
-            int n = 10 + r.Int(4);
+            int n = 11 + r.Int(5);
             double h0 = gf.Height(at);
             double gx = (gf.Height(at + along * 0.3) - gf.Height(at - along * 0.3)) / 0.6 + r.Range(-0.012, 0.012);
             double gy = (gf.Height(at + perp * 0.3) - gf.Height(at - perp * 0.3)) / 0.6 + r.Range(-0.012, 0.012);
@@ -40,7 +40,7 @@ namespace Tekton
             {
                 double a = 2 * Math.PI * (i + r.Range(-0.32, 0.32)) / n; ca[i] = Math.Cos(a); sa[i] = Math.Sin(a);
                 double box = Math.Pow(Math.Pow(Math.Abs(ca[i]), 3) + Math.Pow(Math.Abs(sa[i]), 3), -1 / 3.0);
-                rad[i] = box * r.Range(0.76, 1.0) * (i == chip || i == chip2 ? 0.72 : 1);
+                rad[i] = box * r.Range(0.68, 1.0) * (i == chip || i == chip2 ? 0.72 : 1);
             }
             double Top(double u, double v) => h0 + rise + gx * u + gy * v;
             int centre = Vtx(part, new V3(at.X, Top(0, 0) + 0.004, at.Y), Up, new V3(0, 0, r.Range(0, 0.2)));
@@ -49,7 +49,7 @@ namespace Tekton
                 {
                     double u = ca[i] * len / 2 * rad[i] * fr[k], v = sa[i] * wid / 2 * rad[i] * fr[k];
                     var p = at + along * u + perp * v; double y; V3 w; V3 nn = Up;
-                    if (k == 0) { y = Top(u, v) + r.Range(-0.004, 0.006); w = new V3(0, 0, r.Range(0, 0.4)); }
+                    if (k == 0) { y = Top(u, v) + r.Range(-0.012, 0.012); w = new V3(0, 0, r.Range(0, 0.4)); }
                     else if (k == 1) { y = Top(u, v) - r.Range(0.003, 0.012); w = new V3(0, 0, r.Range(0.0, 0.45)); }
                     else { var g = gf.At(p); y = Math.Min(Top(u, v), g.H) - 0.035; w = g.W; nn = (V3.Plan(along * ca[i] + perp * sa[i], 0.6)).Norm; }
                     ring[k, i] = Vtx(part, new V3(p.X, y, p.Y), nn, w);
