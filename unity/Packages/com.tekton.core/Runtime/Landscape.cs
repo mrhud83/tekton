@@ -18,7 +18,7 @@ namespace Tekton
         /// The radius Town.cs builds the simplified town to. The fiction does not start here: it starts at
         /// the mapped extent (`Rim`), which is measured from the map itself.
         public const double Town = 450;
-        readonly double[] rim = new double[720]; double rimMin, rimMax;
+        readonly double[] rim = new double[720], soft = new double[720]; double rimMin, rimMax;
         public readonly double Sea;
         /// Plan position of the citadel, the height of its rock platform, and its bearing (radians from the axis toward the open side).
         public readonly V2 CitadelAt; public readonly double CitadelTop, CitadelBearing;
@@ -39,7 +39,7 @@ namespace Tekton
             double lowest = g0; for (int i = 0; i < hf.N * hf.N && hf.D != null; i++) lowest = Math.Min(lowest, hf.D[i] * hf.Q);
             Sea = Math.Min(lowest - 0.8, g0 - 3);
             coast = r.Range(45, 70);   // metres beyond the map's edge
-            MeasureRim(); MeasureOpen();
+            MeasureRim(); SoftenRim(); MeasureOpen();
             { double wa = r.Range(0, 2 * Math.PI); windX = Math.Cos(wa); windY = Math.Sin(wa); }
 
             // the citadel's bearing: the middle of the widest gap in the town's roofline between 10 degrees
@@ -159,6 +159,18 @@ namespace Tekton
                 rim[i] = Math.Max(m + 15, R + 30); rimMin = Math.Min(rimMin, rim[i]); rimMax = Math.Max(rimMax, rim[i]);
             }
         }
+        /// The mapped extent with its corners and straight sides worn off: an outline that never comes inside `Rim`.
+        void SoftenRim()
+        {
+            int n = rim.Length; var top = new double[n];
+            for (int i = 0; i < n; i++) { double m = 0; for (int k = -36; k <= 36; k++) m = Math.Max(m, rim[(i + k + n) % n]); top[i] = m; }
+            for (int i = 0; i < n; i++) { double s = 0, w = 0; for (int k = -36; k <= 36; k++) { double u = 1 + Math.Cos(Math.PI * k / 37.0); s += u * top[(i + k + n) % n]; w += u; } soft[i] = Math.Max(rim[i], s / w); }
+        }
+        double Soft(V2 d)
+        {
+            double f = (Math.Atan2(d.Y, d.X) / (2 * Math.PI) + 1) * soft.Length; int i = (int)Math.Floor(f); double u = f - i;
+            return soft[i % soft.Length] * (1 - u) + soft[(i + 1) % soft.Length] * u;
+        }
         /// Distance from the slice's centre to the mapped extent along direction d.
         public double Rim(V2 d)
         {
@@ -207,16 +219,20 @@ namespace Tekton
         public double Height(V2 p)
         {
             var d = p - c; double dist = d.Len;
-            double x = dist - Rim(d);   // metres beyond the map's edge: nothing is reshaped inside it
-            double k = S(0, 140, x);
-            if (k <= 0) return hf.At(p);
+            double raw = dist - Rim(d);   // metres beyond the map's edge: nothing is reshaped inside it
+            if (raw <= 0) return hf.At(p);
             double along = V2.Dot(d, ax), across = V2.Dot(d, side), phi = Math.Atan2(across, along);   // bearing from the centre
+            double toSea = Math.Max(OpenSea(phi, dist), Bay(phi, dist));   // the shore falls straight from the town's edge: no rise to hide the water
+            // The map ends in a square; the village must not. Its own gentle ground runs out past the edge by a
+            // little here and far there, and our land takes over from it along that wandering line.
+            double lobe = nz.At(p.X / 420 + 71, p.Y / 420), x = raw - S(0, 160, raw) * ((Soft(d) - Rim(d)) + 25 + (1 - toSea) * (380 * S(0.30, 0.85, lobe) + 80 * nz.At(p.X / 110, p.Y / 110 + 37)) + toSea * 60 * nz.At(p.X / 160 + 5, p.Y / 160 + 19));
+            double own = Lerp(hf.At(p), Beyond(p), S(0, 60, raw)), k = S(0, 170 + 420 * (1 - toSea) * nz.At(p.X / 300 + 13, p.Y / 300), x);
+            if (k <= 0) return own;
             double wx = p.X + 160 * (nz.At(p.X / 700 + 11, p.Y / 700) - 0.5), wy = p.Y + 160 * (nz.At(p.X / 700, p.Y / 700 + 23) - 0.5);
             double n1 = nz.At(p.X / 140, p.Y / 140), n2 = nz.At(p.X / 45 + 7, p.Y / 45);
             double near = Ridged(wx, wy, 620, 5), far = Ridged(wx + 4000, wy - 900, 2600, 5);
-            double toSea = Math.Max(OpenSea(phi, dist), Bay(phi, dist));   // the shore falls straight from the town's edge: no rise to hide the water
             // the real ground at the map's edge carries on outward and settles into our own land over a kilometre and a half
-            double land = Lerp(hf.At(p), g0, S(0, 1500, x)) + (4 + (n1 - 0.5) * 9 + (n2 - 0.5) * 3) * (1 - toSea);
+            double land = Lerp(own, g0, S(0, 1500, x)) + (4 + (n1 - 0.5) * 9 + (n2 - 0.5) * 3) * (1 - toSea);
 
             // hills: from just seaward of the citadel round the open side and behind to the far built side
             // (far from the town the island's two long shores wander: great capes and bights, not two straight rays)
@@ -230,6 +246,8 @@ namespace Tekton
             land += hills * (rise * vale + S(0, 260, x) * S(1.6, 3.0, CragE(p, out _)) * 16 * (Ridged(wx + 900, wy + 300, 170, 4) - 0.35)
                 // wind-shaped ground: long uneven swells drawn out along the prevailing wind, steeper on their lee
                 + S(30, 300, x) * 13 * (Ridged((wx * windX + wy * windY) / 2.6, (wy * windX - wx * windY) * 1.0, 240, 3) - 0.4));
+            // the village stands on the mountain's own foot: from its edge the ground climbs, slowly at first, toward the cone
+            land += hills * 55 * S(40, 2200, x) * Math.Exp(-way * way / 7);
             // old field terraces on the lower slopes: level strips about 3 m apart, in patches
             double strips = hills * S(20, 90, x) * S(1150, 700, x) * S(0.42, 0.58, nz.At(p.X / 190 + 50, p.Y / 190)) * S(1.9, 2.6, CragE(p, out _));
             if (strips > 0) { double tt = land / 3.2, tf = Math.Floor(tt); land = Lerp(land, (tf + S(0.55, 0.95, tt - tf)) * 3.2, 0.85 * strips); }
@@ -258,7 +276,7 @@ namespace Tekton
             // An island: the shore lies on every side. Close under the town where the street looks out and
             // round the built side; on the hill side the island's back runs on 0.4-1.3 km before it falls to
             // the sea, by low cliffs here and long beaches there, with headlands and coves all the way round.
-            double shore = coast + 50 * (nz.At(phi * 2.2 + 40, 1.7) - 0.5) + 18 * (n1 - 0.5);
+            double shore = coast + 90 * (nz.At(phi * 2.2 + 40, 1.7) - 0.5) + 60 * (nz.At(p.X / 210 + 3, p.Y / 210) - 0.4) + 34 * (n2 - 0.5);
             // away from the street's own view of the water the shore is no arc: low rocky points run out and coves bite in between
             { double phe = Math.Atan2(V2.Dot(p - Eye, side), V2.Dot(p - Eye, ax)), off = corr0 <= corr1 ? Math.Max(corr0 - phe, phe - corr1) : Math.Abs(phe - (CitadelBearing - 30 * Deg)) - 8 * Deg;
               shore += S(7 * Deg, 30 * Deg, off) * (520 * Math.Pow(S(0.42, 0.85, nz.At(phi * 3.1 + 80, 5.5)), 1.5) + 190 * S(0.5, 0.9, nz.At(phi * 9.3 + 12, 8.8)) + 60 * (nz.At(phi * 31, 2.4) - 0.5)); }
@@ -275,7 +293,17 @@ namespace Tekton
             if (HarbourOn) land = Cove(p, land);
             // what the water has cut and the slopes have shed (LandErosion.cs), faded in beyond the map's edge
             if (erodeOn && x > ErodeFrom) land += Eroded(p) * S(ErodeFrom, ErodeFull, x) * S(3.3, 4.6, e);
-            return hf.At(p) * (1 - k) + land * k;
+            return own * (1 - k) + land * k;
+        }
+        /// The real ground carried on past the last height the map holds: what lies inside the edge mirrored outward,
+        /// and softened the further it goes, so no edge value is dragged out in streaks.
+        double Beyond(V2 p)
+        {
+            double h = hf.Half, ox = Math.Abs(p.X) - h, oy = Math.Abs(p.Y) - h, o = Math.Max(ox, oy); if (o <= 0 || hf.D == null) return hf.At(p);
+            double Fold(double v) { double a = Math.Abs(v); if (a <= h) return v; a = Math.Max(-h, 2 * h - a); return v < 0 ? -a : a; }
+            double rad = Math.Min(260, 0.7 * o), sum = 0, w = 0;
+            for (int i = 0; i < 12; i++) { double a = i * 2.39996, q = rad * Math.Sqrt((i + 0.5) / 12), u = 1.2 - q / Math.Max(1e-9, rad); sum += u * hf.At(new V2(Fold(p.X + q * Math.Cos(a)), Fold(p.Y + q * Math.Sin(a)))); w += u; }
+            return sum / w;
         }
         /// The island's height at any point: the real map inside the mapped extent, our own land beyond it.
         public double HeightAt(V2 p) => Height(p);
@@ -313,7 +341,8 @@ namespace Tekton
             {
                 land = Lerp(land, g0 + 55, 0.7 * w * S(1.0, 0.5, t));   // the cone's own flows have buried the older hills
                 const double k = 3.6; double cone = coneH * (Math.Exp(-k * t) - Math.Exp(-k)) / (1 - Math.Exp(-k));
-                // old flows: broad low ribs down the flanks, each its own length
+                // old flows: broad low ribs down the flanks, each its own length, and rough ground on their backs that turns the water aside
+                cone += S(1.0, 0.7, t) * S(0.02, 0.12, t) * (70 * (Ridged(wx + 60, wy + 900, 520, 4) - 0.4) + 34 * (nz.At(p.X / 95 + 9, p.Y / 95) - 0.5));
                 cone *= 1 + 0.16 * (Ridged(wx + 300, wy - 8000, 1900, 3) - 0.45) * S(0.03, 0.3, t);
                 double rimR = calR * (1 + 0.35 * (nz.At(81 + 1.7 * ca, 1.7 * sa) - 0.5));
                 // the rim: teeth and saddles all round, and one side fallen away
