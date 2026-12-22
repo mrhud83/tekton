@@ -253,8 +253,9 @@ class Chart:
         self.boxes.append(box if hand != 'caps' else (box[0] - 30, box[1] - 44, box[2] + 30, box[3] + 44))      # waters keep their distance from each other
         cv = -curve * side if side else 0.0; rt = rot if side else 0.0
         base = cy - (size * 0.38 if sub else 0) + size * 0.42
-        self.text(s, cx, base, size, ink, track, rt + rng.randn() * 0.012, cv, w=w, rng=rng, a=a, hand=hand, faded=ink != 'rust')
-        if sub: self.text(sub, cx + rng.randn() * 2, base + size * 0.95, size * 0.7, 'faint', 0.2, rt, cv, rng=rng, a=a, hand='italic', faded=ink != 'rust')
+        fd = ink != 'rust' and (not force or samp(self.mist, cx, cy) > 0.15)      # a given name is only ever faint in the fog
+        self.text(s, cx, base, size, ink, track, rt + rng.randn() * 0.012, cv, w=w, rng=rng, a=a, hand=hand, faded=fd)
+        if sub: self.text(sub, cx + rng.randn() * 2, base + size * 0.95, size * 0.7, 'faint', 0.2, rt, cv, rng=rng, a=a, hand='italic', faded=fd)
         return True
 
     def outside(self, p, pad=2):
@@ -899,7 +900,7 @@ class Chart:
             box = (x - 44, y - 30, x + 150, y + 14)
             if not self.free(box) or self.fade_at(x, y) < 0.95 or self.busy((box[0] - 30, box[1] - 30, box[2] + 30, box[3] + 30)) > 0: continue
             if not (40 < min(math.hypot(x - s['c'][0], y - s['c'][1]) - s['r'] for s in self.islands) < 150): continue
-            self.boxes.append(box); r = 20 + rng.rand() * 4; cx = x
+            self.boxes.append((box[0], box[1] - 20, box[2], box[3] + 44)); r = 20 + rng.rand() * 4; cx = x      # and the water round it is left quiet
             for i in range(5):
                 cy = y + math.sin(i * 1.05 + 0.4) * 3.5
                 for k in range(3 if i < 2 else 2 if i < 4 else 1):
