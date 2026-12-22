@@ -28,7 +28,7 @@ ANCHOR["bark"] = (96, 86, 74); ANCHOR["hill"] = (170, 150, 118); ANCHOR["cliff"]
 # horizon colour a shade deeper, which is what the concept's far ridge measures. Clear for the first
 # HAZE_CLEAR metres, then surface * T + HAZE * (1 - T) with T = exp(-(d - clear) / HAZE_LENGTH).
 HAZE = (0.447, 0.502, 0.665)   # sRGB (177, 186, 211)
-HAZE_LENGTH = 4200.0; HAZE_LENGTH_SEA = 9000.0; HAZE_LENGTH_LAND = 12000.0; HAZE_CLEAR = 30.0   # the island is 20 km long: its far capes must still show
+HAZE_LENGTH = 4200.0; HAZE_LENGTH_SEA = 9000.0; HAZE_LENGTH_LAND = 20000.0; HAZE_CLEAR = 30.0   # the island is 20 km long: its far capes must still show
 ANCHOR["door"] = (92, 78, 66)
 
 def lin(c):
