@@ -29,6 +29,13 @@ if (outDir != null)
     var cams = string.Join(",\n  ", town.Cameras.ConvertAll(cm => $"{{\"name\":\"{cm.Name}\",\"at\":{P3(cm.At)},\"look\":{P3(cm.Look)},\"fov\":{cm.Fov.ToString(ci)}}}"));
     var sun = string.Format(ci, "[{0:0.####},{1:0.####}]", town.SunPlanDir.X, -town.SunPlanDir.Y);
     File.WriteAllText(Path.Combine(outDir, "frames.json"), $"{{\n \"note\": \"file axes: x east, y up, z south (OBJ). sun: plan direction light travels, elevation 46 deg\",\n \"seed\": {seed},\n \"street\": \"{slice.Street.Id}\",\n \"sunDir\": {sun},\n \"sunElevation\": 46,\n \"cameras\": [\n  {cams}\n ]\n}}\n");
+    // where the scanned objects go (the renderer supplies their meshes from the private library)
+    var doors = new System.Collections.Generic.List<(V3 at, V3 outward, double width, string id)>();
+    var scratch = new MeshBuilder();
+    foreach (var b in slice.Around) foreach (var d in House.Build(scratch, plan, plan.Site(b), seed).Doors) doors.Add((d.at, d.outward, d.width, b.Id));
+    var placed = Scatter.Build(plan, slice, seed, doors);
+    File.WriteAllText(Path.Combine(outDir, "instances.json"), Scatter.ToJson(placed, town.Origin));
+    Console.WriteLine($"placed {placed.Count} scanned objects");
     Console.WriteLine($"slice: {town.Houses} buildings, {town.Mesh.Triangles} triangles, materials {string.Join(",", town.Mesh.Parts.Keys)} ({(DateTime.Now - t0).TotalMilliseconds:0} ms) -> {outDir}");
 }
 var svg = Opt("--svg", null);

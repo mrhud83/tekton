@@ -1,0 +1,104 @@
+"""Places scanned objects from the private asset library at the generator's positions.
+
+The generator writes instances.json beside slice.obj (kind, position, yaw, tilt, scale, pick). The
+library is the folder tools/assets/prep-fab.py writes ($TEKTON_FAB, with manifest.json): Fab Standard
+License files the owner downloaded, kept in private/, never in git. With no library this does
+nothing and the generator's own built props stand in.
+
+Each kind maps to the library items whose names match; `pick` chooses the item and its variant, so a
+place always gets the same object. The detail level follows distance to the nearest camera. Stone is
+graded to the palette's stone anchor so scans from different quarries sit together.
+"""
+import bpy, json, math, os
+from mathutils import Vector, Euler
+
+# kind -> name fragments of library items that can play it (first that exist are used)
+KINDS = {
+    "pot": ["pot_clay"], "pitcher": ["clay_pitcher"], "basket": ["basket_wicker"], "sack": ["sack_burlap", "sack_hemp", "sack_jute"],
+    "rope": ["rope_coil", "rope_hemp", "tangled_rope"], "firewood": ["firewood"], "ladder": ["ladder"], "spear": ["spear"],
+    "tool": ["farm_tool"], "stool": ["wooden_stool"], "bench": ["wooden_bench"], "trough": ["trough"], "millstone": ["millstone"],
+    "cart": ["farm_cart"], "rock": ["limestone_rocks", "limestone_slab"], "stone": ["small_limestone_rock"], "rubble": ["limestone_rubble"],
+    "grass": ["dry_grass", "grass_clumps"], "tallgrass": ["dry_grass", "toad_rush"], "shrub": ["dead_shrubs"],
+    "statue": ["statue"], "plinth": ["plinth"], "capital": ["capital"], "stair": ["stair_stone"],
+}
+# kinds whose base colour is brought to an anchor (sRGB), so quarries and fields match the palette
+GRADE = {"rock": (172, 158, 136), "stone": (172, 158, 136), "rubble": (166, 152, 130), "grass": (186, 164, 112), "tallgrass": (190, 170, 118), "shrub": (128, 112, 88)}
+NEAR, MID = 14.0, 45.0
+
+
+def lin(c):
+    c = c / 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _material(lib, item, kind, finish):
+    name = f"scan_{item['name']}_{kind if kind in GRADE else ''}"
+    if name in bpy.data.materials: return bpy.data.materials[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; bsdf = nt.nodes["Principled BSDF"]
+    def tex(key, data):
+        f = item.get("files", {}).get(key)
+        if not f: return None
+        n = nt.nodes.new("ShaderNodeTexImage"); n.image = bpy.data.images.load(os.path.join(lib, item["name"], f), check_existing=True)
+        if data: n.image.colorspace_settings.name = "Non-Color"
+        return n
+    base = tex("basecolor", False) or tex("base", False)
+    if base:
+        out = base.outputs["Color"]
+        if kind in GRADE and item.get("mean_linear"):
+            g = nt.nodes.new("ShaderNodeMix"); g.data_type = "RGBA"; g.blend_type = "MULTIPLY"; g.inputs["Factor"].default_value = 1.0
+            gain = [min(4.0, lin(GRADE[kind][i]) / max(item["mean_linear"][i], 1e-3)) for i in range(3)]
+            g.inputs["B"].default_value = (*gain, 1); nt.links.new(out, g.inputs["A"]); out = g.outputs["Result"]
+        nt.links.new(out, bsdf.inputs["Base Color"])
+    rough = tex("roughness", True) or tex("rough", True)
+    if rough: nt.links.new(rough.outputs["Color"], bsdf.inputs["Roughness"])
+    else: bsdf.inputs["Roughness"].default_value = 0.85
+    nor = tex("normal", True)
+    if nor:
+        nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(nor.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs[0], bsdf.inputs["Normal"])
+    op = tex("opacity", True)
+    if op:
+        nt.links.new(op.outputs["Color"], bsdf.inputs["Alpha"])
+        tr = tex("translucency", False)
+        try: bsdf.inputs["Subsurface Weight"].default_value = 0.0
+        except KeyError: pass
+    if finish: finish(m)
+    return m
+
+
+_mesh_cache = {}
+def _mesh(lib, item, variant, lod):
+    key = (item["name"], variant, lod)
+    if key in _mesh_cache: return _mesh_cache[key]
+    v = item["variants"][variant]; lods = v["lods"]
+    label = lod if lod in lods else ("lod1" if "lod1" in lods and lod == "lod2" else sorted(lods)[-1] if lod != "lod0" else sorted(lods)[0])
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(lib, item["name"], lods[label]["file"]))
+    new = [o for o in bpy.data.objects if o not in before]
+    mesh = next(o.data for o in new if o.type == "MESH")
+    for o in new: bpy.data.objects.remove(o)
+    mesh.shade_smooth()
+    _mesh_cache[key] = mesh
+    return mesh
+
+
+def load(scene, slice_dir, cam_points, finish=None):
+    """Adds the instances to the scene. cam_points: camera positions in Blender axes. finish(material)
+    lets the caller add its aerial perspective. Returns the number placed by kind."""
+    lib = os.environ.get("TEKTON_FAB"); path = os.path.join(slice_dir, "instances.json")
+    if not lib or not os.path.exists(os.path.join(lib, "manifest.json")) or not os.path.exists(path): return {}
+    items = [i for i in json.load(open(os.path.join(lib, "manifest.json"))) if i.get("kind") == "scan" and i.get("variants")]
+    by_kind = {k: [i for i in items if any(f in i["name"] for f in frags)] for k, frags in KINDS.items()}
+    coll = bpy.data.collections.new("scans"); scene.collection.children.link(coll); count = {}
+    for n, inst in enumerate(json.load(open(path))):
+        pool = by_kind.get(inst["kind"])
+        if not pool: continue
+        item = pool[inst["pick"] % len(pool)]; names = sorted(item["variants"]); variant = names[(inst["pick"] // 7) % len(names)]
+        at = Vector((inst["at"][0], -inst["at"][2], inst["at"][1]))      # file (x, y up, z south) -> Blender (x, y north, z up)
+        d = min(((at - c).length for c in cam_points), default=0.0)
+        mesh = _mesh(lib, item, variant, "lod0" if d < NEAR else "lod1" if d < MID else "lod2")
+        if not mesh.materials: mesh.materials.append(_material(lib, item, inst["kind"], finish))
+        o = bpy.data.objects.new(f"scan_{inst['kind']}_{n}", mesh); coll.objects.link(o)
+        o.location = at; o.scale = (inst["scale"],) * 3
+        o.rotation_euler = Euler((inst.get("tilt", 0.0), 0.0, inst["yaw"]), "ZXY")
+        count[inst["kind"]] = count.get(inst["kind"], 0) + 1
+    return count
