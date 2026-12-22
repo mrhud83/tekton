@@ -11,6 +11,7 @@ namespace Tekton
         /// stand proud or weather back, joints that run a few beds and stop, scars where a slab has fallen
         /// with its rubble below, ledges, and a crown broken into teeth. Each stack has its own noise, bed
         /// thickness, dip and jointing, so no two are alike.
+        Part seaPart;
         void BuildStack(Part part, Isle s)
         {
             bool near = (s.At - c).Len < 3200; int ns = near ? 120 : 64, nv = near ? 64 : 30, np = 110;
@@ -74,6 +75,20 @@ namespace Tekton
                     double tone = Math.Max(0.02, Math.Min(0.98, 0.5 + 0.45 * pale - 0.4 * dark + 0.16 * (hardness - 0.5) - 0.3 * S(5, 0.5, yy)));   // and the dark wet band the tide leaves
                     wgt[k * ns + i] = new V3(1, 0, tone);
                 }
+            }
+            // foam only here, where rock stands in the swell: a torn collar at the waterline, wider on the weather side
+            if (near)
+            {
+                var sp = seaPart; int f0 = sp.P.Count, k0 = 0; while (k0 < nv && pos[k0 * ns].Y < Sea + 0.3) k0++;
+                for (int i = 0; i < ns; i++)
+                {
+                    var q = pos[k0 * ns + i]; var pl = new V2(q.X, q.Z); var dir = (pl - top).Norm; double a = Math.Atan2(dir.Y, dir.X);
+                    double wide = (3 + 9 * s.N.At(o1 + 3 * Math.Cos(a), 3 * Math.Sin(a)) * (0.6 + 0.8 * s.N.At(o2 + 11 * Math.Cos(a), 11 * Math.Sin(a)))) * (1 + 0.6 * (dir.X * windX + dir.Y * windY));
+                    foreach (var (off, f) in new[] { (-2.5, 0.85), (wide * 0.35, 0.6), (wide, 0.0) }) { var e = pl + dir * off; sp.P.Add(new V3(e.X, Sea + 0.1, e.Y)); sp.N.Add(new V3(0, 1, 0)); sp.UV.Add(e); sp.W.Add(new V3(f, 0, 0)); }
+                }
+                int t0 = sp.Tri.Count;
+                for (int i = 0; i < ns; i++) for (int m = 0; m < 2; m++) { int q = f0 + 3 * i + m, q2 = f0 + 3 * ((i + 1) % ns) + m; sp.Tri.Add(q); sp.Tri.Add(q2); sp.Tri.Add(q2 + 1); sp.Tri.Add(q); sp.Tri.Add(q2 + 1); sp.Tri.Add(q + 1); }
+                FixWinding(sp, t0);
             }
             // normals from the surface itself
             var nrm = new V3[pos.Length]; var tris = new List<int>();

@@ -347,6 +347,7 @@ namespace Tekton
                     // upward faces: plan CCW order seen from above is clockwise in x-up-z (see Floor)
                     part.Tri.Add(q); part.Tri.Add(u2); part.Tri.Add(q2); part.Tri.Add(q); part.Tri.Add(u); part.Tri.Add(u2);
                 }
+            seaPart = mb.Of("sea");
             bool dbg = Environment.GetEnvironmentVariable("TEKTON_LAND_DEBUG") != null; int t0 = 0;
             void Stage(string name)
             {
