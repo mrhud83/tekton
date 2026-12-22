@@ -33,6 +33,7 @@ namespace Tekton
         /// pointing away from the wall it grows against.
         public static void Build(MeshBuilder mb, TreeKind kind, V3 at, double size, Rng r, double detail = 1.0, V2? wind = null, V2? wall = null, bool great = false)
         {
+            if (mb.Stand(kind.ToString().ToLowerInvariant(), at, size, wind, great)) return;
             new Builder(mb, kind, at, size, r, Math.Max(0.06, Math.Min(1.0, detail)), wind ?? new V2(1, 0), wall) { great = great }.Run();
         }
 
