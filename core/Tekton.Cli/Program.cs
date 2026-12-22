@@ -5,6 +5,7 @@
 // `scatter` places the scanned objects only (no mesh): --plot writes the plan and every instance for
 // tools/scatter/plot.py, --check-scatter tests the placement rules and exits 1 if one is broken.
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Threading;
@@ -48,11 +49,34 @@ if (outDir != null)
     var t0 = DateTime.Now;
     Landscape.FallbackBoats = Environment.GetEnvironmentVariable("TEKTON_FAB") == null;   // the scanned boats stand in for the built hulls
     Town.ListTrees = Array.IndexOf(args, "--list-trees") >= 0;   // trees.json, for whole tree models, instead of modelled trees
+    if (Environment.GetEnvironmentVariable("TEKTON_LOOK") is string lk && lk.Contains(','))      // plan metres: a working place to stand by, made as finely as the home
+    {
+        var lq = lk.Split(','); var look = new V2(double.Parse(lq[0], CultureInfo.InvariantCulture), double.Parse(lq[1], CultureInfo.InvariantCulture)); slice.Look = look;
+        foreach (var b in plan.Near(look, 34)) if ((Geo.Centroid(b.Ring) - look).Len < 26 && !slice.Around.Contains(b)) slice.Around.Add(b);
+        slice.Around.Sort((x, y) => string.CompareOrdinal(x.Id, y.Id));
+    }
     var town = Town.BuildSlice(plan, slice, seed, density: density);
     if (slice.HomeId != null) Views.Home(town, plan, slice);
     Views.Clear(town, slice);
     Views.Trees(town, slice);
+    Views.Place(town, plan, slice);
+    foreach (var hq in town.Holdings.Made) Console.WriteLine(FormattableString.Invariant($"holding {hq.Kind} {hq.Note} at {hq.At.X:0.0},{hq.At.Y:0.0} r {hq.Radius:0.0}, {(hq.At - slice.HomeFront).Len:0} m from home, {hq.Triangles} triangles"));
     Views.NearGround(town, slice);
+    if (slice.Look is V2 lookAt && Environment.GetEnvironmentVariable("TEKTON_KEEP") is string keepS)      // a small machine: only the plants near the place looked at
+    {
+        double keep = double.Parse(keepS, CultureInfo.InvariantCulture); var pc = town.Cameras.Find(q => q.Name == "place"); if (pc != null) lookAt = V2.Lerp(new V2(pc.At.X, pc.At.Z), lookAt, 0.5);
+        foreach (var name in new[] { "turf", "grass", "straw", "broadleaf", "moss", "herb", "flower" })
+        {
+            if (!town.Mesh.Parts.TryGetValue(name, out var pt)) continue; var to = new int[pt.P.Count]; var np = new List<V3>(); var nn = new List<V3>(); var nu = new List<V2>(); var nw = new List<V3>(); var tri = new List<int>();
+            for (int t = 0; t + 2 < pt.Tri.Count; t += 3)
+            {
+                var v = pt.P[pt.Tri[t]]; if ((new V2(v.X, v.Z) - lookAt).Len > keep) continue;
+                for (int q = 0; q < 3; q++) { int i = pt.Tri[t + q]; if (to[i] == 0) { np.Add(pt.P[i]); nn.Add(pt.N[i]); nu.Add(pt.UV[i]); nw.Add(pt.W[i]); to[i] = np.Count; } tri.Add(to[i] - 1); }
+            }
+            void Swap<T>(List<T> l, List<T> by) { l.Clear(); l.AddRange(by); }
+            Swap(pt.P, np); Swap(pt.N, nn); Swap(pt.UV, nu); Swap(pt.W, nw); Swap(pt.Tri, tri);
+        }
+    }
     town.Mesh.WriteObj(Path.Combine(outDir, "slice.obj"), town.Origin);
     var ci = CultureInfo.InvariantCulture; var o = town.Origin;
     string P3(V3 v) => string.Format(ci, "[{0:0.###},{1:0.###},{2:0.###}]", v.X - o.X, v.Y - o.Y, -(v.Z - o.Z));

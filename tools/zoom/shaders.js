@@ -27,12 +27,22 @@ float height(vec2 p) { float h = tap(uH0, uvOf(uL0, p)), a = in1(p), b = in2(p);
   const skin = `
 uniform sampler2D uN0, uN1, uN2, uNoise, uFar, uMask, uLand, uWet, uPaper, uInk;
 uniform vec2 uPx; uniform vec4 uHole;
+uniform vec3 uGlowC, uSkyT, uDawn; uniform float uNight, uMorn;      // the street level's own: the hour's sun and sky against the morning's (view.js)
 vec4 N(vec2 p) { return texture(uNoise, p); }
 // the same noise never lines up with itself: turned and stretched between its two readings
 float fb(vec2 p) { return N(p).r * .6 + N(mat2(.8, .6, -.6, .8) * p * 2.63 + .37).r * .4; }
 float soft(vec2 p) { return textureLod(uNoise, p, 3.).r * .62 + textureLod(uNoise, mat2(.8, .6, -.6, .8) * p * 2.37 + .21, 2.5).r * .38; }      // broad shapes only, no ragged edge
 float fine(vec2 p) { return N(p).g * .55 + N(mat2(.6, -.8, .8, .6) * p * 1.71 + .11).g * .45; }
 vec3 lin(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }
+// the staff's own light (staff.js): a fire carried by the eye, and strands of light sent out over the land
+uniform vec4 uFire, uCast; const vec3 FIRE = vec3(2.75, 1.12, .34);      // where, how strong. from x, z; heading; seconds since, or -1
+vec3 fireOn(vec3 p, vec3 n, float wrap) { if (uFire.w <= 0.) return vec3(0.); vec3 d = uFire.xyz - p; float r2 = dot(d, d); return FIRE * uFire.w * max(0., dot(n, d) / sqrt(r2) * (1. - wrap) + wrap) / (r2 * .62 + .55) * smoothstep(700., 90., r2); }
+vec3 fireMist(vec3 p) { if (uFire.w <= 0.) return vec3(0.); vec3 d = p - uEye, f = uFire.xyz - uEye; float L = length(d); d /= L; float b = dot(d, f), h = sqrt(max(dot(f, f) - b * b, 0.) + .012); return FIRE * uFire.w * (atan((L - b) / h) + atan(b / h)) / h * (.00012 + .00042 * uNight); }
+vec2 strandWay(float i) { float a = uCast.z + (i - 3.) * .165 + .07 * sin(i * 7.3 + 1.); return vec2(sin(a), cos(a)); }
+float strandOff(float i, float r, float T) { return smoothstep(0., 34., r) * (sin(r * .046 - T * .58 + i * 2.1) * (2.4 + r * .070) + sin(r * .118 + T * .80 + i * 4.7) * (.5 + r * .018)); }
+float strandOn(float i, float r, float T) { float f = 150. * (1. - exp(-T * (.62 + .05 * sin(i * 5.)))), b = max(0., T - 1.5) * 21.; return smoothstep(f + 4., f - 26., r) * mix(1., smoothstep(b - 16., b + 26., r), smoothstep(1.5, 2.4, T)) * (1. - smoothstep(4.6, 8., T)) * exp(-r / 150.) * (.70 + .30 * sin(i * 3.1 + 1.)); }
+vec3 strandHue(float i, float r, float v) { vec3 c = mix(vec3(1., .74, .36), vec3(1., .82, .55), smoothstep(6., 70., r)); c = mix(c, vec3(.62, .80, .74), smoothstep(45., 130., r) * .60 + .30 * v * smoothstep(8., 40., r)); return mix(c, vec3(.90, .66, .62), (.5 + .5 * sin(i * 2.6)) * .30 * v); }
+vec3 raysOn(vec3 p) { if (uCast.w < 0.) return vec3(0.); vec2 q = p.xz - uCast.xy; if (dot(q, q) > 19600.) return vec3(0.); vec3 s = vec3(0.); for (float i = 0.; i < 7.; i++) { vec2 d = strandWay(i); float r = dot(q, d); if (r < 0.) continue; float x = q.x * d.y - q.y * d.x - strandOff(i, r, uCast.w); s += strandHue(i, r, 0.) * strandOn(i, r, uCast.w) * exp(-x * x / (2.2 + r * .16)) * smoothstep(0., 5., r); } return s * mix(.55, .80, 1. - uNight); }
 ${window.SKY_GLSL}
 
 struct Land { vec3 n; float shore, sun; };
@@ -174,7 +184,7 @@ void main() {
     float near = smoothstep(900., 200., uAcross); if (near > 0.) { vec2 b2 = vec2(fine(vP / 2.7) - fine(vP / 2.7 + .012), fine(vP / 2.7 + 4.) - fine(vP / 2.7 + 4.012)); n = normalize(n + vec3(b2.x, 0., b2.y) * 1.7 * near); }
     if (uAir > 0.) { float far_ = smoothstep(500., 1800., length(vec3(vP.x, vH, vP.y) - uEye)) * smoothstep(30., 260., vH) * smoothstep(9000., 2500., uAcross); if (far_ > 0.) { vec2 w = vP / 640.; float e = .010; vec2 g1 = vec2(N(w).b - N(w + vec2(e, 0.)).b, N(w).b - N(w + vec2(0., e)).b), w2 = vP / 210. + 3.; vec2 g2 = vec2(N(w2).b - N(w2 + vec2(e, 0.)).b, N(w2).b - N(w2 + vec2(0., e)).b); n = normalize(n + vec3(g1.x, 0., g1.y) * 2.2 * far_ + vec3(g2.x, 0., g2.y) * 1.3 * far_); alb *= mix(1., .66 + .62 * N(vP / 330. + 1.).b, far_); } }
     float d = max(0., dot(n, uSun)) * min(l.sun, shaded(vec3(vP.x, vH, vP.y) + l.n * .5)); shade = clamp(max(0., dot(l.n, uSun)) * l.sun * 1.35, 0., 1.);
-    col = alb * (uSunC * d + ambient(n)); col = mist(col, vP, vH); if (uAir > 0.) col = air(col, vec3(vP.x, max(vH, 0.), vP.y));
+    col = alb * (uSunC * d + ambient(n) + raysOn(vec3(vP.x, vH, vP.y))); col = mist(col, vP, vH); if (uAir > 0.) col = air(col, vec3(vP.x, max(vH, 0.), vP.y));
   } else { alb = seaColour(vP, l.shore, far); vec3 q = vec3(vP.x, 0., vP.y); col = mix(seaLit(alb, q, normalize(q - uEye)), alb * (1.12 + .25 * l.sun), uChart); col = mist(col, vP, 0.); if (uAir > 0.) col = air(col, q); }
   float hz = smoothstep(3000., 30000., uAcross) * .10; col = mix(col, vec3(.40, .47, .52), hz);
   o = vec4(film(unmapped(picture(col, alb, isLand, max(vH, 0.), l.shore, shade, vP, s, far, frag), s, frag), uPlace.z), 1.);
@@ -184,7 +194,7 @@ void main() {
   const seaF = head + levels + skin + `
 out vec4 o;
 void main() { vec2 frag = gl_FragCoord.xy * uPx; vec3 ray = rayAt(frag), way = normalize(ray); vec2 p = seaAt(ray);
-  float rise = way.y + uEye.y * 1.2e-6; if (rise > -.0004) { o = vec4(film(skyAt(way), 0.), 1.); return; }
+  float rise = way.y + uEye.y * 1.2e-6; if (rise > -.0004) { o = vec4(film(skyAt(way) + fireMist(uEye + way * 400.), 0.), 1.); return; }
   vec2 u = uvOf(uL0, p), d = max(abs(u - .5) - .5, 0.) * 2. * uL0.z; float far = min(14000., texture(uFar, clamp(u, .001, .999)).r * 14000. + length(d));
   vec3 alb = uPlace.z < 1. ? seaColour(p, -20., far) : vec3(.02), col = mix(seaLit(alb, vec3(p.x, 0., p.y), way), alb * 1.37, uChart); if (uPlace.z < 1.) col = mist(col, p, 0.); if (uAir > 0.) col = air(col, vec3(p.x, 0., p.y)); col = mix(col, vec3(.40, .47, .52), smoothstep(3000., 30000., uAcross) * .10);
   o = vec4(film(unmapped(picture(col, alb, false, 0., -20., 1., p, toSheet(p), far, frag), toSheet(p), frag), uPlace.z), 1.); }`;
@@ -203,10 +213,12 @@ void main() { if (uHour.w <= 0.) discard; vec2 w = vP.xz - uWind.xy; float a = s
   float alpha = dens * .46 * smoothstep(6., 70., abs(vP.y - uEye.y)) * uHour.w * (1. - smoothstep(9000., 30000., length(vP.xz - uEye.xz)));
   o = vec4(film(c, uPlace.z), alpha); }`;
   // ---- the street level (street.js) ----
-  const dither = `float grain(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(.06711056, .00583715)))); }
+  const dither = `const vec3 LAMP = vec3(1.55, .62, .19);
+float flame(vec2 p) { float t = uTime * .9 + fb(p / 90.) * 17.; return .90 + .10 * sin(t * 1.7) * sin(t * .73 + 1.) + .05 * sin(t * 4.1); }      // a fire indoors: slow, never even
+float grain(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(.06711056, .00583715)))); }
 uniform float uShow; uniform highp sampler2DArray uSurf, uFace;
 vec3 lay(float i, vec2 u, vec2 dx, vec2 dy) { vec3 c = textureGrad(uSurf, vec3(u, i), dx, dy).rgb; return c * c * (c * .30 + .70); }
-vec3 facing(float i, vec2 u, vec2 dx, vec2 dy) { return textureGrad(uFace, vec3(u, i), dx, dy).xyz * 2. - 1.; }
+vec3 facing(float i, vec2 u, vec2 dx, vec2 dy) { return vec3(textureGrad(uFace, vec3(u, i), dx, dy).xy * 2. - 1., 1.); }
 `;
   // ---- the village from the air (village.js): the generator's far houses, with the street level's own surfaces and colours ----
   const roofV = head + levels + ground + `
@@ -243,14 +255,14 @@ void main() { if (uKeep < 1. && grain(gl_FragCoord.xy) >= uKeep) discard;
   else {      // leaf: light on top, dark within
     float k = smoothstep(500., 90., uAcross), seed = fract(vId.x * .61803), a = fine(vP.xz / 1.5 + vP.y / 1.1), b = fb(vP.xz / 40. + seed); c = mix(vec3(.040, .060, .020), vec3(.076, .090, .032), fract(seed * 7.7)); c = mix(c, vec3(.090, .098, .050), step(.5, vId.y) * (1. - step(1.5, vId.y)) * fract(seed * 3.1)); c *= (.62 + .85 * mix(.55, a, .3 + .7 * k)) * (.9 + .5 * b); sky = .45 + .5 * (1. - vW.y) ; through = .3; n = normalize(n + (vec3(a, b, N(vP.xz / 2.1).b) - .5) * .9 * k); }
   bool two = through > 0.; float d = dot(n, uSun); float lit = shaded(vP + n0 * (two ? .2 : .35)); float f = two ? max(0., d) * .75 + through * (.35 + .65 * max(0., -d)) : max(0., d);
-  sky = mix(sky, .85, uChart); c = c * (uSunC * f * lit + ambient(n) * (.10 + 1.02 * sky * sky + .10 * sky)) + vec3(2.6, 1.05, .30) * lamp;
+  sky = mix(sky, .85, uChart); c = c * (uSunC * f * lit + ambient(n) * (.10 + 1.02 * sky * sky + .10 * sky) + fireOn(vP, n, .05) + raysOn(vP)) + vec3(2.6, 1.05, .30) * lamp;
   c = mist(c, vP.xz, vP.y); c = air(c, vP); o = vec4(film(c, uPlace.z), uRoof); }`;
   const nearV = head + `
 layout(location=0) in vec4 aP; layout(location=1) in vec4 aN; layout(location=2) in vec2 aU; layout(location=3) in vec4 aW; uniform vec4 uAt;      // door x, height, z; unit
-out vec3 vP, vN; out vec2 vU; out vec4 vW; out float vSky; flat out int vM;
-void main() { vP = uAt.xyz + aP.xyz * uAt.w; vN = aN.xyz; vSky = aN.w * .5 + .5; vU = aU / 180.; vW = aW; vM = int(aP.w + .5); gl_Position = uView * vec4(vP, 1.); }`;
+out vec3 vP, vN; out vec2 vU; out vec4 vW; out float vSky, vLamp; flat out int vM;
+void main() { vP = uAt.xyz + aP.xyz * uAt.w; vN = aN.xyz; vSky = aN.w * .5 + .5; vU = aU / 180.; vW = aW; int mw = int(aP.w + .5); vM = mw & 15; vLamp = float(mw >> 4) / 255.; gl_Position = uView * vec4(vP, 1.); }`;
   const nearF = head + levels + skin + dither + `
-in vec3 vP, vN; in vec2 vU; in vec4 vW; in float vSky; flat in int vM; out vec4 o; uniform vec4 uAt;
+in vec3 vP, vN; in vec2 vU; in vec4 vW; in float vSky, vLamp; flat in int vM; out vec4 o; uniform vec4 uAt;
 void main() {
   if (uShow < 1. && grain(gl_FragCoord.xy) < 1. - uShow) discard;
   vec3 n = normalize(vN), N0 = n, px = dFdx(vP), py = dFdy(vP), c = vec3(.1); vec2 u = vU, dx = dFdx(u), dy = dFdy(u); float sky = vSky, back = vW.w, through = 0., rough = 1.; vec3 b = vec3(0., 0., 1.); vec2 bu = u, bx = dx, by = dy; float bl = -1., bs = 1.;
@@ -283,7 +295,8 @@ void main() {
   if (bl >= 0. && close > 0.) { b = facing(bl, bu, bx, by); vec3 r1 = cross(py, n), r2 = cross(n, px); vec3 T = r1 * bx.x + r2 * by.x, B = r1 * bx.y + r2 * by.y; float m = max(dot(T, T), dot(B, B)); if (m > 0.) { m = inversesqrt(m); n = normalize(n + (T * b.x + B * b.y) * m * bs * .9 * close); } }
   bool two = through > 0.; float d = dot(n, uSun); if (two) { if (dot(N0, uEye - vP) < 0.) { n = -n; d = -d; } }
   float lit = shaded(vP + N0 * (two ? 0. : .05)); float f = two ? max(0., d) * .75 + through * (.35 + .65 * max(0., -d)) : max(0., d);
-  sky = mix(sky, .85, uChart); vec3 up = ambient(n) * (.10 + 1.02 * sky * sky + .10 * sky); c = c * (uSunC * f * lit + up + uSunC * vec3(.42, .33, .23) * back);
+  sky = mix(sky, .85, uChart); vec3 up = ambient(n) * (.10 + 1.02 * sky * sky + .10 * sky); c = c * (uSunC * f * lit + up + uSunC * vec3(.42, .33, .23) * back * (.10 + .90 * max(uSun.y, 0.)) + (vM == 12 ? vec3(0.) : LAMP * vLamp * vLamp * 2. * uNight * flame(vP.xz) + fireOn(vP, n, two ? .35 : .05) * (.35 + .65 * sky) + raysOn(vP) * smoothstep(9., 1., vP.y - uAt.y)));
+  if (vM == 12 && uNight > 0.) c += vec3(1.30, .50, .135) * vLamp * uNight * flame(vP.xz) * (.13 + .62 * smoothstep(.34, .70, fb(vP.xz * .23 + vP.y * vec2(.21, .33))) + .45 * smoothstep(16., 40., length(vP - uEye)));
   o = vec4(film(air(mist(c, vP.xz, vP.y), vP), 0.), 1.); }`;
   const floorV = head + levels + ground + `
 layout(location=0) in vec2 aR; uniform vec4 uAt; uniform vec2 uFloorIs; uniform sampler2D uFloor; out vec3 vP; out float vR;      // points a side, step
@@ -304,7 +317,7 @@ void main() {
     vec3 earth = mix(TWO(7., 2.3), TWO(8., 1.9), smoothstep(.38, .62, m3 + (m2 - .5) * .5)) * .52, sward = mix(TWO(5., 2.1), TWO(6., 1.7), smoothstep(.40, .64, m3)) * vec3(.56, .52, .56), litter = TWO(9., 2.4) * .62;
     vec3 s = mix(earth, litter, smoothstep(.0, .5, green) * (1. - track * .7)); s = mix(s, sward, smoothstep(.35, .9, green) * (1. - track)); s *= .80 + .42 * fb(p / 3.7 + 8.); s = mix(s, s * vec3(1.16, 1.03, .84), smoothstep(.45, .7, m3)); 
     c = mix(c, s, k); vec3 b = mix(facing(7., T1 * p / 2.3, T1 * dx / 2.3, T1 * dy / 2.3), facing(5., T1 * p / 2.1, T1 * dx / 2.1, T1 * dy / 2.1), green); n = normalize(n + vec3(b.x, 0., -b.y) * .85 * smoothstep(20., 4., away) * edge); }
-  float d = max(0., dot(n, uSun)) * shaded(vP + vec3(0., .06, 0.)); c = c * (uSunC * d + ambient(n) * (.10 + 1.02 * sky * sky + .10 * sky) * mix(1., 1.05, edge) + uSunC * vec3(.42, .33, .23) * back); 
+  float d = max(0., dot(n, uSun)) * shaded(vP + vec3(0., .06, 0.)); c = c * (uSunC * d + ambient(n) * (.10 + 1.02 * sky * sky + .10 * sky) * mix(1., 1.05, edge) + uSunC * vec3(.42, .33, .23) * back * (.10 + .90 * max(uSun.y, 0.)) + LAMP * g.a * g.a * 2. * edge * uNight * flame(p) + (fireOn(vP, n, .06) * (.35 + .65 * sky) + raysOn(vP)) * edge);
   o = vec4(film(air(mist(c, p, vP.y), vP), 0.), 1.); }`;
   const grassV = head + levels + skin + `
 layout(location=0) in vec4 aB; layout(location=1) in vec3 aAt; layout(location=2) in vec3 aIs;      // aB: root x, z; side; height. aIs: size, tone, light
@@ -314,7 +327,7 @@ void main() {
   size *= uTall * (1. - smoothstep(uThin.y * .72, uThin.y, away)) * (.55 + .75 * sd); float a = pick * 6.283, ca = cos(a), sa = sin(a); vec2 r = mat2(ca, sa, -sa, ca) * aB.xy * (.6 + size * 2.2); vec2 out_ = normalize(r + vec2(.001, .002)); float bend = (.25 + .75 * sd) * size * .75, gust = (fb(at.xz / 21. + vec2(uTime * .035, uTime * .02)) - .5) * size * .9;
   vec3 p = at + vec3(r.x, -.02, r.y); p.xz += out_ * bend * t * t + vec2(.8, .5) * gust * t * t; p.y += size * t * (1. - .22 * t); vec3 to = normalize(uEye - p); vec2 across = normalize(vec2(-to.z, to.x) + out_ * .5); p.xz += across * aB.z * (.0035 + size * .017) * uThin.x * (1. - t * .8) * (1. + away * .045);
   float lit = shaded(at + vec3(0., .1 + size * t, 0.)); vec3 g = mix(vec3(.040, .054, .019), vec3(.112, .100, .046), smoothstep(.25, .85, tone * .55 + .6 * fb(at.xz / 13. + 2.) + (sd - .5) * .3)); g = mix(g, vec3(.215, .175, .098), step(.84, fract(sd * 7.3 + tone)) * .8); g *= .34 + .82 * t;
-  float glow = pow(max(0., dot(-to, uSun)), 3.) * .9; vec3 c = g * (uSunC * lit * (.52 + .35 * t + glow * t) + ambient(vec3(0., 1., 0.)) * (.12 + .95 * sky * sky)); vC = air(c, p); gl_Position = uView * vec4(p, 1.); }`;
+  float glow = pow(max(0., dot(-to, uSun)), 3.) * .9; vec3 c = g * (uSunC * lit * (.52 + .35 * t + glow * t) + ambient(vec3(0., 1., 0.)) * (.12 + .95 * sky * sky) + fireOn(p, vec3(0., 1., 0.), .55) * (.4 + .6 * t) + raysOn(p)); vC = air(c, p); gl_Position = uView * vec4(p, 1.); }`;
   const grassF = head + levels + skin + dither + `in vec3 vC; out vec4 o; void main() { if (uShow < 1. && grain(gl_FragCoord.xy) < 1. - uShow) discard; o = vec4(film(vC, 0.), 1.); }`;
   const shadeV = `#version 300 es
 layout(location=0) in vec4 aP; uniform mat4 uView; uniform vec4 uAt; void main() { gl_Position = uView * vec4(uAt.xyz + aP.xyz * uAt.w, 1.); }`;
@@ -339,5 +352,5 @@ void main() { int code = int(aB.x + .5); vInk = code / 64; float a = float(code 
   const inkF = `#version 300 es
 precision highp float; flat in int vInk; in float vA, vE, vW; out vec4 o;
 void main() { if (vA < .004) discard; o = vInk == 3 ? vec4(0, 0, 0, vA) : vec4(vInk == 0 ? vA : 0., vInk == 1 ? vA : 0., vInk == 2 ? vA : 0., vA); }`;
-  return { cloudV, cloudF, nearV, nearF, floorV, floorF, grassV, grassF, shadeV, shadeF, landV, landF, seaV, seaF, roofV, roofF, inkV, inkF };
+  return { parts: { head, levels, skin, dither }, cloudV, cloudF, nearV, nearF, floorV, floorF, grassV, grassF, shadeV, shadeF, landV, landF, seaV, seaF, roofV, roofF, inkV, inkF };
 })();

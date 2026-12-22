@@ -320,3 +320,30 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - "Your hut is as wide and long as your house on the real map." The inside follows the mapped outline.
 - "If it's a large house, you might need to have walls within it to break it up."
 - What the owner is most anxious to see: "what this will really look like on my computer and phone. From the sky view up to the map view, and down to street view." Order: that live move; the hut on a phone, true to size and divided; farms and market; the old temple; the people; the first iPhone test once the move runs smoothly on a computer. Cities, multiplayer and servers come after.
+
+## The sky view (owner, 2026-12-22)
+
+- "I really need the sky view to look incredible. I'm worried the roofs will look too similar, the streets too repetitive and boring. Everything should have a variable and real world look to it. When we're up in the sky, feel free to add a soft cloud if that makes sense, birds flying by, etc." Birds in the sky view are therefore wanted: a few real ones, not decoration near the ground.
+- "We should open with this sky view and a beautifully small indicator which shows where we are. We should be able to stylishly overlay the street names if we wish. We should be able to fly down to street view with a press."
+- "The neighborhood should be organically fitted on the foothills of the mountain, close to the ocean. Your home should be somewhere in the middle of the neighborhood with plenty of room in all directions to look around."
+- "We should be able to see dawn, noon, twilight and night all rendered." A sun slider if it is cheap enough; if not, four baked times.
+- "Should be able to navigate using gestures identical to using a map on a phone or computer."
+- The map credit is to sit somewhere out of the way, such as the help page. See docs/UI.md for what the licence asks.
+
+## The staff (owner, 2026-12-22)
+
+- "Also build an option in street view to take out your staff and use it as a firelight glow. And shoot incredible waving rays of magic into the distance." One press raises it and its warm light falls on what is near; a second sends the rays. Light in mist, nothing cartoonish.
+
+## The village's outline (owner, 2026-12-22)
+
+- "For the map, make sure the neighborhood doesn't just look like a circle or square - have it stretch a bit around the mountain and feel naturally spread out as it would in real life." Mapped houses and streets stay where they are; the outline decides which of them stand, long round the mountain's foot and toward the shore, thinning into fields and paths.
+- "The sky view that morphs into the map should be a really awesome, beautiful and inspiring effect - stunning transition. The skyview should look like you are literally up in the sky." Real height, air and moving cloud; the land becomes ink in one continuous change, never a cross-fade.
+
+## Illustrated styles, as a trial (owner, 2026-12-22)
+
+- "While you are exploring the ultra realistic, can you show me what the inside and outside view from our hut would look like in a few different procedurally illustrated styles? I just want to see if there is something stylized that would bring out performance way up and allow for far more interaction and depth."
+- "Make sure the style matches the genre perfectly while also being incredibly artistic and stunning, full of atmosphere, power, clarity, and force." The realistic look stays the direction until the owner chooses.
+
+## The live look must meet the stills (owner, 2026-12-22)
+
+- On the first live frames: "those images look extremely fake" and "why is there such a huge gap in quality?" The live street is judged beside a still of the same view until the two are close; light and fine detail are worked out ahead of time.

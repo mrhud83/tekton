@@ -51,21 +51,19 @@
   S.uniforms = (far, pen, time, surfaces) => { const chart = clamp(0, 1, (far - 0.62) / 0.38);      // the hour's light holds until the pen takes over, high up
     const low = step(14, 1, L.height) * (1 - L.night), ink = [1 + 0.06 * low - 0.36 * L.night, 1 - 0.07 * low - 0.50 * L.night, 1 - 0.20 * low - 0.68 * L.night];      // the chart keeps the hour: warm paper at dawn and dusk, lamplight at night
     const m = (a, b) => a.map((x, i) => x * (1 - chart) + b[i] * ink[i] * chart), k = 1 - chart, dir = L.sunDir.map((x, i) => x * (1 - chart) + pen[i] * chart), dl = Math.hypot(...dir), d = dir.map(v => v / dl), wind = [time * 5.2, time * 2.1];
-    return { uSun: d, uSunC: m(L.sun, PEN.sun), uSkyC: m(L.sky, PEN.sky), uGndC: m(L.ground, [0.06, 0.06, 0.05]), uChart: chart, uSunAt: L.sunAt, uMoonAt: L.moonAt, uSkyZ: L.zenith, uSkyH: L.rim, uGlowC: L.glow, uRim: L.after.map(c => c * k),
+    return { uSun: d, uSunC: m(L.sun, PEN.sun), uSkyC: m(L.sky, PEN.sky), uGndC: m(L.ground, [0.06, 0.06, 0.05]), uChart: chart, uSunAt: L.sunAt, uMoonAt: L.moonAt, uSkyZ: L.zenith, uSkyH: L.rim, uHaloC: L.glow, uRim: L.after.map(c => c * k),
       uFog: [...L.fog.colour, L.fog.density], uHour: [L.night * k, L.lamps * k, L.mist * k, k], uWind: [wind[0], wind[1], 0.585, time], uHz: lean(d), uKeyTan: d[1] / Math.max(1e-3, Math.hypot(d[0], d[2])), uSurfOn: surfaces ? 1 : 0 };
   };
 
   // ---------- each frame ----------
-  let seen = -1, then = null, wait = 0;
-  S.before = (time, street) => { const dt = then === null ? 0 : clamp(0, 0.1, time - then); then = time; L.step(dt); if (!street || !street.sunTo) return;
-    wait--; if (seen !== L.moved && (wait <= 0 || L.now)) { street.sunTo(L.sunDir); seen = L.moved; wait = 3; L.now = false; S.casts = (S.casts || 0) + 1; } };      // the shadows are drawn again only when the light has moved, and then at most every third frame
+  let then = null; S.before = time => { const dt = then === null ? 0 : clamp(0, 0.1, time - then); then = time; L.step(dt); };      // the street level casts its shadows again when the light has moved (street.relight)
   // cloud goes on last, over land, roofs and sea, and behind whatever hill stands higher
   S.after = (gl, use, v, cloud, none, count) => { if (v.drawn >= 1) return; const blend = gl.isEnabled(gl.BLEND); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     use(cloud, { uFlip: v.eye[1] > 605 ? 0 : 1 }); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 60); count(20); gl.depthMask(true); if (!blend) gl.disable(gl.BLEND); };
 
   // ---------- the words every shader shares (put into shaders.js after its noise) ----------
   window.SKY_GLSL = `
-uniform vec3 uSun, uSunC, uSkyC, uGndC, uSunAt, uMoonAt, uSkyZ, uSkyH, uGlowC, uRim; uniform vec4 uFog, uHour, uWind, uHz;      // uHour: night, lamps, ground mist, living (0 on the chart). uWind: how far the cloud has gone, its cover, time
+uniform vec3 uSun, uSunC, uSkyC, uGndC, uSunAt, uMoonAt, uSkyZ, uSkyH, uHaloC, uRim; uniform vec4 uFog, uHour, uWind, uHz;      // uHour: night, lamps, ground mist, living (0 on the chart). uWind: how far the cloud has gone, its cover, time
 uniform float uChart, uAir, uKeyTan, uSurfOn;
 uniform sampler2D uS0, uS1; uniform highp sampler2DShadow uShadeN, uShadeF; uniform mat4 uLitN, uLitF; uniform float uHasN;
 const float CLOUD_Y = 520.;
@@ -87,8 +85,8 @@ float hash2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32
 // the air: thin overhead, thick along the ground, bright toward the sun. One law for every height, so nothing changes on the way down
 vec3 heaven(vec3 d) {
   float h = max(d.y, 0.), day = smoothstep(-.10, .03, uSunAt.y); vec3 w = normalize(vec3(d.x, h, d.z)); float s = max(dot(w, uSunAt), 0.), side = max(dot(normalize(d.xz + 1e-5), normalize(uSunAt.xz)), 0.);
-  vec3 c = mix(uSkyH, uSkyZ, 1. - exp(-h * 3.1)); c = mix(c, uGlowC, exp(-h * 7.) * (.18 + .55 * side * side) * smoothstep(-.26, -.02, uSunAt.y));
-  return c + uGlowC * 1.4 * (pow(s, 10.) * .16 + pow(s, 220.) * .5) * day; }
+  vec3 c = mix(uSkyH, uSkyZ, 1. - exp(-h * 3.1)); c = mix(c, uHaloC, exp(-h * 7.) * (.18 + .55 * side * side) * smoothstep(-.26, -.02, uSunAt.y));
+  return c + uHaloC * 1.4 * (pow(s, 10.) * .16 + pow(s, 220.) * .5) * day; }
 vec3 skyAt(vec3 d) {
   vec3 c = heaven(d); if (d.y > .004) {
     float night = uHour.x; if (night > 0.) { vec2 g = d.xz / (d.y + .35) * 46.; vec2 i = floor(g), f = fract(g) - .5; float r = hash2(i), on = step(.93, r), big = fract(r * 71.); vec2 o = (vec2(fract(r * 13.7), fract(r * 5.3)) - .5) * .7; float st = on * smoothstep(.09 + .08 * big, 0., length(f - o)) * (.25 + .75 * big * big) * (.82 + .18 * sin(uTime * (2. + 5. * big) + r * 50.)); c += vec3(.75, .82, 1.) * mix(vec3(1., .85, .7), vec3(.8, .9, 1.), fract(r * 37.)) * st * night * smoothstep(.0, .22, d.y) * 1.3;
@@ -97,7 +95,7 @@ vec3 skyAt(vec3 d) {
     vec3 top = uSunC * .30 + uSkyC * 1.1 + uRim * 1.3, under = uSkyC * .95 + uRim * .5; c = mix(c, mix(top, under, smoothstep(.42, .70, lit)), b * .72); }
   return c; }
 vec3 air(vec3 c, vec3 p) {
-  if (uAir <= 0.) return c; vec3 d = p - uEye; float L = length(d), H = 1100., k = d.y / H, e = abs(k) < 1e-3 ? 1. : (1. - exp(-k)) / k, t = L / 15500. * uFog.w * exp(-max(uEye.y, 0.) / H) * e; t += (1. - exp(-L / 900.)) * .05 * exp(-max(uEye.y, 0.) / 260.);
+  if (uAir <= 0.) return c; c += fireMist(p); vec3 d = p - uEye; float L = length(d), H = 1100., k = d.y / H, e = abs(k) < 1e-3 ? 1. : (1. - exp(-k)) / k, t = L / 15500. * uFog.w * exp(-max(uEye.y, 0.) / H) * e; t += (1. - exp(-L / 900.)) * .05 * exp(-max(uEye.y, 0.) / 260.);
   d /= L; vec3 f = heaven(normalize(vec3(d.x, max(d.y, 0.) * .35 + .015, d.z))) * vec3(.92, .96, 1.02); c = mix(c, f, (1. - exp(-t)) * uAir);
   // mist lies in the hollows at first light: a low uneven sheet the roofs stand out of
   if (uHour.z > 0.) { vec2 w = p.xz + vec2(uTime * .5, uTime * .2); float top = 2. + 9. * smoothstep(.34, .74, soft(w / 1900. + 2.) * .6 + fb(w / 520.) * .4), lo = min(p.y, uEye.y), hi = max(p.y, uEye.y), in_ = clamp((top - lo) / max(hi - lo, .4), 0., 1.), path = min(L * in_, 420.);

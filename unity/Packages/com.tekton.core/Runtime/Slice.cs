@@ -28,6 +28,30 @@ namespace Tekton
         public string HomeId;
         /// The middle of the home's front wall, the way it faces, and the middle of the open ground behind or beside it.
         public V2 HomeFront, HomeOut, HomeYard;
+        /// Another place the eye stands (a market, a field's edge): ground, turf and houses are made as finely there as at the home.
+        public V2? Look;
+        /// Every mapped building near the slice, whether or not it is built in full, so that what is decided by "is this
+        /// ground free" never changes with how finely a house happens to be made. Set by Town.BuildSlice.
+        public List<Building> Known;
+        Dictionary<long, List<Building>> knownGrid; const double KnownCell = 8;
+        static long KnownKey(double x, double y) => ((long)Math.Floor(x / KnownCell) << 32) ^ ((long)Math.Floor(y / KnownCell) & 0xFFFFFFFFL);
+        /// The known buildings within 8 m of a point (a few more may be given).
+        public List<Building> By(V2 p)
+        {
+            if (Known == null) return Around;
+            if (knownGrid == null)
+            {
+                knownGrid = new Dictionary<long, List<Building>>();
+                foreach (var b in Known)
+                {
+                    double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; foreach (var q in b.Ring) { x0 = Math.Min(x0, q.X); y0 = Math.Min(y0, q.Y); x1 = Math.Max(x1, q.X); y1 = Math.Max(y1, q.Y); }
+                    for (double x = Math.Floor((x0 - 8) / KnownCell); x <= Math.Floor((x1 + 8) / KnownCell); x++) for (double y = Math.Floor((y0 - 8) / KnownCell); y <= Math.Floor((y1 + 8) / KnownCell); y++)
+                        { long k = KnownKey((x + 0.5) * KnownCell, (y + 0.5) * KnownCell); if (!knownGrid.TryGetValue(k, out var l)) knownGrid[k] = l = new List<Building>(); l.Add(b); }
+                }
+            }
+            return knownGrid.TryGetValue(KnownKey(p.X, p.Y), out var got) ? got : None;
+        }
+        static readonly List<Building> None = new List<Building>();
 
         /// The best stretch, or null where no street has a building facing it. `near` pulls the choice
         /// towards a point (a player's own door).
