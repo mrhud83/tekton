@@ -58,7 +58,10 @@ namespace Tekton
             public MeshBuilder Mb; public Plan Plan; public Slice Slice; public ulong Seed; public Func<V2, double> G;
             public List<(V3 at, V3 outward, double width, string id)> Doors; public List<(V2 at, double radius)> Keep;
             public List<Street> Streets = new List<Street>(); public int Start; public double Reach; public ValueNoise N;
-            public int Used => Mb.Triangles - Start;
+            public int Used => Mb.Triangles - Start; public int Limit;
+            /// Opens a phase that may spend `share` of the budget more (never past the whole).
+            public void Phase(double share) { Limit = Math.Min(Budget - 1500, Used + (int)(Budget * share)); }
+            public bool Spent => Used > Limit;
             public V3 On(V2 p, double lift = 0) => new V3(p.X, G(p) + lift, p.Y);
 
             /// Nearest mapped building wall, or 0 inside one.
@@ -104,7 +107,8 @@ namespace Tekton
             // nearest first, so that a tight budget is spent where it is seen
             x.Streets.Sort((a, b) => { int k = Geo.LineDist(slice.Centre, a.Line, out _, out _).CompareTo(Geo.LineDist(slice.Centre, b.Line, out _, out _)); return k != 0 ? k : string.CompareOrdinal(a.Id, b.Id); });
 
-            foreach (var st in x.Streets) TurningPlace(x, st);
+            x.Phase(0.08); foreach (var st in x.Streets) TurningPlace(x, st);
+            x.Phase(0.2);
             foreach (var st in x.Streets)
             {
                 string role = Role(st, seed);
@@ -112,6 +116,7 @@ namespace Tekton
                 else if (role == "dry-streambed") Streambed(x, st);
             }
             // walls: the road edges, then the lot edges
+            x.Phase(0.34);
             foreach (var st in x.Streets)
             {
                 string role = Role(st, seed);
@@ -120,17 +125,18 @@ namespace Tekton
                 for (int side = -1; side <= 1; side += 2)
                 {
                     int sd = side;
-                    Wall(x, s => { var p = Geo.At(st.Line, s, out var d); return (p + d.Perp * (sd * off), d); }, len, $"{st.Id}|{side}", bank ? 0.85 : 0.6, st, bank ? sd : 0, 0.4);
+                    Wall(x, s => { var p = Geo.At(st.Line, s, out var d); return (p + d.Perp * (sd * off), d); }, len, $"{st.Id}|{side}", bank ? 0.85 : 0.6, st, bank ? sd : 0, 1.9);
                 }
             }
+            x.Phase(0.16);
             foreach (var lot in slice.Lots)
             {
                 var ring = Geo.Ccw(lot.Ring); var line = new List<V2>(ring) { ring[0] }; var c = Geo.Centroid(ring);
                 if (Math.Abs(Geo.Area(ring)) < 60) continue;
-                Wall(x, s => { var p = Geo.At(line, s, out var d); return (p + d.Perp * 0.35, d); }, Geo.Length(line), $"lot:{c.X:0},{c.Y:0}", 0.55, null, 0, 0.72);
+                Wall(x, s => { var p = Geo.At(line, s, out var d); return (p + d.Perp * 0.35, d); }, Geo.Length(line), $"lot:{c.X:0},{c.Y:0}", 0.55, null, 0, 1.25);
             }
-            foreach (var lot in slice.Lots) Meadow(x, lot);
-            Cairns(x);
+            x.Phase(0.2); foreach (var lot in slice.Lots) Meadow(x, lot);
+            x.Phase(0.02); Cairns(x);
             LastTriangles = x.Used;
             if (Environment.GetEnvironmentVariable("TEKTON_DREAM_LOG") != null) Console.Error.WriteLine($"dream: {x.Used} triangles");
         }
@@ -139,31 +145,39 @@ namespace Tekton
         /// A dry-stone wall along a path: two faces of big stones, a smaller course, a cope here and
         /// there. It wanders off its line, sags and rises, falls to a spill of stones in places, and
         /// stops with a taller jamb stone at every door way, joining street and standing thing.
-        /// `mossSide` is the side the growth favours (0: either). `cap` is the share of the budget it may reach.
-        static void Wall(Ctx x, Func<double, (V2 p, V2 dir)> path, double len, string id, double height, Street own, int mossSide, double cap)
+        /// `mossSide` is the side the growth favours (0: either). `clear` is how far it keeps from a house wall.
+        static void Wall(Ctx x, Func<double, (V2 p, V2 dir)> path, double len, string id, double height, Street own, int mossSide, double clear)
         {
             var r = Rng.For("wall:" + id, x.Seed, Purpose.Structure); var rv = Rng.For("wall:" + id, x.Seed, Purpose.Vegetation);
-            double key = Rng.Hash(id) % 4096 * 0.61; var c = x.Slice.Centre;
-            bool wasSolid = false; V2 lastQ = default, lastDir = default; const double ds = 0.42;
+            double key = Rng.Hash(id) % 4096 * 0.61; var c = x.Slice.Centre; const double ds = 0.42;
+            // first where it may stand: runs between gaps, and no run too short to be a wall
+            var S = new List<(double s, V2 q, V2 dir, double far)>(); var solid = new List<bool>();
             for (double s = r.Range(0, ds); s < len; s += ds * r.Range(0.9, 1.12))
             {
-                var (p0, dir) = path(s);
-                double far = (p0 - c).Len; if (far > x.Reach) { wasSolid = false; continue; }
-                if (x.Used > Budget * cap) return;
-                var perp = dir.Perp;
-                var q = p0 + perp * ((x.N.At(s * 0.11, key + 3) - 0.5) * 0.8 + (x.N.At(s * 0.5, key + 31) - 0.5) * 0.12);
-                bool open = x.BuildingDist(q, 3) < 1.25 || x.OnStreet(q, own, 0.7) || x.DoorWay(q, 0.9) || x.Kept(q, 0.5)
+                var (p0, dir) = path(s); double far = (p0 - c).Len;
+                if (far > x.Reach + 3) { if (S.Count > 0 && solid[solid.Count - 1]) { S.Add((s, p0, dir, far)); solid.Add(false); } continue; }
+                var q = p0 + dir.Perp * ((x.N.At(s * 0.11, key + 3) - 0.5) * 0.8 + (x.N.At(s * 0.5, key + 31) - 0.5) * 0.12);
+                bool open = far > x.Reach || x.BuildingDist(q, 3) < clear || x.OnStreet(q, own, 0.7) || x.DoorWay(q, 0.9) || x.Kept(q, 0.5)
                     || (own != null && Geo.LineDist(q, own.Line, out _, out _) < own.Width / 2 + 0.2);
-                if (open)
-                {
-                    if (wasSolid) Jamb(x, lastQ, r);
-                    wasSolid = false; continue;
-                }
+                S.Add((s, q, dir, far)); solid.Add(!open);
+            }
+            for (int i = 0; i < S.Count;)
+            {
+                int j = i; while (j < S.Count && solid[j] == solid[i]) j++;
+                if (solid[i] && S[j - 1].s - S[i].s < 3.2) for (int k = i; k < j; k++) solid[k] = false;
+                i = j;
+            }
+            for (int i = 0; i < S.Count; i++)
+            {
+                if (!solid[i]) continue;
+                if (x.Spent) return;
+                var (s, q, dir, far) = S[i]; var perp = dir.Perp;
+                bool first = i == 0 || !solid[i - 1], last = i == S.Count - 1 || !solid[i + 1];
                 bool near = far < 32; int nu = near ? 7 : 6, nv = near ? 4 : 3;
                 double fall = Sm((x.N.At(s * 0.045, key + 9.1) - 0.2) / 0.16);                  // 0: fallen, 1: standing
                 double h = height * (0.45 + 0.95 * x.N.At(s * 0.07, key)) * (0.22 + 0.78 * fall);
                 double lean = (x.N.At(s * 0.05, key + 17) - 0.5) * 0.36, y0 = x.G(q), yb = y0 - 0.06;
-                if (!wasSolid) Jamb(x, q, r);
+                if ((first || last) && far < x.Reach - 2) Jamb(x, q, r);
                 double[] size = { 0.27, 0.23, 0.2 }, flat = { 0.74, 0.68, 0.58 };
                 for (int k = 0; k < 3; k++)
                 {
@@ -187,7 +201,7 @@ namespace Tekton
                     for (int k = 0; k < n; k++)
                     {
                         var at = q + dir * r.Range(-0.3, 0.3) + perp * (dirSide * r.Range(0.35, 1.5) * (r.Chance(0.8) ? 1 : -0.6));
-                        if (x.OnStreet(at, null, 0.1) || x.DoorWay(at, 0.4)) continue;
+                        if (x.OnStreet(at, null, 0.1) || x.DoorWay(at, 0.4) || x.BuildingDist(at, 2) < 0.3) continue;
                         Props.Rock(x.Mb, x.On(at), r.Range(0.09, 0.24), r, 6, 3, 0.35, 0.6);
                     }
                 }
@@ -200,7 +214,6 @@ namespace Tekton
                     if (!x.OnStreet(at, null, 0.05) && !x.DoorWay(at, 0.3))
                         Plants.Tuft(x.Mb, x.On(at, -0.02), rv.Range(0.16, 0.2 + 0.3 * (grow - 0.5)), rv, near ? 0.32 : 0.18, x.G);
                 }
-                wasSolid = true; lastQ = q; lastDir = dir;
             }
         }
 
@@ -226,7 +239,7 @@ namespace Tekton
                 {
                     double l = r.Range(1.0, 2.1) * (file == 0 ? 1.15 : 1), w = r.Range(0.85, 1.25);
                     var p = Geo.At(st.Line, s + l / 2, out var d); s += l + r.Range(0.03, 0.16);
-                    if ((p - c).Len > x.Reach || x.Used > Budget * 0.2) continue;
+                    if ((p - c).Len > x.Reach || x.Spent) continue;
                     // kept in stretches: best down the middle file, lost towards the edges
                     if (x.N.At(s * 0.055, key + file * 7.3) < 0.44 + 0.08 * Math.Abs(file)) continue;
                     var q = p + d.Perp * (file * fileGap + (x.N.At(s * 0.09, key + 40 + file) - 0.5) * 0.5);
@@ -236,7 +249,7 @@ namespace Tekton
             for (int side = -1; side <= 1; side += 2)
                 for (double s = r.Range(0, 2); s < len; s += r.Range(0.75, 1.5))
                 {
-                    var p = Geo.At(st.Line, s, out var d); if ((p - c).Len > x.Reach || x.Used > Budget * 0.28) continue;
+                    var p = Geo.At(st.Line, s, out var d); if ((p - c).Len > x.Reach || x.Spent) continue;
                     double lost = x.N.At(s * 0.07, key + 90 + side);
                     var q = p + d.Perp * (side * (hw - 0.35 + (x.N.At(s * 0.13, key + 60 + side) - 0.5) * 0.5));
                     bool clear = x.BuildingDist(q, 2) > 0.8 && !x.OnStreet(q, st, 0.5) && !x.DoorWay(q, 0.7) && !x.Kept(q, 0.4);
@@ -264,7 +277,7 @@ namespace Tekton
             int bedSide = Rng.Hash("bedside" + st.Id) % 2 == 0 ? 1 : -1;
             for (double s = 0; s < len; s += r.Range(0.1, 0.2))
             {
-                var p = Geo.At(st.Line, s, out var d); if ((p - c).Len > x.Reach || x.Used > Budget * 0.28) continue;
+                var p = Geo.At(st.Line, s, out var d); if ((p - c).Len > x.Reach || x.Spent) continue;
                 double mid = bedSide * (hw - 1.75 + (x.N.At(s * 0.045, key) - 0.5) * 1.3), half = 0.75 + 0.6 * x.N.At(s * 0.08, key + 20);
                 double u = r.Range(-1, 1) * Math.Abs(r.Range(-1, 1));                              // thick in the middle
                 var q = p + d.Perp * (mid + u * half);
@@ -300,7 +313,7 @@ namespace Tekton
                     if (x.N.At(g.X * 0.35, g.Y * 0.35) < 0.4 || (g - at).Len < 0.5) continue;
                     Plants.Tuft(x.Mb, x.On(g, -0.02), r.Range(0.2, 0.5) * (1 - 0.4 * d / rad), r, 0.3, x.G);
                 }
-                if (rad > 4) for (int k = 0; k < 3; k++)
+                if (rad > 4 && x.Limit - x.Used > 60000) for (int k = 0; k < 3; k++)
                     {
                         double a = r.Range(0, 6.28) + k * 2.1, d = rad * r.Range(0.45, 0.7); var g = m + new V2(Math.Cos(a), Math.Sin(a)) * d;
                         Plants.Olive(x.Mb, x.On(g), r.Range(3.2, 4.6), r, 0.4); x.Keep.Add((g, 0.9));
@@ -359,7 +372,7 @@ namespace Tekton
             V2 gate = m; double bd = 1e9;
             foreach (var st in x.Streets) { var d = Geo.LineDist(m, st.Line, out int sg, out double t); if (d < bd) { bd = d; gate = V2.Lerp(st.Line[sg], st.Line[sg + 1], t); } }
             V2 tree = m; bool hasTree = false;
-            if (role != "herb-garth" && Geo.Inside(ring, m))
+            if (role != "herb-garth" && Geo.Inside(ring, m) && x.Limit - x.Used > 45000)
             {
                 for (int t = 0; t < 12 && !hasTree; t++)
                 {
@@ -381,7 +394,7 @@ namespace Tekton
                 for (double px = x0; px < x1; px += step)
                 {
                     var q = new V2(px + r.Range(-0.45, 0.45), py + r.Range(-0.45, 0.45));
-                    double far = (q - c).Len; if (far > x.Reach || x.Used > Budget * 0.97) continue;
+                    double far = (q - c).Len; if (far > x.Reach || x.Spent) continue;
                     // drifts: a slow field picks the stretches that grow, a finer one thickens their cores
                     double slow = x.N.At(q.X * 0.07 + ph, q.Y * 0.07), fine = x.N.At(q.X * 0.31, q.Y * 0.31 + ph);
                     double grow = slow * 0.75 + fine * 0.25 + (hasTree ? 0.22 * Math.Max(0, 1 - (q - tree).Len / 4) : 0);
@@ -405,7 +418,7 @@ namespace Tekton
                 {
                     int n = st.Line.Count; var end = e == 0 ? st.Line[0] : st.Line[n - 1]; var into = (e == 0 ? st.Line[0] - st.Line[1] : st.Line[n - 1] - st.Line[n - 2]).Norm;
                     var r = Rng.For($"cairn:{st.Id}:{e}", x.Seed, Purpose.Props);
-                    if ((end - c).Len > x.Reach - 4 || !r.Chance(0.4) || x.Used > Budget * 0.99) continue;
+                    if ((end - c).Len > x.Reach - 4 || !r.Chance(0.4) || x.Spent) continue;
                     Street other = null; foreach (var o in x.Streets) if (o != st && o.Kind != "trail" && Geo.LineDist(end, o.Line, out _, out _) < o.Width / 2 + 1) { other = o; break; }
                     if (other == null) continue;
                     var at = end - into * (other.Width / 2 + r.Range(1.6, 2.4)) + into.Perp * ((r.Chance(0.5) ? 1 : -1) * (st.Width / 2 + r.Range(1.5, 2.3)));
