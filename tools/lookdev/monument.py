@@ -9,7 +9,7 @@ ANCHOR = {"marble": (214, 200, 176), "paintred": (148, 60, 44), "paintochre": (1
 SRC = {"marble": "rock_boulder_dry", "paintred": "grey_plaster_03", "paintochre": "grey_plaster_03", "paintblue": "grey_plaster_03",
        "band": "white_stucco_02", "tile": "mud_cracked_dry_riverbed_002"}
 look.ANCHOR.update(ANCHOR); look.SRC.update(SRC)
-GREY = {"marble": 0.66, "paintred": 0.3, "paintochre": 0.46, "paintblue": 0.24, "band": 0.6, "tile": 0.4}
+GREY = {"thatch": 0.34, "marble": 0.66, "paintred": 0.3, "paintochre": 0.46, "paintblue": 0.24, "band": 0.6, "tile": 0.4}
 lin = look.lin
 
 
@@ -45,3 +45,18 @@ def paint(mat, key, wear=0.8):
 def tile(mat):
     g = look.simple_scan(mat, "tile", 0.9, 0.88, 1.0, macro_amt=0.12)
     return _finish(g, (150, 120, 96), 0.7, 0.2, 0.7)
+
+
+def thatch(mat):
+    """Old thatch: grey-brown and weathered, darker in the wet hollows, moss in patches, combed down the slope."""
+    g = look.G(mat)
+    big = g.world_noise(0.6, 4.0); c1 = g.mix((big, "Fac"), (lin(104), lin(92), lin(76), 1), (lin(150), lin(134), lin(108), 1))
+    moss = g.world_noise(0.35, 5.0); mk = look._ramp(g, (moss, "Fac"), 0.56, 0.68); fine = g.world_noise(14.0, 3.0)
+    mk2 = g.math("MULTIPLY", (mk, 0), (look._ramp(g, (fine, "Fac"), 0.3, 0.6), 0))
+    c2 = g.mix((mk2, 0), (c1, "Result"), (lin(92), lin(104), lin(62), 1))
+    straw = look._obj_noise(g, 60.0, 4.0, (1, 1, 0.08), 0.6)
+    c3 = g.mix((straw, "Fac"), (c2, "Result"), (0.55, 0.52, 0.48, 1), blend="MULTIPLY")
+    m = g.mix(0.6, (c2, "Result"), (c3, "Result"))
+    g.link(m, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.95; g.bsdf.inputs["Specular IOR Level"].default_value = 0.1
+    b = g.node("ShaderNodeBump", in_Strength=0.9, in_Distance=0.05); g.link(straw, "Fac", b, "Height"); g.link(b, 0, g.bsdf, "Normal")
+    return g

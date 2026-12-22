@@ -6,7 +6,7 @@
 //               at one end with a walled yard and a lean-to at the other, or a yard alone.
 //   shrine      a mapped place of worship (kind "sanctuary"): a low broken precinct wall of field
 //               stone on the real outline round an open court, and inside it a small, very old hut
-//               of rough stone under turf, or only its walls, with two stubby worn piers, a worn
+//               of rough stone under turf, or only its walls, with two old driftwood posts, a worn
 //               threshold, an offering ledge, living rock and a turf bank. How far gone it is comes
 //               from the seed. At most one quiet thing is given as an anchor: "lamp" or "stone".
 //
@@ -21,6 +21,9 @@ namespace Tekton
 {
     public static partial class Civic
     {
+        /// Old thatch: its own surface (tools/lookdev/monument.py), greyer and rougher than fresh reed.
+        public const string Thatch = "thatch";
+
         
         // ---- repeatable noise ----
         static double H01(double x, double y, double z, ulong k)
@@ -239,9 +242,9 @@ namespace Tekton
         static void Barn(Ctx cx, Frame b0, double fl, double wallH, string roof, V2 doorTo, Rng r)
         {
             var b = Long(b0); if (b.Hf < 1.0 || b.Hs < 1.2) return;
-            var mb = cx.Mb; double ye = fl + wallH, rise = Clamp(0.8 * b.Hf * r.Range(0.85, 1.1), 0.8, 3.0), yr = ye + rise, ov = 0.22, t = 0.26, sl = rise / b.Hf;
+            var mb = cx.Mb; double ye = fl + wallH, rise = Clamp(0.8 * b.Hf * r.Range(0.85, 1.1), 0.8, 3.0), yr = ye + rise, ov = 0.22, t = 0.42, sl = rise / b.Hf;
             V3 P(double s, double f, double y) => V3.Plan(b.P(s, f), y); V3 S3 = V3.Plan(b.S, 0), F3 = V3.Plan(b.F, 0);
-            var w0 = mb.Weights; mb.Weights = Rubbly(cx, w0, 0.3);
+            var w0 = mb.Weights; mb.Weights = Rubbly(cx, w0, 0.8);
             var q = b.Corners(); int ds = 0; double best = -9;
             for (int k = 0; k < 4; k++) { double d = V2.Dot(OutOf(q[k], q[(k + 1) % 4]), doorTo) + 0.2 * (q[(k + 1) % 4] - q[k]).Len / (b.Hs * 2); if (d > best) { best = d; ds = k; } }
             for (int k = 0; k < 4; k++)
@@ -259,15 +262,44 @@ namespace Tekton
             }
             mb.Weights = w0;
             double S2 = b.Hs + ov, F2 = b.Hf + ov, y0 = ye - ov * sl;
+            // old thatch or turf: thick, sagging along the ridge, laid in courses with ragged eaves
+            double sagAmt = Math.Min(0.05 * b.Hs, 0.1 + 0.25 * H01(b.C.X, 3, b.C.Y, cx.Hk));
+            double Sag(double s) => -sagAmt * (1 - (s / S2) * (s / S2));
+            int ns = cx.Far ? Math.Max(1, (int)Math.Ceiling(2 * S2 / 4)) : Math.Max(2, (int)Math.Ceiling(2 * S2 / 0.8)), nf = cx.Far ? 1 : 4;
             foreach (var fs in new[] { -1.0, 1.0 })
             {
-                V3 A = P(-S2, fs * F2, y0 + t), B = P(S2, fs * F2, y0 + t), C = P(S2, 0, yr + t), D = P(-S2, 0, yr + t), n = (F3 * (fs * rise) + Up * b.Hf).Norm, dn = Up * t;
-                GridOut(mb, roof, A, B, C, D, n, cx.Far ? 1e9 : 1.0);
-                QuadOut(mb, Mat.Timber, A - dn, B - dn, C - dn, D - dn, n * -1);
-                QuadOut(mb, roof, A - dn, B - dn, B, A, F3 * fs);
-                foreach (var sg in new[] { -1.0, 1.0 }) QuadOut(mb, roof, P(sg * S2, fs * F2, y0), P(sg * S2, 0, yr), P(sg * S2, 0, yr + t), P(sg * S2, fs * F2, y0 + t), S3 * sg);
+                V3 n = (F3 * (fs * rise) + Up * b.Hf).Norm;
+                V3 Pt(int i, int j, double lift)
+                {
+                    double s = -S2 + 2 * S2 * i / ns, v = (double)j / nf, rag = j == 0 && !cx.Far ? 0.15 * H01(b.C.X + s * 1.7, fs, b.C.Y, cx.Hk + 3) : 0, fa = (F2 - rag) * (1 - v);
+                    double y = y0 + t + (yr - y0) * (1 - fa / F2) + Sag(s) * (0.35 + 0.65 * v) + (cx.Far ? 0 : 0.05 * (Noise(b.C.X + s * 0.9, j * 1.3 + fs, b.C.Y, cx.Hk + 4) - 0.5)) + lift;
+                    return P(s, fs * fa, y);
+                }
+                for (int jn = 0; jn < nf; jn++) for (int i = 0; i < ns; i++)
+                    {
+                        double lip = cx.Far || jn == 0 ? 0 : 0.07;
+                        QuadOut(mb, roof, Pt(i, jn, lip), Pt(i + 1, jn, lip), Pt(i + 1, jn + 1, 0), Pt(i, jn + 1, 0), n);
+                        if (lip > 0) QuadOut(mb, roof, Pt(i, jn, 0), Pt(i + 1, jn, 0), Pt(i + 1, jn, lip), Pt(i, jn, lip), F3 * fs);
+                        if (jn == 0) QuadOut(mb, roof, Pt(i, 0, -t), Pt(i + 1, 0, -t), Pt(i + 1, 0, 0), Pt(i, 0, 0), F3 * fs);
+                    }
+                for (int jn = 0; jn < nf; jn++) foreach (var i in new[] { 0, ns }) QuadOut(mb, roof, Pt(i, jn, -t), Pt(i, jn + 1, -t), Pt(i, jn + 1, 0), Pt(i, jn, 0), S3 * (i == 0 ? -1 : 1));
+                QuadOut(mb, Mat.Timber, P(-S2, fs * F2, y0), P(S2, fs * F2, y0), P(S2, 0, yr), P(-S2, 0, yr), n * -1);
+                // ropes over the ridge, each weighted with a stone at the eave
+                if (!cx.Far) for (double s = -S2 + 0.7 + H01(b.C.X, fs, b.C.Y, cx.Hk + 5); s < S2 - 0.6; s += 1.5 + 0.9 * H01(b.C.X + s, fs, b.C.Y, cx.Hk + 6))
+                    {
+                        V3 a = P(s, fs * (F2 - 0.22), y0 + t + (yr - y0) * (0.22 / F2) + Sag(s) * 0.4) + n * 0.05, c = P(s, 0, yr + t + Sag(s)) + n * 0.03, dir = (c - a).Norm;
+                        mb.Box(Mat.Timber, (a + c) * 0.5, S3, n, dir, 0.022, 0.018, (c - a).Len / 2);
+                        mb.Box(Mat.Stone, a + n * 0.07, S3, n, dir, 0.1 + 0.06 * H01(s, fs, b.C.Y, cx.Hk + 7), 0.08, 0.1 + 0.05 * H01(s, fs, b.C.X, cx.Hk + 8));
+                    }
             }
-            Segs(cx, roof, b.Sub(-S2 + 0.05, S2 - 0.05, -0.22, 0.22), yr + t - 0.06, yr + t + 0.1, 1.2, 2.4, 0.01, 0.01, false);
+            // the ridge roll in bundles of unequal length: the same pieces near and far, so the skyline matches
+            for (double s = -S2 + 0.05; s < S2 - 0.05 - 1e-6;)
+            {
+                double e = Math.Min(S2 - 0.05, s + 1.3 + 0.9 * H01(b.C.X + s, 1, b.C.Y, cx.Hk)); if (S2 - 0.05 - e < 0.6) e = S2 - 0.05;
+                double sg = Sag((s + e) / 2);
+                Block(mb, roof, b.Sub(s + 0.005, e - 0.005, -0.24, 0.24), yr + t - 0.12 + sg, yr + t + 0.09 + 0.04 * H01(b.C.X + s, 2, b.C.Y, cx.Hk) + sg);
+                s = e;
+            }
         }
 
         /// A walled yard: beaten earth, a low broken wall of field stone with a gap, a lean-to along one side.
@@ -283,7 +315,8 @@ namespace Tekton
             if (Math.Min(y.Hs, y.Hf) > 2.8 && r.Chance(0.7))
             {
                 var ly = Long(y); double sg = r.Chance(0.5) ? 1 : -1, d0 = ly.Hf - 0.5, d1 = ly.Hf - 2.6;
-                Portico(cx, ly.Sub(-ly.Hs + 0.7, ly.Hs - 0.7, Math.Min(sg * d0, sg * d1), Math.Max(sg * d0, sg * d1)), ly.F * -sg, fl, fl + r.Range(2.1, 2.4), r);
+                double lh = Math.Min(ly.Hs - 0.7, r.Range(2.2, 3.6)), lc = r.Range(-1, 1) * (ly.Hs - 0.7 - lh);
+                Portico(cx, ly.Sub(lc - lh, lc + lh, Math.Min(sg * d0, sg * d1), Math.Max(sg * d0, sg * d1)), ly.F * -sg, fl, fl + r.Range(2.1, 2.4), r);
             }
             if (basin && Math.Min(y.Hs, y.Hf) > 3) Basin(mb, V3.Plan(y.C, fl), 1.0);
             else if (Math.Min(y.Hs, y.Hf) > 3.4 && r.Chance(0.35)) Outcrop(cx, y.P(r.Range(-0.3, 0.3) * y.Hs, r.Range(-0.3, 0.3) * y.Hf), r.Range(0.7, 1.3), r.Range(0.4, 0.8), fl);
@@ -293,21 +326,35 @@ namespace Tekton
         {
             var r = cx.R(50); double fl = cx.Floor; var b = cx.Site.B;
             cx.Res.Doors.Add((V3.Plan(rect.P(0, rect.Hf), fl), V3.Plan(rect.F, 0), 2.2));
-            var G = Long(rect); double D = 2 * G.Hf; string roofA = r.Chance(0.6) ? Mat.Reed : Mat.Grass;
+            var G = Long(rect); double D = 2 * G.Hf; string roofA = r.Chance(0.6) ? Thatch : Mat.Grass;
             int n = (int)Clamp(Math.Round(2 * G.Hs / r.Range(7, 10)), 2, 9); double s0 = -G.Hs; bool basin = healing; int yards = 0;
             for (int k = 0; k < n; k++)
             {
                 double s1 = k == n - 1 ? G.Hs : -G.Hs + 2 * G.Hs * (k + 1 + r.Range(-0.2, 0.2)) / n; var bay = G.Sub(s0, s1, -G.Hf, G.Hf); s0 = s1;
                 double wH = r.Range(2.0, 2.9) + (b.Height >= 5 && r.Chance(0.3) ? r.Range(0.9, 1.5) : 0);
-                string rm = r.Chance(0.75) ? roofA : roofA == Mat.Reed ? Mat.Grass : Mat.Reed;
+                string rm = r.Chance(0.75) ? roofA : roofA == Thatch ? Mat.Grass : Thatch;
                 if (D < 9) { Barn(cx, In(bay, 0.32), fl, wH, rm, rect.F, r); continue; }
                 bool yardOnly = (k > 0 && k < n - 1 && r.Chance(0.22)) || (healing && yards == 0 && k == n / 2);
                 double bd = Clamp(D * r.Range(0.3, 0.5), 4.5, 8.5), sg = r.Chance(0.5) ? 1 : -1;
                 if (yardOnly) { Yard(cx, In(bay, 0.04), fl, r, basin); basin = false; yards++; continue; }
                 Barn(cx, In(sg > 0 ? bay.Sub(-bay.Hs, bay.Hs, bay.Hf - bd, bay.Hf) : bay.Sub(-bay.Hs, bay.Hs, -bay.Hf, -bay.Hf + bd), 0.32), fl, wH, rm, G.F * -sg, r);
-                Yard(cx, In(sg > 0 ? bay.Sub(-bay.Hs, bay.Hs, -bay.Hf, bay.Hf - bd) : bay.Sub(-bay.Hs, bay.Hs, -bay.Hf + bd, bay.Hf), 0.04), fl, r, basin); basin = false; yards++;
+                double y0 = sg > 0 ? -bay.Hf : -bay.Hf + bd, y1 = sg > 0 ? bay.Hf - bd : bay.Hf;
+                // a deep bay holds more: a second barn at the far end, and a third across the middle of a very deep one
+                if (D >= 20)
+                {
+                    double bd2 = Clamp(D * r.Range(0.18, 0.3), 4.5, 8.5), wH2 = r.Range(1.9, 2.7);
+                    if (sg > 0) { Barn(cx, In(bay.Sub(-bay.Hs, bay.Hs, y0, y0 + bd2), 0.32), fl, wH2, rm, G.F, r); y0 += bd2; }
+                    else { Barn(cx, In(bay.Sub(-bay.Hs, bay.Hs, y1 - bd2, y1), 0.32), fl, wH2, rm, G.F * -1, r); y1 -= bd2; }
+                }
+                if (y1 - y0 >= 26 && r.Chance(0.7))
+                {
+                    double mid = (y0 + y1) / 2 + r.Range(-2, 2), bd3 = r.Range(5, 7.5);
+                    Barn(cx, In(bay.Sub(-bay.Hs, bay.Hs, mid - bd3 / 2, mid + bd3 / 2), 0.32), fl, r.Range(2.0, 3.0), r.Chance(0.5) ? Thatch : Mat.Grass, G.F, r);
+                    Yard(cx, In(bay.Sub(-bay.Hs, bay.Hs, mid + bd3 / 2, y1), 0.04), fl, r, false); y1 = mid - bd3 / 2;
+                }
+                Yard(cx, In(bay.Sub(-bay.Hs, bay.Hs, y0, y1), 0.04), fl, r, basin); basin = false; yards++;
             }
-            cx.Res.Variant = "steading-" + (roofA == Mat.Reed ? "thatch" : "turf");
+            cx.Res.Variant = "steading-" + (roofA == Thatch ? "thatch" : "turf");
         }
 
         // ---- the shrine ----
@@ -334,8 +381,8 @@ namespace Tekton
             Segs(cx, Mat.Stone, hall.Sub(-hw, hw, -hl, hl - 0.25), cx.Base, y1, 0.8, 1.6, 0.012, 0.03);
             if (ruined) RuinWalls(cx, In(cel, 0.02), y1, wallH + 0.5, new List<Opening> { new Opening { U0 = hw - 0.02 - dw / 2, U1 = hw - 0.02 + dw / 2, V0 = 0, V1 = 1.75, Door = true } }, 2.4, r);
             else Barn(cx, In(cel, 0.24), y1, wallH, Mat.Grass, hall.F, r);
-            // two stubby piers before the door, of unequal height, carrying nothing
-            foreach (var sg in new[] { -1.0, 1.0 }) Post(mb, hall.P(sg * hw * 0.62, hl - 0.6), y1, y1 + r.Range(0.9, 1.7) * (ruined && sg > 0 ? 0.5 : 1), 0.2, true, hall, cx.Far);
+            // two old driftwood posts before the door, of unequal height, carrying nothing
+            foreach (var sg in new[] { -1.0, 1.0 }) { var pc = hall.P(sg * hw * 0.62, hl - 0.6); double pw2 = r.Range(0.09, 0.13); Blk(cx, Mat.Timber, new Frame { C = pc, S = hall.S, F = hall.F, Hs = pw2, Hf = pw2 }, cx.Base, y1 + r.Range(1.1, 1.9) * (ruined && sg > 0 ? 0.5 : 1), true, 0.03); }
             double room = inn.Hf - (-inn.Hf + 2 * hl);
             // the offering ledge on the axis
             if (room > 1.8) { var led = inn.Sub(off - 0.6, off + 0.6, -inn.Hf + 2 * hl + 0.5, -inn.Hf + 2 * hl + 1.0); Blk(cx, Mat.Stone, led, cx.Base, fl + 0.42, true, 0.03); Blk(cx, Mat.Stone, led.Sub(-0.68, 0.68, -0.3, 0.3), fl + 0.42, fl + 0.52, false, 0.03); }

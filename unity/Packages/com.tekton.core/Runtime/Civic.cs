@@ -5,14 +5,15 @@
 //   stoa        a long open colonnade: back wall, short end walls, a row of down-tapering timber
 //               posts (or square stone piers) on stone bases under one long beam, a flat roof slab,
 //               a stone platform with one step; deep footprints get a row of rooms behind.
-//   sanctuary   a walled court with a gate, a small shrine hall at the back whose porch has two
-//               columns between the wall ends, a stepped altar block before it.
+//   sanctuary   a mapped place of worship: a small, very old shrine inside a low broken precinct
+//               wall on the real outline (Civic.Monument.cs).
 //   agora       open paved ground: a low bench-kerb round the edge with gaps at the street sides,
 //               a few post-and-awning stalls, a stepped platform. No building mass.
-//   asclepeion  rooms round a court behind a gateway, porticoes on the court, a round basin.
-//   compound    any footprint over 400 m2: wings of rooms round a court with a gateway through the
-//               front wing (a hall with a porch in the court when it is very large); when the
-//               footprint is too narrow for a court, a row of abutting halls of uneven height.
+//   compound    any footprint over 400 m2 (and "asclepeion", with a basin): a steading of low
+//               thatched or turf-roofed barns and walled yards (Civic.Monument.cs); when the
+//               footprint is too narrow, a row of abutting halls of uneven height.
+//
+// The player's own building (Civic.HomeId, or the homeId argument) is never taken: it is a home.
 //
 // The design sits in the largest rectangle that fits inside the footprint (found on a grid, then
 // grown to touch the outline); whatever footprint is left over is closed by a yard wall on the real
@@ -260,50 +261,6 @@ namespace Tekton
             cx.Res.Doors.Add((V3.Plan(fr.P(0, hf), fl - 0.17), V3.Plan(fr.F, 0), hs));
         }
 
-        /// Wings of rooms round a court, a gateway through the front wing (F).
-        static void Compound(Ctx cx, Frame fr, bool healing)
-        {
-            var mb = cx.Mb; var r = cx.R(2); var b = cx.Site.B; double fl = cx.Floor, hs = fr.Hs, hf = fr.Hf;
-            double d = Clamp(0.24 * 2 * Math.Min(hs, hf), 3.4, 6.5), floorH = r.Range(2.9, 3.2);
-            bool tall = b.Height >= 5.0;
-            double Eave(int floors) => fl + floors * floorH + 0.25 + r.Range(-0.15, 0.5);
-            int nFront = tall ? 2 : 1, nBack = tall && r.Chance(0.6) ? 2 : 1, nLeft = tall && r.Chance(0.4) ? 2 : 1, nRight = tall && r.Chance(0.4) ? 2 : 1;
-            double eFront = Eave(nFront), eBack = Eave(nBack), eLeft = Eave(nLeft), eRight = Eave(nRight);
-
-            // court paving
-            Slab(mb, Mat.Stone, fr.Sub(-hs + d, hs - d, -hf + d, hf - d), fl);
-            // front wing in two parts either side of the gateway, a room or a beam over it
-            double gw = r.Range(1.1, 1.35), g = r.Range(-0.4, 0.4) * Math.Max(0, hs - d - gw - 1.2), gateTop = fl + r.Range(2.5, 2.8);
-            Mass(cx, fr.Sub(-hs, g - gw, hf - d, hf).Corners(), cx.Base, fl, eFront, r.Range(0.25, 0.5), 0, CourtDoors(g - gw + hs, r, 1), r, Windows(g - gw + hs, nFront, floorH, r));
-            Mass(cx, fr.Sub(g + gw, hs, hf - d, hf).Corners(), cx.Base, fl, eFront, r.Range(0.25, 0.5), 0, CourtDoors(hs - g - gw, r, 1), r, Windows(hs - g - gw, nFront, floorH, r));
-            Block(mb, Mat.Stone, fr.Sub(g - gw, g + gw, hf - d, hf), cx.Base, fl);                  // threshold and passage floor
-            Block(mb, Mat.Timber, fr.Sub(g - gw, g + gw, hf - 0.36, hf - 0.02), gateTop, gateTop + 0.3);   // lintels front and back
-            Block(mb, Mat.Timber, fr.Sub(g - gw, g + gw, hf - d + 0.02, hf - d + 0.36), gateTop, gateTop + 0.3);
-            if (nFront == 2) { Slab(mb, Mat.Timber, fr.Sub(g - gw, g + gw, hf - d, hf), gateTop + 0.3, false); Mass(cx, fr.Sub(g - gw, g + gw, hf - d, hf).Corners(), gateTop + 0.3, gateTop + 0.3, eFront, 0.3, -1, null, r); }
-            cx.Res.Doors.Add((V3.Plan(fr.P(g, hf), fl), V3.Plan(fr.F, 0), 2 * gw));
-            // back and side wings, doors to the court
-            Mass(cx, fr.Sub(-hs, hs, -hf, -hf + d).Corners(), cx.Base, fl, eBack, r.Range(0.25, 0.5), 2, CourtDoors(2 * hs, r, 2, d), r);
-            Mass(cx, fr.Sub(-hs, -hs + d, -hf + d, hf - d).Corners(), cx.Base, fl, eLeft, r.Range(0.2, 0.45), 1, CourtDoors(2 * (hf - d), r, 1), r);
-            Mass(cx, fr.Sub(hs - d, hs, -hf + d, hf - d).Corners(), cx.Base, fl, eRight, r.Range(0.2, 0.45), 3, CourtDoors(2 * (hf - d), r, 1), r);
-
-            // a portico before the back wing (and the side wings of a healing court)
-            double cw = 2 * (hs - d), cd = 2 * (hf - d), pd = 2.0, pTop = fl + r.Range(2.5, 2.7);
-            var court = fr.Sub(-hs + d, hs - d, -hf + d, hf - d);
-            if (cd >= 7) Portico(cx, court.Sub(-court.Hs, court.Hs, -court.Hf, -court.Hf + pd), court.F, fl, pTop, r);
-            if (healing && cw >= 11 && cd >= 7)
-            {
-                Portico(cx, court.Sub(-court.Hs, -court.Hs + pd, -court.Hf + pd, court.Hf), court.S, fl, pTop, r);
-                Portico(cx, court.Sub(court.Hs - pd, court.Hs, -court.Hf + pd, court.Hf), court.S * -1, fl, pTop, r);
-            }
-            if (healing && cw >= 6 && cd >= 6) Basin(mb, V3.Plan(court.P(0, Math.Min(0.6, court.Hf - 3)), fl), Math.Min(1.3, Math.Min(cw, cd) * 0.14));
-            else if (cw >= 22 && cd >= 18)
-            {
-                // a very large court holds a hall with a two-column porch, facing the gate
-                double hw = Clamp(0.2 * Math.Min(cw, cd), 3.2, 5.2), hl = Clamp(1.7 * hw, 5, cd / 2 - 4.5);
-                Hall(cx, court.Sub(-hw, hw, -hl - 0.8, hl - 0.8), fl + 0.15, fl + r.Range(3.6, 4.3), r);
-            }
-            else if (cw >= 5 && cd >= 5) Block(mb, Mat.Stone, court.Sub(-court.Hs + 0.02, -court.Hs + 0.5, -court.Hf * 0.5, court.Hf * 0.5), fl, fl + 0.45);   // a bench
-        }
 
         /// A footprint too narrow for a court: abutting halls of uneven height along its length, doors to F.
         static void Row(Ctx cx, Frame fr)
@@ -321,35 +278,6 @@ namespace Tekton
             }
         }
 
-        /// A walled court on the real outline, a shrine hall at the back, an altar before it.
-        static void Sanctuary(Ctx cx, Frame fr)
-        {
-            var mb = cx.Mb; var r = cx.R(4); double fl = cx.Floor, wallTop = fl + r.Range(2.2, 2.7);
-            mb.Floor(Mat.Ground, cx.Ring, fl);
-            var gate = GateEdge(cx.Site, cx.Ring, out double gu);
-            var gaps = new List<(int, double, double)>(); double gw = r.Range(0.85, 1.0);
-            if (gate >= 0) { gaps.Add((gate, gu - gw, gu + gw)); Threshold(cx, gate, gu, gw, 0.5, wallTop + 0.06, true); }
-            RingWall(cx, cx.Ring, 0.5, cx.Base, wallTop, Mat.Wall, gaps, null, true);
-            if (fr == null || Math.Min(fr.Hs, fr.Hf) < 2.6) return;
-            // keep clear of the court wall
-            var inn = fr.Sub(-fr.Hs + 0.9, fr.Hs - 0.9, -fr.Hf + 0.9, fr.Hf - 0.9);
-            double hw = Clamp(Math.Min(inn.Hs * 0.55, inn.Hf * 0.45), 1.6, 3.4), hl = Clamp(1.55 * hw, 2.4, inn.Hf * 0.62);
-            double off = r.Range(-1, 1) * Math.Max(0, inn.Hs - hw - 1.5) * 0.5;
-            var hall = inn.Sub(off - hw, off + hw, -inn.Hf, -inn.Hf + 2 * hl);
-            Hall(cx, hall, fl + 0.15, fl + r.Range(3.3, 3.9), r);
-            // paved apron and the altar on the shrine's axis
-            double room = inn.Hf - (-inn.Hf + 2 * hl);
-            if (room > 1.2) Slab(mb, Mat.Stone, inn.Sub(off - hw - 0.4, off + hw + 0.4, -inn.Hf + 2 * hl, Math.Min(inn.Hf, -inn.Hf + 2 * hl + 4.5)), fl + 0.02);
-            if (room > 3.2)
-            {
-                double af = -inn.Hf + 2 * hl + Math.Min(2.6, room * 0.5), aw = r.Range(0.6, 0.75), ad = r.Range(0.4, 0.5);
-                Block(mb, Mat.Stone, inn.Sub(off - aw - 0.3, off + aw + 0.3, af - ad - 0.3, af + ad + 0.3), fl, fl + 0.18);
-                Block(mb, Mat.Stone, inn.Sub(off - aw, off + aw, af - ad, af + ad), fl + 0.18, fl + r.Range(0.85, 1.0));
-                Block(mb, Mat.Stone, inn.Sub(off - aw - 0.06, off + aw + 0.06, af - ad - 0.06, af + ad + 0.06), fl + 1.0, fl + 1.09);
-            }
-            // a bench against the court wall beside the shrine
-            if (inn.Hs - Math.Abs(off) - hw > 1.6) { double side = off <= 0 ? 1 : -1; double s = side * (inn.Hs - 0.25); Block(mb, Mat.Stone, inn.Sub(Math.Min(s - 0.25, s + 0.25), Math.Max(s - 0.25, s + 0.25), -inn.Hf + 0.5, -inn.Hf + Math.Min(2 * inn.Hf - 1, 4)), fl, fl + 0.45); }
-        }
 
         /// Open paved ground with a bench-kerb, stalls and a stepped platform.
         static void Agora(Ctx cx, Frame fr)
@@ -398,23 +326,6 @@ namespace Tekton
 
         // ---- parts ----
 
-        /// A shrine or court hall: a closed room, and a porch at the F end with two columns between the wall ends.
-        static void Hall(Ctx cx, Frame fr, double fl, double eave, Rng r)
-        {
-            var mb = cx.Mb; double hw = fr.Hs, hl = fr.Hf, pd = Clamp(hl * 0.5, 1.4, 2.3), front = hl - pd;
-            Block(mb, Mat.Stone, fr.Sub(-hw, hw, front, hl - 0.3), cx.Floor, fl);                       // porch floor
-            Block(mb, Mat.Stone, fr.Sub(-hw + 0.3, hw - 0.3, hl - 0.3, hl), cx.Floor, fl - 0.08);      // its step
-            double dw = Math.Min(0.6, hw - 0.7);
-            var ops = new List<Opening> { new Opening { U0 = hw - dw, U1 = hw + dw, V0 = 0, V1 = r.Range(2.0, 2.15), Door = true } };
-            Mass(cx, fr.Sub(-hw, hw, -hl, front).Corners(), cx.Base, fl, eave, r.Range(0.2, 0.35), 2, ops, r);
-            double beam = 0.26, slab = 0.2, top = eave - slab;
-            Block(mb, Mat.Wall, fr.Sub(-hw, -hw + 0.42, front, hl - 0.3), cx.Base, top, true);            // wall ends
-            Block(mb, Mat.Wall, fr.Sub(hw - 0.42, hw, front, hl - 0.3), cx.Base, top, true);
-            double cs = Math.Max(0.45, (hw - 0.42) * 0.42), rad = Clamp(hw * 0.07, 0.13, 0.19);
-            if (hw > 1.5) { Post(mb, fr.P(-cs, hl - 0.6), fl, top - beam, rad, false, fr, cx.Far); Post(mb, fr.P(cs, hl - 0.6), fl, top - beam, rad, false, fr, cx.Far); }
-            Block(mb, Mat.Timber, fr.Sub(-hw + 0.02, hw - 0.02, hl - 0.78, hl - 0.42), top - beam, top);
-            Block(mb, Mat.Roof, fr.Sub(-hw + 0.01, hw - 0.01, front, hl - 0.3), top, eave);
-        }
 
         /// A lean-to portico in a strip: posts along its open side (towards `open`), a beam, a slab roof.
         static void Portico(Ctx cx, Frame strip, V2 open, double fl, double top, Rng r)
@@ -541,32 +452,7 @@ namespace Tekton
             }
         }
 
-        /// Doors along a court-facing wall of length L (u runs from the wall's first corner).
-        static List<Opening> CourtDoors(double L, Rng r, int min, double skipEnds = 0)
-        {
-            var ops = new List<Opening>(); double usable = L - 2 * skipEnds;
-            int n = Math.Max(min, (int)Math.Round(usable / r.Range(5.5, 7.5)));
-            for (int k = 0; k < n; k++)
-            {
-                double w = r.Range(0.95, 1.15), u = skipEnds + usable * (k + 0.5) / n + r.Range(-0.5, 0.5);
-                if (u - w / 2 < skipEnds + 0.6 || u + w / 2 > L - skipEnds - 0.6) continue;
-                ops.Add(new Opening { U0 = u - w / 2, U1 = u + w / 2, V0 = 0, V1 = r.Range(1.9, 2.05), Door = true });
-            }
-            return ops;
-        }
 
-        /// A few small high windows on a street wall of length L.
-        static List<Opening> Windows(double L, int floors, double floorH, Rng r)
-        {
-            var ops = new List<Opening>(); int n = (int)(L / r.Range(4.5, 7));
-            for (int k = 0; k < n; k++)
-            {
-                if (!r.Chance(0.7)) continue;
-                double u = L * (k + 0.5) / n + r.Range(-0.6, 0.6), v = (floors == 2 ? floorH : 0) + r.Range(1.5, 1.8);
-                ops.Add(new Opening { U0 = u - 0.22, U1 = u + 0.22, V0 = v, V1 = v + 0.5 });
-            }
-            return ops;
-        }
 
         /// A wall of some thickness standing on the ring, its outer face on the real outline.
         /// `gaps` are openings (edge, from, to in metres); `skip` leaves out stretches the design already closes.
