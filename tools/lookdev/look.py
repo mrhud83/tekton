@@ -31,6 +31,8 @@ HAZE = (0.447, 0.502, 0.665)   # sRGB (177, 186, 211)
 HAZE_LENGTH = 4200.0; HAZE_LENGTH_SEA = 9000.0; HAZE_LENGTH_LAND = 20000.0; HAZE_CLEAR = 30.0   # the island is 20 km long: its far capes must still show
 ANCHOR["door"] = (92, 78, 66)
 
+WET = 0.4      # the ground's wetness, 0 dust-dry to 1 just rained on; render.py sets it from the weather
+
 def lin(c):
     c = c / 255.0
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
@@ -492,12 +494,12 @@ def ground(mat):
     # standing patches in the deepest ruts; only the crown stays warm and dry.
     hollow = sm(nz(0.45, 3.0, 21.0), 0.48, 0.7)
     wet = sm(add(mul(B, 1.1), mul(hollow, 0.55), mul((g.math("SUBTRACT", nz(2.2, 4.0, 22.0), 0.5), 0), 0.5)), 0.4, 0.8)
-    wet = mul((g.math("MAXIMUM", wet, mul((g.math("SUBTRACT", 1.0, mul(crown, sm(nz(0.3, 3.0, 25.0), 0.35, 0.6))), 0), 0.75)), 0), R)
+    wet = mul(min(1.0, 0.25 + WET * 1.1), (g.math("MAXIMUM", wet, mul((g.math("SUBTRACT", 1.0, mul(crown, sm(nz(0.3, 3.0, 25.0), 0.35, 0.6))), 0), 0.75)), 0)); wet = mul(wet, R)
     road = g.mix(wet, (road, "Result"), (0.6, 0.59, 0.57, 1), blend="MULTIPLY")   # darkened, its grit and stones still showing
     polish = mul(mul(crown, sm(nz(1.3, 3.0, 29.0), 0.55, 0.7)), 0.35)   # foot-polished patches on the crown
     road = g.mix(polish, (road, "Result"), (lin(122), lin(106), lin(86), 1))
     # standing water in the ruts and the low places of the track: dark, flat, a mirror for the sky
-    puddle = mul(sm(add(mul(B, 1.0), mul(nz(0.5, 2.0, 23.0), 0.75)), 0.74, 0.86), sm(R, 0.5, 0.8))
+    puddle = mul(sm(add(mul(B, 1.0), mul(nz(0.5, 2.0, 23.0), 0.75)), 0.74, 0.86), mul(sm(R, 0.5, 0.8), min(1.0, WET * 1.6)))
     road = g.mix(mul(puddle, 0.92), (road, "Result"), (lin(30), lin(28), lin(24), 1))
     road_m = fmix(puddle, road_m, -0.004)
     # the verges: stony dry ground in two kinds, coming in over the lane's edge by height
@@ -516,8 +518,17 @@ def ground(mat):
     # off the track the land is mostly under a rough sward, in drifts, with dark bare earth and stone between
     damp = (g.math("MAXIMUM", damp, mul(mul(sm(Gn, 0.6, 0.95), sm(add(nz(0.17, 4.0, 41.0), mul(nz(1.1, 3.0, 42.0), 0.35)), 0.5, 0.72)), 0.8)), 0)
     # wet earth in the hollows off the track too
-    vwet = mul(mul(sm(B, 0.35, 0.85), sm(Gn, 0.5, 0.9)), 0.55)
+    vwet = mul(mul(sm(B, 0.35, 0.85), sm(Gn, 0.5, 0.9)), 0.2 + 0.5 * WET)
     base = g.mix(vwet, (base, "Result"), (0.66, 0.64, 0.6, 1), blend="MULTIPLY")
+    # how much water the bare earth holds today: the weather's own share (WET), more in hollows and shade, drying in
+    # ragged patches. Dry earth is pale, loose and sandy; wet earth has half the brightness, more colour and a sheen.
+    moist = sm(add(WET * 1.1 - 0.12, mul(B, 0.5), mul((g.math("SUBTRACT", nz(0.7, 4.0, 51.0), 0.5), 0), 0.7), mul((g.math("SUBTRACT", nz(5.0, 3.0, 52.0), 0.5), 0), 0.25), mul((g.math("SUBTRACT", 0.5, dust_h), 0), 0.3)), 0.12, 0.75)
+    arid = (g.math("SUBTRACT", 1.0, moist), 0)
+    bw_ = g.node("ShaderNodeRGBToBW"); g.link(base, "Result", bw_, "Color"); lum = (g.math("POWER", (g.math("MULTIPLY", (bw_, 0), 1 / 0.13), 0), 0.55), 0)
+    grains = (g.math("ADD", mul(nz(420.0, 2.0, 53.0), 0.5), 0.75), 0); lum = mul(lum, grains)
+    sandc = g.node("ShaderNodeVectorMath", operation="SCALE"); sandc.inputs[0].default_value = (lin(186), lin(164), lin(128)); g.link(lum[0], lum[1], sandc, "Scale")
+    base = g.mix(mul(arid, 0.72), (base, "Result"), (sandc, 0)); base_m = fmix(mul(arid, 0.55), base_m, mul(dust_m, 0.6))
+    base = g.mix(moist, (base, "Result"), (0.50, 0.44, 0.38, 1), blend="MULTIPLY")
     turf = sm(add(damp, mul((g.math("SUBTRACT", nz(1.4, 4.0, 18.0), 0.5), 0), 0.8), mul((g.math("SUBTRACT", nz(6.0, 3.0, 33.0), 0.5), 0), 0.4)), 0.3, 0.7)
     tcol = g.mix(sm(nz(7.0, 3.0, 19.0), 0.35, 0.65), (lin(112), lin(122), lin(66), 1), (lin(136), lin(140), lin(98), 1))
     tcol = g.mix(sm(nz(16.0, 3.0, 34.0), 0.6, 0.75), (tcol, "Result"), (lin(150), lin(140), lin(96), 1))
@@ -584,6 +595,7 @@ def ground(mat):
     out = g.mix(lm, (out, "Result"), (lcol, 0))
     g.link(out, "Result", g.bsdf, "Base Color")
     rough = fmix(rmask, 0.94, 0.84); rough = fmix(mul(wet, (g.math("SUBTRACT", 1.0, vmask), 0)), rough, 0.5); rough = fmix(mul(sm(wet, 0.8, 0.97), (g.math("SUBTRACT", 1.0, vmask), 0)), rough, 0.2); rough = fmix(vwet, rough, 0.45); rough = fmix(mul(puddle, (g.math("SUBTRACT", 1.0, vmask), 0)), rough, 0.04); g.link(rough[0], rough[1], g.bsdf, "Roughness")
+    rough = fmix(mul(mul(moist, (g.math("SUBTRACT", 1.0, cov), 0)), 0.8), rough, 0.42); g.link(rough[0], rough[1], g.bsdf, "Roughness")      # wet earth shines a little
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.25
     # relief in metres; it fades with distance where it would only alias
     near = g.math("SUBTRACT", 1.0, sm(dist, 18.0, 60.0))

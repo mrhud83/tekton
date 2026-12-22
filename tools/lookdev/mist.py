@@ -99,6 +99,14 @@ def fair_sky(rgb, d, to_sun, seed=17):
     return sky * (1 - 0.9 * c) + (under + (white - under) * lit) * 0.9 * c
 
 def apply(rgb, pos, cover, eye, rays, to_sun, *a, **kw):
+    """The mist, with near edges against distant land given each distance's own mist for its own share."""
+    import numpy as np
+    near, far, t, mixed = _rims(pos, cover, eye)
+    if not mixed.any(): return _apply_sky(rgb, pos, cover, eye, rays, to_sun, *a, **kw)
+    m = mixed[..., None]; one = _apply_sky(rgb, np.where(m, near, pos), cover, eye, rays, to_sun, *a, **kw); two = _apply_sky(rgb, np.where(m, far, pos), cover, eye, rays, to_sun, *a, **kw)
+    return np.where(m, one * t[..., None] + two * (1 - t[..., None]), one)
+
+def _apply_sky(rgb, pos, cover, eye, rays, to_sun, *a, **kw):
     """_apply, with clean edges: a pixel half leaf and half sky gets the leaf's mist and the sky's mist, each
     for its own share. One mist for both leaves a speckled, glowing rim round every tree and roof."""
     import numpy as np
@@ -112,6 +120,19 @@ def apply(rgb, pos, cover, eye, rays, to_sun, *a, **kw):
     h, w = cover.shape; half = _apply(behind[::2, ::2], pos[::2, ::2], np.zeros_like(cover[::2, ::2]), eye, rays[::2, ::2], to_sun, *a, **kw)
     far = np.repeat(np.repeat(half, 2, 0), 2, 1)[:h, :w]
     return np.where(edge[..., None], out * c + far * (1 - c), out)
+
+def _rims(pos, cover, eye):
+    """Pixels holding a near edge and distant land at once have a position averaged between the two, which is nowhere.
+    Returns the near and the far position beside each, and the near one's share (1 where the pixel is honest)."""
+    import numpy as np
+    d = np.where(cover > 0.004, np.linalg.norm(pos - np.asarray(eye, "float32"), axis=-1), np.nan); h, w = d.shape
+    lo, hi, pl, ph = d.copy(), d.copy(), pos.copy(), pos.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            yy = np.clip(np.arange(h) + dy, 0, h - 1)[:, None]; xx = np.clip(np.arange(w) + dx, 0, w - 1)[None]; e, q = d[yy, xx], pos[yy, xx]
+            m = e < lo; lo[m] = e[m]; pl[m] = q[m]; m = e > hi; hi[m] = e[m]; ph[m] = q[m]
+    mixed = (hi > lo * 1.6) & (hi > lo + 6) & (d > lo * 1.12) & (d < hi * 0.97)
+    return pl, ph, np.where(mixed, np.clip((hi - d) / np.maximum(hi - lo, 1e-3), 0, 1), 1.0).astype("float32"), mixed
 
 def _apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(0, 0), clouds=False, shadow=None, hearths=(), lamps=()):
     """rgb (h,w,3) linear; pos (h,w,3) world hit points, z up; cover (h,w) 1 where something was hit;

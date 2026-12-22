@@ -281,3 +281,6 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
   a girl and boy option, different clothes and hair options. Make this overhead view of the character super realistic
   without crashing our space. Or best to just be a magical indicator?" Outdoors the game is seen from above (camera
   `follow`), indoors through the player's own eyes. Our proposal, awaiting the owner: a real figure, not an indicator.
+- Ground: "let's really get the terrain right", "i hate any feel of patterns or anything". Finely shaped round the home,
+  through bent noise, with tussocks and a path worn from lane to door. "when wet, the dirt should feel wetter and darker.
+  when dry, it should feel lighter, more like sand": each weather has a `wet` value that drives the earth's look.

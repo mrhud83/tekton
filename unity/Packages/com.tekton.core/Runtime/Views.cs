@@ -94,14 +94,14 @@ namespace Tekton
         /// player sees through their own eyes (the `door` view and beyond). Taken from the side no tree crown hides.
         static void Follow(TownResult res, Slice slice)
         {
-            var o = slice.HomeOut; var at = slice.HomeFront + o * 4.5; double best = double.NegativeInfinity; V2 from = at + o * 9;
-            for (double a = -70; a <= 70; a += 10)
+            var o = slice.HomeOut; var at = slice.HomeFront + o * 3.0; double best = double.NegativeInfinity; V2 from = at + o * 9;
+            for (double a = -85; a <= 85; a += 5)
             {
-                var p = at + Turn(o, a) * 8.5; double s = -Math.Abs(a) / 60;
-                foreach (var t in res.Trees) { double crown = Math.Min(t.Size * 0.5, 7); if (Geo.SegDist(new V2(t.At.X, t.At.Z), p, at, out _) < crown) s -= t.Great ? 3 : 1; }
+                var p = at + Turn(o, a) * 7.0; double s = -Math.Abs(a) / 60;
+                foreach (var t in res.Trees) { double crown = t.Size * 0.55; s -= Math.Max(0, crown - Geo.SegDist(new V2(t.At.X, t.At.Z), p, at, out _)); }
                 if (s > best + 1e-9) { best = s; from = p; }
             }
-            double y = res.Ground(at); res.Cameras.Add(new Camera { Name = "follow", At = V3.Plan(from, y + 9.5), Look = V3.Plan(at - o * 1.0, y + 0.9), Fov = 48 });
+            double y = res.Ground(at); res.Cameras.Add(new Camera { Name = "follow", At = V3.Plan(from, y + 10.5), Look = V3.Plan(at - o * 1.0, y + 0.9), Fov = 48 });
         }
 
         /// The ground just ahead of the home's own views is seen at arm's length: give it real grass. After Clear.

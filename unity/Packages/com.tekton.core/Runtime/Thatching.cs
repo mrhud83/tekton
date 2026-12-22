@@ -421,6 +421,7 @@ namespace Tekton
             if (lv >= 1 && (s.Stuff == RoofStuff.Shingle || s.Stuff == RoofStuff.Boards))
             {
                 var wood = mb.Of(Shake); bool plank = s.Stuff == RoofStuff.Boards; double show = plank ? r.Range(1.0, 1.35) : r.Range(0.2, 0.27), lenK = plank ? 1.25 : 2.3, wLo = plank ? 0.13 : 0.07, wHi = plank ? 0.24 : 0.17;
+                var lay = new ValueNoise(Rng.Hash("shakes:" + s0 + ":" + t1));
                 void Q4(V3 a, V3 b, V3 c, V3 d, V3 want, V2 ta, V2 tb, V2 tc, V2 td, V3 w)
                 {
                     var nn = V3.Cross(b - a, d - a); if (nn.Len < 1e-9) return; nn = nn.Norm; bool turn = V3.Dot(nn, want) < 0; if (turn) nn = nn * -1; int i = wood.P.Count;
@@ -433,7 +434,7 @@ namespace Tekton
                     for (int row = 0; row * run < 2.2 * R + 1; row++)
                         for (double u = -rr - 3; u < L + rr + 3;)
                         {
-                            double w = r.Range(wLo, wHi), gap = r.Range(0.002, 0.01), jig = r.Range(-0.12, 0.12) * run, tone01 = r.Next(), tiltA = r.Range(-0.035, 0.035), lift = r.Range(0.004, plank ? 0.02 : 0.03); bool gone = r.Chance(plank ? 0.01 : 0.018); double lenR = r.Range(0.9, 1.1), tu = r.Range(0, 9), tv = r.Range(0, 9);
+                            double w = r.Range(wLo, wHi), gap = r.Range(0.002, 0.01), jig = (r.Range(-0.2, 0.2) + (r.Chance(0.06) ? -r.Range(0.15, 0.5) : 0) + (lay.At(u * 0.55 + i * 31, row * 0.8) - 0.5) * 0.9) * run, tone01 = r.Next(), tiltA = r.Range(-0.035, 0.035) + (r.Chance(0.07) ? r.Range(-0.14, 0.14) : 0), cup = r.Range(-0.012, 0.02) * (r.Chance(0.15) ? 2 : 1), twist = r.Range(-0.012, 0.012), lift = r.Range(0.004, plank ? 0.02 : 0.03); bool gone = r.Chance(plank ? 0.01 : 0.018); double lenR = r.Range(0.9, 1.1), tu = r.Range(0, 9), tv = r.Range(0, 9);
                             double uc = u + w / 2; u += w + gap; if (gone) continue;
                             var butt2 = inner[i] + eDir[i] * uc + eIn[i] * (row * run + jig - rr + 0.02); if (Sd(butt2, out _, out _) + rr < 0.01) continue;
                             var gn = NormalAt(butt2 + eIn[i] * 0.1); var fall = new V2(gn.X, gn.Z); if (fall.Len < 0.15 || V2.Dot(fall.Norm, eIn[i]) > -0.8) continue;      // this side's slope only
@@ -442,7 +443,10 @@ namespace Tekton
                             var bt = V3.Plan(butt2, Smooth(butt2)) + gn * (step + 0.012 + lift); var hd = V3.Plan(head2, Smooth(head2)) + gn * (step + 0.004); var al = (hd - bt).Norm; var sd = V3.Cross(gn, al).Norm; sd = (sd + al * tiltA).Norm; double th = plank ? 0.028 : 0.017;
                             V3 aq = bt - sd * (w / 2), bq = bt + sd * (w / 2), cq = hd + sd * (w / 2), dq = hd - sd * (w / 2), dn = gn * th; double ragged = r.Range(-0.02, 0.02); bq = bq + al * ragged;
                             var wt = new V3(tone01, 0, 0.3); var we = new V3(tone01, 1, 0.3);
-                            Q4(aq, bq, cq, dq, gn, new V2(tu, tv), new V2(tu + w, tv), new V2(tu + w, tv + len), new V2(tu, tv + len), wt);
+                            // warped by years of wet and sun: the butt curls, one corner lifts, the edge is split and not straight
+                            aq = aq + gn * Math.Max(0, cup + twist); bq = bq + gn * Math.Max(0, cup - twist); var mL = (aq * 0.6 + dq * 0.4) - gn * (cup * 0.45) + sd * r.Range(-0.006, 0.006); var mR = (bq * 0.6 + cq * 0.4) - gn * (cup * 0.45) + sd * r.Range(-0.006, 0.006);
+                            Q4(aq, bq, mR, mL, gn, new V2(tu, tv), new V2(tu + w, tv), new V2(tu + w, tv + len * 0.4), new V2(tu, tv + len * 0.4), wt);
+                            Q4(mL, mR, cq, dq, gn, new V2(tu, tv + len * 0.4), new V2(tu + w, tv + len * 0.4), new V2(tu + w, tv + len), new V2(tu, tv + len), wt);
                             Q4(aq, bq, bq - dn, aq - dn, al * -1, new V2(tu, tv), new V2(tu + w, tv), new V2(tu + w, tv + th), new V2(tu, tv + th), we);
                             Q4(aq, dq, dq - dn, aq - dn, sd * -1, new V2(tu, tv), new V2(tu, tv + len), new V2(tu + th, tv + len), new V2(tu + th, tv), wt);
                             Q4(bq, cq, cq - dn, bq - dn, sd, new V2(tu, tv), new V2(tu, tv + len), new V2(tu + th, tv + len), new V2(tu + th, tv), wt);

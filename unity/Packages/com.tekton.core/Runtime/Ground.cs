@@ -27,6 +27,9 @@ namespace Tekton
         readonly List<(V2 a, V2 b)> walls = new List<(V2, V2)>();
         readonly Dictionary<long, List<int>> wallGrid = new Dictionary<long, List<int>>();
         const double WallCell = 4;
+        readonly List<V2> worn = new List<V2>(); readonly V2 homeAt;
+        /// 1 round the home, where the ground is modelled finely enough to carry tussocks and scuffs, easing to 0.
+        double Fine(V2 p) => slice.HomeId == null ? 0 : 1 - Sm(((p - homeAt).Len - 12) / 5);
 
         public GroundField(Plan plan, Slice slice, ulong seed, double radius, Landscape land)
         {
@@ -39,6 +42,16 @@ namespace Tekton
                 streets.Add(st);
                 var cu = new double[st.Line.Count]; for (int i = 1; i < cu.Length; i++) cu[i] = cu[i - 1] + (st.Line[i] - st.Line[i - 1]).Len;
                 cum.Add(cu); key.Add(Rng.Hash(st.Id) % 4096 * 0.37); lanes.Add(Lanes.Of(st, seed));
+            }
+            if (slice.HomeId != null)
+            {   // the way feet take from the lane to the home's door: out from the door, then bending to where the lane is nearest
+                homeAt = slice.HomeFront + slice.HomeOut.Norm * 6; V2 to = slice.HomeFront; double bd = 1e9;
+                foreach (var st in streets) { double d = Geo.LineDist(slice.HomeFront, st.Line, out int sg, out double t); if (d < bd) { bd = d; to = V2.Lerp(st.Line[sg], st.Line[sg + 1], t); } }
+                if (bd < 45 && bd > 3)
+                {
+                    var bend = slice.HomeFront + slice.HomeOut.Norm * Math.Min(7, bd * 0.6);
+                    for (int i = 0; i <= 18; i++) { double t = i / 18.0; worn.Add(V2.Lerp(V2.Lerp(slice.HomeFront, bend, t), V2.Lerp(bend, to, t), t)); }
+                }
             }
             foreach (var b in slice.Around)
             {
@@ -150,12 +163,28 @@ namespace Tekton
                 if (tr > track) { track = tr; dh = tr * (-rut * depth + crown + hump); rutW = Math.Exp(-Sq((ax - g) / 0.3)) * along * tr; berm = b; }
             }
             double dw = WallDist(p);
+            // the land's noise is read through a bent and turned grid, so its rises never line up or come evenly
+            var q0 = p + new V2(nz.At(p.X * 0.17 + 201, p.Y * 0.17 + 7) - 0.5, nz.At(p.X * 0.17 + 33, p.Y * 0.17 + 211) - 0.5) * 4.2 + new V2(nz.At(p.X * 0.61 + 81, p.Y * 0.61) - 0.5, nz.At(p.X * 0.61, p.Y * 0.61 + 91) - 0.5) * 1.1;
+            var q1 = new V2(q0.X * 0.8 - q0.Y * 0.6, q0.X * 0.6 + q0.Y * 0.8);
+            double fine = Fine(p), foot = 0;
+            if (fine > 0 && worn.Count > 1)
+            {
+                double fd = Geo.LineDist(p, worn, out _, out _); double come = 0.45 + 0.55 * Sm(nz.At(q0.X * 0.4 + 7, q0.Y * 0.4) * 2.4 - 0.5);
+                foot = Sm((0.62 + (nz.At(q0.X * 0.7 + 3, q0.Y * 0.7) - 0.5) * 0.7 + (nz.At(p.X * 3.3, p.Y * 3.3 + 9) - 0.5) * 0.3 - fd) / 0.55) * come * Sm((dw - 0.2) / 0.5) * fine;
+            }
+            double tuss = 0;
+            if (fine > 0)
+            {   // tussocks where nobody treads: crowded in one place, none in the next, with small hollows and scuffs between
+                double crowd = Sm(nz.At(q1.X * 0.21 + 61, q1.Y * 0.21) * 2.6 - 0.75), a1 = nz.At(q1.X * 2.1, q1.Y * 2.1 + 40), a2 = nz.At(q0.X * 3.7 + 5, q0.Y * 3.7);
+                tuss = Sm((a1 - 0.5) / 0.28) * (0.045 + 0.055 * a2) * crowd - Sm((0.36 - nz.At(q1.X * 1.2 + 90, q1.Y * 1.2)) / 0.2) * 0.05 + (a2 - 0.5) * 0.022 + (nz.At(q1.X * 6.1, q1.Y * 6.1) - 0.5) * 0.012;
+                tuss *= fine * (1 - Math.Max(track, foot)) * Sm((dw - 0.3) / 0.8);
+            }
             cut *= 0.35 + 0.65 * Sm(dw / 1.5);
             double open = Sm((dw - 0.8) / 3.0);
             double h = hf.At(p) - cut * 0.18 + dh + berm - sink * open * 0.34 + edgeForm * Sm((dw - 1.2) / 2.0)
                 + (1 - track * 0.6) * Sm((dw - 1.0) / 6.0) * (nz.At(p.X * 0.034 + 13, p.Y * 0.034 + 90) - 0.5) * 2.2   // the land's own slow swell: a metre up, a metre down
-                + (1 - track) * Sm(dw / 2.5) * (nz.At(p.X * 0.11 + 70, p.Y * 0.11) - 0.5) * 0.8   // rises and dips off the track, level at the walls
-                + (1 - track) * ((nz.At(p.X * 0.33, p.Y * 0.33) - 0.5) * 0.2 + (nz.At(p.X * 0.7 + 3, p.Y * 0.7 + 8) - 0.5) * 0.12 + (nz.At(p.X * 1.1 + 17, p.Y * 1.1) - 0.5) * 0.06)
+                + (1 - track) * Sm(dw / 2.5) * (nz.At(q0.X * 0.11 + 70, q0.Y * 0.11) - 0.5) * 0.8   // rises and dips off the track, level at the walls
+                + (1 - track) * ((nz.At(q1.X * 0.33, q1.Y * 0.33) - 0.5) * 0.24 + (nz.At(q0.X * 0.7 + 3, q0.Y * 0.7 + 8) - 0.5) * 0.12 + (nz.At(q1.X * 1.1 + 17, q1.Y * 1.1) - 0.5) * 0.06) + tuss - foot * 0.055
                 + (nz.At(p.X * 3.1, p.Y * 3.1 + 5) - 0.5) * 0.014;
             // dirt and fallen render built up against the wall bases
             if (dw < 2) h += 0.11 * Math.Exp(-dw / 0.4) * (0.5 + nz.At(p.X * 0.8 + 5, p.Y * 0.8));
@@ -170,13 +199,19 @@ namespace Tekton
             double dwr = dw; dw = Math.Max(0, dw + (nz.At(p.X * 0.37 + 11, p.Y * 0.37) - 0.5) * 1.9 + (nz.At(p.X * 1.6, p.Y * 1.6 + 31) - 0.5) * 0.7);
             if (dw < 2.5) { double ds = WallDist(p + toSun * 1.1); if (ds < dwr) damp = Sm((dwr - ds) / 0.8) * Sm(nz.At(p.X * 0.23 + 5, p.Y * 0.23 + 77) * 2.6 - 0.7) * Sm((2.5 - dw) / 1.5); }
             damp = Math.Max(damp, Sm((1.3 - dw) / 0.9) * Sm(nz.At(p.X * 0.5 + 21, p.Y * 0.5) * 3 - 1.1));   // clumps along any wall foot
-            damp = Math.Max(damp, Sm((0.45 - nz.At(p.X * 0.11 + 70, p.Y * 0.11)) / 0.12) * 0.9);   // the dips hold water
-            damp = Math.Max(damp, Sm((0.42 - nz.At(p.X * 0.33, p.Y * 0.33)) / 0.14) * Sm(nz.At(p.X * 0.06 + 40, p.Y * 0.06) * 2.4 - 0.9));
+            damp = Math.Max(damp, Sm((0.45 - nz.At(q0.X * 0.11 + 70, q0.Y * 0.11)) / 0.12) * 0.9);   // the dips hold water
+            damp = Math.Max(damp, Sm((0.42 - nz.At(q1.X * 0.33, q1.Y * 0.33)) / 0.14) * Sm(nz.At(p.X * 0.06 + 40, p.Y * 0.06) * 2.4 - 0.9));
+            if (foot * 0.85 > track) track = foot * 0.85;
             return new GroundSample { H = h, Track = track, Rut = rutW, Damp = damp * (1 - fade) };
         }
 
         /// Cells per metre for the 1 m cell whose centre is q: 8 on the hero carriageway, then 4, 2, 1.
         int Sub(V2 q)
+        {
+            int near = 1; if (slice.HomeId != null) { double dq = (q - homeAt).Len; near = dq < 12 ? 8 : dq < 18 ? 4 : dq < 28 ? 2 : 1; }
+            return Math.Max(near, LaneSub(q));
+        }
+        int LaneSub(V2 q)
         {
             var st = slice.Street; int i = streets.IndexOf(st); if (i < 0) return 1;
             double d = Project(st, cum[i], q, out double s, out _), hw = st.Width / 2;

@@ -230,13 +230,14 @@ namespace Tekton
                             pt.P[k] = new V3(v.X, v.Y + 0.27 * t * t * (3 - 2 * t), v.Z);
                         }
             };
-            res.LayTurf = (p, reach) => Turf(mb, slice, seed, gf, p, reach, 0.3);
+            var water = new List<(V2 at, double radius)>();
+            res.LayTurf = (p, reach) => Turf(mb, slice, seed, gf, p, reach, 0.42, water);
             if (slice.HomeId != null && turfAt.Count > 1)
             {   // the lane given back to the land (Lanes.cs): standing water in the hollows, stone in the stony stretches, deep grass off the track
                 bool DoorWay(V2 p, double reach, double pad) { foreach (var d in doors) { var a = new V2(d.at.X, d.at.Z); if (Geo.SegDist(p, a, a + new V2(d.outward.X, d.outward.Z) * reach, out _) < d.width / 2 + pad) return true; } return false; }
                 var stallEye = stallAt + slice.Dir.Perp * (sideSign * 4.6) - slice.Dir * 3.2;      // where the stall is looked at from: kept free to stand on
                 var pools = gf.Pools(mb, turfAt[1], 48, 18, p => Free(slice, p, 1.0) && !DoorWay(p, 3.0, 1.6) && (p - stallEye).Len > 4.5);
-                foreach (var q in pools) res.KeepOut.Add((q.at, Math.Max(0.5, q.radius * 0.7)));
+                water.AddRange(pools); foreach (var q in pools) res.KeepOut.Add((q.at, Math.Max(0.5, q.radius * 0.7)));
                 LaneStone(mb, slice, seed, gf, flags);
                 // worked land by the doors (Plots.cs); grass, bracken, trees and stones keep out of it
                 var called = Callings.For(plan.World, slice.HomeId);
@@ -403,7 +404,7 @@ namespace Tekton
         /// where the ground is damp and thinning raggedly into bare earth, with low three-leaved plants,
         /// dead stems, fallen leaves and small stones in it. Material "turf": weights x tone (olive to
         /// grey-green to straw), y dead, z low leaf; UV y runs foot to tip.
-        static void Turf(MeshBuilder mb, Slice slice, ulong seed, GroundField gf, V2 at, double reach, double floor = 0.02)
+        static void Turf(MeshBuilder mb, Slice slice, ulong seed, GroundField gf, V2 at, double reach, double floor = 0.02, List<(V2 at, double radius)> water = null)
         {
             var r = Rng.For($"turf:{at.X:0},{at.Y:0}", seed, Purpose.Vegetation); var nz = new ValueNoise(seed ^ 0x7F21);
             var part = mb.Of("turf"); var up = new V3(0, 1, 0);
@@ -421,13 +422,14 @@ namespace Tekton
                 var mid = root + up * (h * 0.55) + o * (h * 0.18 * lean); var tip = root + up * (h * (1 - 0.3 * lean * lean)) + o * (h * 0.7 * lean);
                 Tri3(root - sd, root + sd, mid + sd * 0.7, 0, 0, 0.55, w); Tri3(root - sd, mid + sd * 0.7, mid - sd * 0.7, 0, 0.55, 0.55, w); Tri3(mid - sd * 0.7, mid + sd * 0.7, tip, 0.55, 0.55, 1, w);
             }
-            for (int k = 0; k < 52000; k++)
+            for (int k = 0; k < (floor > 0.1 ? 95000 : 52000); k++)
             {
                 double rad = reach * Math.Pow(r.Next(), 0.62), ang = r.Range(0, 6.2832); var p = at + new V2(Math.Cos(ang), Math.Sin(ang)) * rad;
                 double pick = r.Next(), kind = r.Next(), fray = r.Next();
                 // no rim: the sward thins out raggedly, far in one place and near in another
                 if (rad > reach * (0.55 + 0.45 * nz.At(p.X * 0.13 + 7, p.Y * 0.13)) * (0.45 + 0.55 * fray)) continue;
                 var g = gf.At(p); if (g.Track > 0.55) continue;
+                if (water != null) { bool wet = false; foreach (var q in water) if ((q.at - p).Len < q.radius * 0.85 + 0.1) { wet = true; break; } if (wet) continue; }
                 // thick in the heart of a damp patch, ragged and thin at its edge; a little everywhere off the track
                 double d = g.Damp + (nz.At(p.X * 1.3, p.Y * 1.3) - 0.5) * 0.7 + (nz.At(p.X * 5.5 + 3, p.Y * 5.5) - 0.5) * 0.45 - g.Track * 0.8;
                 double want = Math.Max(0, Math.Min(1, (d - 0.12) / 0.5)); want = want * want + floor * (1 - g.Track);

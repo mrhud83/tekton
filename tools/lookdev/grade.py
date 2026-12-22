@@ -33,16 +33,16 @@ LIGHT = {
 # Weathers. "clear" is LIGHT itself, the calibrated late morning. "mist": the same sun through sea mist, so it
 # is weaker and wide, and the pale sky does more of the lighting. mist.py adds the mist itself.
 WEATHER = {
-    "clear": {},
+    "clear": {"wet": 0.1},
     "mist": {
-        "sun_strength": 2.5, "sun_color": (1.0, 0.86, 0.72), "sun_angle": 5.0,
+        "wet": 0.6, "sun_strength": 2.5, "sun_color": (1.0, 0.86, 0.72), "sun_angle": 5.0,
         "sky_horizon": tuple(srgb8(c) for c in (205, 211, 214)), "sky_zenith": tuple(srgb8(c) for c in (142, 165, 188)),
         "ambient_tint": (0.92, 0.90, 0.86), "haze": tuple(srgb8(c) for c in (196, 203, 207)),
     },
     # "charged": the air before something happens. Low gold sun ahead and to one side, coming through gaps in heavy
     # cloud, so warm pools and shafts lie among cool blue-green shade; denser banks; a dark, lit-from-within sky.
     "charged": {
-        "sun_strength": 6.4, "sun_color": (1.0, 0.72, 0.43), "sun_angle": 1.4, "sun_elevation": 19.0, "sun_ahead": 58.0,
+        "wet": 0.75, "sun_strength": 6.4, "sun_color": (1.0, 0.72, 0.43), "sun_angle": 1.4, "sun_elevation": 19.0, "sun_ahead": 58.0,
         "sky_horizon": tuple(srgb8(c) for c in (176, 186, 180)), "sky_zenith": tuple(srgb8(c) for c in (74, 98, 116)),
         "ambient_tint": (0.80, 0.98, 1.02), "haze": tuple(srgb8(c) for c in (150, 168, 168)), "exposure": 1.05, "knee": 0.72,
         "cloud": 0.62, "mist": {
@@ -52,7 +52,7 @@ WEATHER = {
     # "hush": still fog soon after sunrise. The fog is deep and near, the sun a pale disc that lights it from inside.
     # Things 15 m off are plain, 35 m off are shapes, 80 m off are gone. Nothing is warm but a fire.
     "hush": {
-        "sun_strength": 2.3, "sun_color": (1.0, 0.93, 0.82), "sun_angle": 4.0, "sun_elevation": 15.0, "sun_ahead": 34.0,
+        "wet": 0.8, "sun_strength": 2.3, "sun_color": (1.0, 0.93, 0.82), "sun_angle": 4.0, "sun_elevation": 15.0, "sun_ahead": 34.0,
         "sky_horizon": tuple(srgb8(c) for c in (186, 196, 198)), "sky_zenith": tuple(srgb8(c) for c in (112, 134, 148)),
         "ambient_tint": (0.88, 0.98, 1.02), "haze": tuple(srgb8(c) for c in (164, 176, 178)), "exposure": 1.22, "knee": 0.75,
         "cloud": 0.45, "mist": {
@@ -63,16 +63,16 @@ WEATHER = {
     # "morning": the fog has burnt off. A clear warm sun from the side, blue sky with a few clouds, long shadows on wet
     # grass; only a thin breath of mist left lying in the low ground far off.
     "morning": {
-        "sun_strength": 6.2, "sun_color": (1.0, 0.86, 0.67), "sun_angle": 0.6, "sun_elevation": 27.0, "sun_ahead": 104.0,
+        "wet": 0.12, "sun_strength": 6.2, "sun_color": (1.0, 0.86, 0.67), "sun_angle": 0.6, "sun_elevation": 27.0, "sun_ahead": 104.0,
         "sky_horizon": tuple(srgb8(c) for c in (196, 210, 220)), "sky_zenith": tuple(srgb8(c) for c in (92, 136, 188)),
         "ambient_tint": (0.95, 0.93, 0.92), "haze": tuple(srgb8(c) for c in (186, 200, 208)), "exposure": 0.95, "knee": 0.76, "clouds": "fair",
         "mist": {
-            "color": (0.46, 0.55, 0.62), "glow": (1.0, 0.86, 0.66), "glow_power": 4.0, "glow_amount": 0.5, "glow_base": 0.25,
+        "wet": 0.6,     "color": (0.46, 0.55, 0.62), "glow": (1.0, 0.86, 0.66), "glow_power": 4.0, "glow_amount": 0.5, "glow_base": 0.25,
             "air": 1 / 5200.0, "sea": (1 / 900.0, 14.0, 160.0), "drift": (1 / 420.0, 1.6, 30.0), "clear": 12.0},
     },
     # "lamplit": the blue half hour after the sun has gone. The last light is in the sky; fires and lamps own the ground.
     "lamplit": {
-        "sun_strength": 0.22, "sun_color": (0.62, 0.78, 1.0), "sun_angle": 9.0, "sun_elevation": 24.0, "sun_ahead": 40.0,
+        "wet": 0.5, "sun_strength": 0.22, "sun_color": (0.62, 0.78, 1.0), "sun_angle": 9.0, "sun_elevation": 24.0, "sun_ahead": 40.0,
         "sky_horizon": tuple(srgb8(c) for c in (92, 108, 120)), "sky_zenith": tuple(srgb8(c) for c in (30, 43, 62)),
         "ambient_tint": (0.80, 0.95, 1.10), "haze": tuple(srgb8(c) for c in (70, 84, 96)), "exposure": 1.7, "knee": 0.72,
         "cloud": 0.5, "mist": {

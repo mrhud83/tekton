@@ -56,7 +56,8 @@ def _material(mat, folder):
     link(sh, out.inputs["Surface"])
 
 
-def _open(me, cap=2.0, cell=0.5):
+CAP = 0.9      # m2 of leaf a half-metre cell may hold
+def _open(me, cap=CAP, cell=0.5):
     """Some trees come with knots: one spot holding twenty times the leaf of its neighbours, which reads as a black
     clump against the sky. Whole sprays are taken out of any half-metre cell holding more than `cap` m2 of leaf."""
     import numpy as np
@@ -89,8 +90,8 @@ def open_library():
     idx = json.load(open(INDEX)); keep = set()
     with bpy.data.libraries.load(BLEND, link=False) as (src, dst): dst.meshes = list(src.meshes)
     for me in list(dst.meshes):
-        if me.get("opened"): keep.add(me); continue
-        o = _open(me); o["opened"] = 1; keep.add(o)
+        if me.get("opened") == CAP: keep.add(me); continue
+        o = _open(me); o["opened"] = CAP; keep.add(o)
         if o.name in idx: idx[o.name]["triangles"] = len(o.polygons)
     bpy.data.libraries.write(BLEND + ".new", keep, path_remap="ABSOLUTE", fake_user=True); os.replace(BLEND + ".new", BLEND); json.dump(idx, open(INDEX, "w"), indent=1); print("wrote", BLEND)
 
@@ -109,7 +110,7 @@ def prepare(items=ITEMS):
             if "LOD" in o.name and "LOD0" not in o.name: continue
             me = o.data; me.transform(o.matrix_world); n = len(me.vertices); co = np.empty(n * 3, "float32"); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
             lo, hi = co.min(0), co.max(0); foot = co[co[:, 2] < lo[2] + 0.03 * (hi[2] - lo[2])]; c = np.median(foot, axis=0)      # stand it on its bole, not on the middle of its crown
-            me.transform(Matrix.Translation((-float(c[0]), -float(c[1]), -float(lo[2])))); key = "tree_" + o.name.replace("_LOD0", "").split(".")[0]; me.name = key; me = _open(me); me["opened"] = 1; me.use_fake_user = True; keep.add(me)
+            me.transform(Matrix.Translation((-float(c[0]), -float(c[1]), -float(lo[2])))); key = "tree_" + o.name.replace("_LOD0", "").split(".")[0]; me.name = key; me = _open(me); me["opened"] = CAP; me.use_fake_user = True; keep.add(me)
             index[key] = {"item": name, "height": round(float(hi[2] - lo[2]), 2), "span": round(float(max(hi[0] - lo[0], hi[1] - lo[1])), 2), "triangles": len(me.loop_triangles) or sum(1 for _ in me.polygons)}
             print("prepared", key, index[key])
         for o in new: bpy.data.objects.remove(o)

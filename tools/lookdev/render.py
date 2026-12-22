@@ -72,6 +72,7 @@ import materials, grade
 WEATHER = opt("--weather", "clear")
 L = dict(grade.LIGHT); L.update(grade.WEATHER[WEATHER])
 if "haze" in L and MODE == "look": import look; look.HAZE = L["haze"]
+if MODE == "look": import look; look.WET = float(opt("--wet", L.get("wet", 0.4)))
 materials.apply(objs, far, MODE, paint=PAINT)
 # scanned objects from the private library ($TEKTON_FAB), at the generator's positions
 import scans
@@ -80,6 +81,8 @@ print("scans", scans.load(scene, SLICE, _cam_points, finish=(__import__("look").
 
 to_bl_ = lambda p: Vector((p[0], -p[2], p[1]))
 import trees, fire
+if os.environ.get("TEKTON_LOWMEM"):   # small machines: textures capped at 1k and a compact geometry index; for small frames only
+    scene.render.use_simplify = True; scene.cycles.texture_limit_render = "1024"; scene.cycles.debug_use_compact_bvh = True
 print("standing trees", trees.load(scene, SLICE, finish=(__import__("look").aerial if MODE == "look" else None)))
 # ---- light: one sun and a gradient sky, values from grade.LIGHT (docs/LIGHTING.md) ----
 if "--light" in argv: L.update(json.load(open(opt("--light", ""))))
