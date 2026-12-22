@@ -1,7 +1,8 @@
 // Where the scanned objects go. The generator decides kind, position, facing, size and which variant;
 // the renderer (Blender look-dev now, Unity later) supplies the mesh for each kind from the private
 // asset library. Rules follow use: storage and work at doors, goods at the stall, heavy things in
-// yards and lots, stone and dry growth on the verges. Never on the worn track. All from the seed.
+// yards and lots; stone and dry growth go where they would really gather (Growth.cs). Never on the
+// worn track. All from the seed.
 using System;
 using System.Collections.Generic;
 
@@ -20,10 +21,21 @@ namespace Tekton
 
     public static class Scatter
     {
-        public static List<Placed> Build(Plan plan, Slice slice, ulong seed, List<(V3 at, V3 outward, double width, string id)> doors)
+        /// `density` scales how much stone and growth there is (1 = the look-dev budget). `keepOut` are plan circles
+        /// to leave clear of stone and growth: things other code puts down that this cannot see (a stall, a tree's foot).
+        public static List<Placed> Build(Plan plan, Slice slice, ulong seed, List<(V3 at, V3 outward, double width, string id)> doors,
+            double density = 1, IList<(V2 at, double radius)> keepOut = null) => Place(plan, slice, seed, doors, density, keepOut, out _);
+
+        /// The grass drifts `Build` lays down for the same arguments (plan position, long axis, half-lengths, weight 0..1),
+        /// so grass built as mesh can stand in the same patches instead of making its own.
+        public static List<GrassDrift> Drifts(Plan plan, Slice slice, ulong seed, List<(V3 at, V3 outward, double width, string id)> doors,
+            double density = 1, IList<(V2 at, double radius)> keepOut = null)
+        { Place(plan, slice, seed, doors, density, keepOut, out var g); return g.Drifts; }
+
+        static List<Placed> Place(Plan plan, Slice slice, ulong seed, List<(V3 at, V3 outward, double width, string id)> doors,
+            double density, IList<(V2 at, double radius)> keepOut, out Growth growth)
         {
             var list = new List<Placed>(); var hf = plan.World.Height; var st = slice.Street; var c = slice.Centre;
-            double track = Math.Min(st.Width / 2, 1.8) + 0.5;
             bool OffTrack(V2 p, double extra = 0) { foreach (var s in plan.World.Streets) { if ((Geo.At(s.Line, 0, out _) - c).Len > 400) continue; if (Geo.LineDist(p, s.Line, out _, out _) < Math.Min(s.Width / 2, 1.8) + 0.5 + extra) return false; } return true; }
             bool Clear(V2 p, double clear, Building own = null)
             {
@@ -85,49 +97,8 @@ namespace Tekton
                     }
             }
 
-            // ---- verges: stone graded from boulders to rubble, dry growth, never on the track ----
-            var rv = Rng.For("verge:" + st.Id, seed, Purpose.Wear, 21);
-            V2 Verge(double inner, double outer)
-            {
-                var p = Geo.At(st.Line, rv.Range(slice.S0 - 28, slice.S1 + 28), out var dir);
-                return p + dir.Perp * ((rv.Chance(0.5) ? 1 : -1) * (track + rv.Range(inner, outer)));
-            }
-            for (int k = 0; k < 16; k++) { var p = Verge(0.6, st.Width / 2 + 3); if (OffTrack(p, 0.5) && Clear(p, 1.2)) Add("rock", p, rv.Range(0, 6.28), rv, rv.Range(0.22, 0.6), 0, -0.08); }
-            for (int k = 0; k < 14; k++) { var p = Verge(0.3, st.Width / 2 + 2); if (OffTrack(p, 0.2) && Clear(p, 0.6)) Add("rubble", p, rv.Range(0, 6.28), rv, rv.Range(0.5, 0.9), 0, -0.03); }
-            for (int k = 0; k < 260; k++) { var p = Verge(0.0, st.Width / 2 + 2.5); if (OffTrack(p) && Clear(p, 0.1)) Add("stone", p, rv.Range(0, 6.28), rv, rv.Range(0.6, 2.2), 0, -0.01); }
-            var rg = Rng.For("growth:" + st.Id, seed, Purpose.Vegetation, 21);
-            V2 Growth(double inner, double outer)
-            {
-                var p = Geo.At(st.Line, rg.Range(slice.S0 - 30, slice.S1 + 30), out var dir);
-                return p + dir.Perp * ((rg.Chance(0.5) ? 1 : -1) * (track + rg.Range(inner, outer)));
-            }
-            // growth comes in drifts: a few centres, many plants round each
-            for (int g = 0; g < 46; g++)
-            {
-                var centre = Growth(0.3, st.Width / 2 + 4); int n = 6 + rg.Int(14); string kind = rg.Chance(0.3) ? "tallgrass" : "grass";
-                for (int k = 0; k < n; k++)
-                {
-                    var p = centre + new V2(rg.Range(-1, 1), rg.Range(-1, 1)) * rg.Range(0.1, 1.3);
-                    if (OffTrack(p) && Clear(p, 0.05)) Add(kind, p, rg.Range(0, 6.28), rg, rg.Range(0.7, 1.3));
-                }
-            }
-            for (int k = 0; k < 26; k++) { var p = Growth(1.5, st.Width / 2 + 6); if (OffTrack(p, 1.0) && Clear(p, 0.5)) Add("shrub", p, rg.Range(0, 6.28), rg, rg.Range(0.8, 1.6)); }
-            // along wall bases, where feet do not go
-            foreach (var b in slice.Around)
-            {
-                if ((Geo.Centroid(b.Ring) - c).Len > 45) continue;
-                var rb = Rng.For(b.Id, seed, Purpose.Vegetation, 21);
-                foreach (var e in plan.Site(b).Edges)
-                {
-                    if (e.Kind == EdgeKind.Party) continue;
-                    for (double u = 0.3; u < e.Length; u += rb.Range(0.3, 1.4))
-                    {
-                        if (rb.Chance(0.45)) continue;
-                        var p = e.A + e.Dir * u + e.Out * rb.Range(0.1, 0.4);
-                        if (OffTrack(p) && Clear(p, 0.05, b)) Add(rb.Chance(0.8) ? "grass" : "stone", p, rb.Range(0, 6.28), rb, rb.Range(0.6, 1.2));
-                    }
-                }
-            }
+            // ---- stone and dry growth: habitat fields, large to small, in drifts (Growth.cs, docs/SCATTER.md) ----
+            growth = new Growth(plan, slice, seed, doors, density, keepOut); growth.Run(list);
             return list;
         }
 
