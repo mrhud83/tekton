@@ -99,3 +99,14 @@ design them with an air of mystery - ancient, overgrown, perhaps. the more myste
 - This replaces "design them epically". Temples and palaces are low priority and rare; those that
   exist are ancient, part-ruined, overgrown and mysterious, and so is the citadel.
 - The effort goes into the island, the village and the mist.
+
+## What the game is about (owner, 2026-12-22): for later, the look comes first
+
+The owner: "the game is about practice, learning, becoming wise. and then being challenged when you
+have enough skills to meet the moment. your island is ambushed, there's a dragon, etc"; then "but keep
+focusing on the look, that greek mythological/earthsea look".
+
+- Long quiet stretches of practice, then a moment that tests what you have learned. Nothing of this is
+  built yet; it only shapes the island: a harbour raiders could enter, crags and ruins a dragon could claim.
+- Creatures and events will be our own designs. Our reading: a dragon is an exception to "no animals".
+- The focus is the look: Greek myth and the feeling of Earthsea.
