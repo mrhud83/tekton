@@ -25,7 +25,7 @@ namespace Tekton
         /// Where the street camera stands (the near end of the stretch) and its eye height.
         public readonly V2 Eye; public readonly double EyeY;
         readonly V2 view, tang;                      // the crag's own axes: into its front face, and along it
-        readonly double cliffH, gateAng, coast;
+        readonly double cliffH, gateAng, coast; readonly double windX, windY;
         const double Rx = 135, Ry = 62;               // the platform's half sizes along its face and through it
         const double Deg = Math.PI / 180;
 
@@ -40,6 +40,7 @@ namespace Tekton
             Sea = Math.Min(lowest - 0.8, g0 - 3);
             coast = r.Range(45, 70);   // metres beyond the map's edge
             MeasureRim();
+            { double wa = r.Range(0, 2 * Math.PI); windX = Math.Cos(wa); windY = Math.Sin(wa); }
 
             // the citadel's bearing: the middle of the widest gap in the town's roofline between 10 degrees
             // to the built side and 30 to the open side (the street's own vista, or a break between houses),
@@ -82,8 +83,8 @@ namespace Tekton
             }
             // high enough that the foot of its walls clears the skyline by 1.2 degrees and stands at least
             // 7 degrees above eye level; never a tower of rock: 70 to 175 m above the street
-            double need = Math.Max(7 * Deg, Math.Min(13 * Deg, sky + 1.2 * Deg));
-            CitadelTop = Math.Max(g0 + 70, Math.Min(g0 + 175, EyeY + (CitadelAt - Eye).Len * Math.Tan(need)));
+            double need = Math.Max(7 * Deg, Math.Min(9.5 * Deg, sky + 1.2 * Deg));
+            CitadelTop = Math.Max(g0 + 70, Math.Min(g0 + 112, EyeY + (CitadelAt - Eye).Len * Math.Tan(need)));
             cliffH = r.Range(36, 50);
             // the gate looks to the landward saddle: round the open side, away from the sea
             // (crag angles: 0 along `tang`, -90 degrees toward the eye)
@@ -99,6 +100,8 @@ namespace Tekton
                 foreach (var st in plan.World.Streets) foreach (var q in st.Line) Check(q);
                 Console.Error.WriteLine($"mapped points with reshaped ground: {onMap} of {feats}");
                 Console.Error.WriteLine($"citadel file {CitadelAt.X - c.X:0.0} {CitadelTop - g0:0.0} {-(CitadelAt.Y - c.Y):0.0}");
+                if (HarbourOn) Console.Error.WriteLine($"harbour file {HarbourAt.X - c.X:0.0} {Sea - g0:0.0} {-(HarbourAt.Y - c.Y):0.0} out {HarbourOut.X:0.000} {-HarbourOut.Y:0.000}");
+                foreach (var mg in Magic) Console.Error.WriteLine($"magic {mg.kind} file {mg.at.X - c.X:0.0} {mg.at.Y - g0:0.0} {-(mg.at.Z - c.Y):0.0}");
                 Console.Error.WriteLine($"isles {isles.Count} arches {arches.Count} harbour {HarbourOn} corridor {corr0 / Deg:0.0}..{corr1 / Deg:0.0} magic {Magic.Count}");
                 Console.Error.WriteLine($"citadel bearing {bearing / Deg:0} gap {gap} skyline {sky / Deg:0.0} top +{CitadelTop - g0:0} m at {(CitadelAt - Eye).Len:0} m, rim {rimMin:0}-{rimMax:0}, ahead {Rim(ax):0}, sea {Sea - g0:0.0}, coast {coast:0}");
             }
@@ -218,7 +221,9 @@ namespace Tekton
             double dc = (p - CitadelAt).Len;
             double rise = S(0, 420, x) * (22 + 125 * near) * (0.4 + 0.6 * S(230, 1000, dc))   // kept below the citadel near it
                         + S(1300, 4200, dist) * (120 + 620 * far);
-            land += hills * (rise + S(0, 260, x) * S(1.6, 3.0, CragE(p, out _)) * 16 * (Ridged(wx + 900, wy + 300, 170, 4) - 0.35));
+            land += hills * (rise + S(0, 260, x) * S(1.6, 3.0, CragE(p, out _)) * 16 * (Ridged(wx + 900, wy + 300, 170, 4) - 0.35)
+                // wind-shaped ground: long uneven swells drawn out along the prevailing wind, steeper on their lee
+                + S(30, 300, x) * 13 * (Ridged((wx * windX + wy * windY) / 2.6, (wy * windX - wx * windY) * 1.0, 240, 3) - 0.4));
             // old field terraces on the lower slopes: level strips about 3 m apart, in patches
             double strips = hills * S(20, 90, x) * S(420, 260, x) * S(0.42, 0.58, nz.At(p.X / 190 + 50, p.Y / 190)) * S(1.9, 2.6, CragE(p, out _));
             if (strips > 0) { double tt = land / 3.2, tf = Math.Floor(tt); land = Lerp(land, (tf + S(0.55, 0.95, tt - tf)) * 3.2, 0.85 * strips); }
