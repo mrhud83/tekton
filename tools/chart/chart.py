@@ -390,8 +390,8 @@ class Chart:
         cluster(j(W * 0.93, 20), j(H * 0.70, 40), 80, 5, 14, 'edge')
         arc(j(W * 0.0, 30), j(H * 1.27, 30), H * 0.52, math.radians(j(-84, 4)), math.radians(j(-28, 4)), 5 if few else 8, 19, 'woods', big=0.2)
         cluster(j(W * 0.66, 30), j(H * 0.13, 20), 70, 5, 14, 'high')
-        for _ in range(3 if few else 10):                        # lone rocks in the open sea
-            isle(rng.rand() * W, rng.rand() * H, 5 + 9 * rng.rand(), rng.rand() * 3, 1.0)
+        for _ in range(4 if few else 20):                        # lone isles and rocks in the open sea
+            isle(rng.rand() * W, rng.rand() * H, 5 + 15 * rng.rand() ** 2, rng.rand() * 3, 1.1)
         # an island is raised at each destination in places.json, so the story's places are really there
         for g in (self.places or {}).get('places', []):
             if g.get('kind') in ('region', 'drowned'): continue
@@ -412,7 +412,7 @@ class Chart:
         if self.places and self.places.get('home'): hx, hy = self.places['home']['x'] * W, self.places['home']['y'] * H
         self.home = (float(hx), float(hy)); self.home_r = 31.0
         self.wind_at = (W * 0.875, H * 0.875)
-        for (cx, cy, rx, ry) in ((hx, hy, self.home_r * 2.3, self.home_r * 2.1), (self.wind_at[0], self.wind_at[1], 150, 150), (W * 0.37, H * 0.10, 480, 86)):
+        for (cx, cy, rx, ry) in ((hx, hy, self.home_r * 3.0, self.home_r * 2.8), (self.wind_at[0], self.wind_at[1], 150, 150), (W * 0.37, H * 0.10, 480, 86)):
             Fp *= 1 - np.exp(-(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2) ** 2)
         # the player's own shore
         ho = self.home_outline()
@@ -584,13 +584,14 @@ class Chart:
             hh = self.height[np.ix_(np.clip((ys / G).astype(int), 0, gh - 1), np.clip((xs / G).astype(int), 0, gw - 1))]
             order = np.argsort(-hh, axis=None)
             q = p - c; ev, evec = np.linalg.eigh(np.cov(q.T)); ax = evec[:, 1]
-            big = isl['area']
+            span = float((x1 - x0) * (y1 - y0)); wide = not isl['closed'] and span > 20000
+            big = max(isl['area'], span * 0.6) if wide else isl['area']; rad = max(isl['r'], 170) if wide else isl['r']      # a land running off the sheet is larger than what shows
             nr = 1 if big < 9000 else 1 + rng.randint(0, 2) if big < 25000 else 2 + rng.randint(0, 2) if big < 70000 else 3 + rng.randint(0, 2)
-            reach = int(np.clip(isl['r'] * (0.45 + 0.5 * rng.rand()) / 8, 1, 60))      # a range crosses part of an island, never all of it
+            reach = int(np.clip(rad * (0.45 + 0.5 * rng.rand()) / 8, 1, 60))      # a range crosses part of an island, never all of it
             if reg in ('woods', 'home', 'shoals', 'edge') and rng.rand() < 0.55: nr -= 1
             if big < 900 and rng.rand() > {'cinder': 0.8, 'high': 0.6}.get(reg, 0.3): nr = 0
             spines = []; taken = []
-            for flat in order[:400]:
+            for flat in order[:3000]:
                 if len(spines) >= nr: break
                 i, j = divmod(int(flat), hh.shape[1]); tx, ty, th = float(xs[j]), float(ys[i]), float(hh[i, j])
                 if th < hmin * 0.75: break
@@ -622,7 +623,7 @@ class Chart:
                     k = min(n - 1, int(np.searchsorted(cum, pos))); t = S[min(k + 1, n - 1), :2] - S[max(k - 1, 0), :2]; tl = np.hypot(*t) + 1e-6; t = t / tl
                     nearest_top = min(abs(pos - tp) for tp in tops)
                     s = (8.5 + 36 * max(0.0, h - hmin)) * (1 + 0.75 * math.exp(-(nearest_top / 16.0) ** 2)) * (0.8 + 0.4 * rng.rand())
-                    s = float(np.clip(s, 7, max(8.5, min(28, isl['r'] * 0.42)))) * (1.12 if reg == 'cinder' else 1)
+                    s = float(np.clip(s, 7, max(8.5, min(28, rad * 0.42)))) * (1.12 if reg == 'cinder' else 1)
                     px_, py_ = x + rng.randn() * 2.2, y + s * 0.5 + rng.randn() * 1.5
                     for _try in range(2):
                         if stand(px_, py_, s): cand.append((py_, 'm', px_, s, reg)); last_s = s; break
@@ -714,13 +715,12 @@ class Chart:
         # currents: streamlines of a flow that bends round the land
         gh, gw = self.height.shape
         land = blur(np.clip(self.raw, 0, 1.5), 26)
-        psi = fbm(rng, (gh, gw), 260, 2) * 3.0 + land * 1.6 + np.linspace(0, 1.6, gh, dtype=np.float32)[:, None]
+        psi = fbm(rng, (gh, gw), 260, 2) * 3.0 + fbm(rng, (gh, gw), 70, 2) * 0.55 + land * 1.6 + np.linspace(0, 1.6, gh, dtype=np.float32)[:, None]
         py, px = np.gradient(psi)
-        made = 0
+        made = 0; streams = []
         for _ in range(400):
-            if made >= 9: break
+            if made >= 5: break
             x, y = 60 + rng.rand() * (W - 120), 60 + rng.rand() * (H - 120)
-            if made % 4 and made: x, y = last[0] + rng.randn() * 16, last[1] + rng.randn() * 16   # streams run in company
             if samp(self.shore, x, y) > 0.002 or self.fade_at(x, y) < 0.7: continue
             last = (x, y); pts = [(x, y)]
             for _s in range(rng.randint(30, 62)):
@@ -733,11 +733,22 @@ class Chart:
             if len(pts) < 22: continue
             p = np.array(pts, np.float32); ch = p[-1] - p[0]; cl = np.hypot(*ch) + 1e-6
             if np.abs((p[:, 0] - p[0, 0]) * ch[1] - (p[:, 1] - p[0, 1]) * ch[0]).max() < 0.13 * cl: continue   # no ruled lines at sea
-            made += 1; i = 0
-            while i < len(p) - 6:                                # a long line, lifted and resumed
-                n = rng.randint(14, 40)
-                self.pen(p[i:i + n], 1.25, 'blue', 0.7, taper=(0.5, 0.5), wob=0.8, rng=rng)
-                i += n + rng.randint(2, 6)
+            d = np.diff(p, axis=0); tu = np.abs(np.diff(np.unwrap(np.arctan2(d[:, 1], d[:, 0]))))
+            if tu.max() > 0.5: continue                          # and no corners: water turns slowly
+            if any(np.hypot(p[:, None, 0] - o[None, :, 0], p[:, None, 1] - o[None, :, 1]).min() < 70 for o in streams): continue      # nor do two streams cross
+            streams.append(p)
+            made += 1
+            nrm = np.stack([-np.gradient(p[:, 1]), np.gradient(p[:, 0])], 1); nrm /= np.hypot(nrm[:, 0], nrm[:, 1])[:, None] + 1e-6
+            lines = [p]                                          # streams run in company: one or two drawn beside the first
+            for sd in ((1,), (1, -1), (-1,), ())[rng.randint(4)]:
+                a, b_ = rng.randint(1, 6), rng.randint(3, 9)
+                lines.append((p + nrm * sd * (7 + rng.rand() * 4) * (0.8 + 0.4 * np.sin(np.linspace(0, 3.1, len(p))))[:, None])[a:len(p) - b_])
+            for q in lines:
+                i = 0
+                while i < len(q) - 6:                            # a long line, lifted and resumed
+                    n = rng.randint(14, 40)
+                    self.pen(q[i:i + n], 1.25, 'blue', 0.7, taper=(0.5, 0.5), wob=0.8, rng=rng, pool=0)
+                    i += n + rng.randint(2, 6)
             e = p[-1]; t = p[-1] - p[-4]; t = t / (np.hypot(*t) + 1e-6)   # the hooked tail shows the set of the stream
             self.pen([e, e - t * 7 + np.array([-t[1], t[0]]) * 4.5], 1.1, 'blue', 0.7, taper=(0, 0.6), wob=0.1, rng=rng, step=1.5)
         # the open sea: small wave marks, in drifts, never evenly spread
@@ -883,7 +894,7 @@ class Chart:
                 cy = y + math.sin(i * 1.05 + 0.4) * 3.5
                 for k in range(3 if i < 2 else 2 if i < 4 else 1):
                     rr = r + k * 4.2; th = np.linspace(math.radians(196 + rng.randn() * 4), math.radians(344 + rng.randn() * 4), 14)
-                    arc = np.stack([cx + rr * np.cos(th), cy + rr * np.sin(th) * 0.62], 1)
+                    arc = np.stack([cx + rr * np.cos(th), cy + rr * np.sin(th) * 0.8], 1)
                     cut = rng.randint(4, 10)
                     self.pen(arc[:cut], 0.85, 'faint', 0.62, taper=(0.3, 0.3), wob=0.22, rng=rng, pool=0)
                     self.pen(arc[cut + 1:], 0.85, 'faint', 0.62, taper=(0.3, 0.3), wob=0.22, rng=rng, pool=0)
@@ -924,7 +935,7 @@ class Chart:
         rng = seeded(self.seed, 'features'); nm = names.Namer(seeded(self.seed, 'names'))
         self.nm = nm
         for g in (self.places or {}).get('places', []): nm.used.add(g['name'].lower())
-        closed = [s for s in self.islands if s['closed'] and self.fade_at(*s['c']) > 0.6]
+        closed = [s for s in self.islands if s['closed'] and self.fade_at(*s['c']) > 0.6 and math.hypot(s['c'][0] - self.home[0], s['c'][1] - self.home[1]) > self.home_r * 2]      # nothing is invented on the home island
         byreg = lambda k: [s for s in closed if self.region_at(*s['c'])['kind'] == k]
         used = []
 
