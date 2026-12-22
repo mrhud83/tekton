@@ -17,3 +17,4 @@ roof,dry_ground_01,alternate
 fabric,hessian_380,primary; -35% sat; lift to ~205,190,165
 fabric,rough_linen,normal map only
 paving,rock_boulder_dry,no tiling paving: authored slab meshes textured with this
+olive,bark_willow,olive bark; graded to warm grey 150/134/114; wrapped round each limb in whole 0.7 m tiles

@@ -23,6 +23,8 @@ namespace Tekton
         public MeshBuilder Mesh = new MeshBuilder();
         public List<Camera> Cameras = new List<Camera>();
         public V3 Origin; public V2 SunPlanDir; public int Houses; public double SeaLevel;
+        /// Every threshold in the slice: where, facing which way, how wide, whose.
+        public List<(V3 at, V3 outward, double width, string id)> Doors = new List<(V3, V3, double, string)>();
     }
 
     public static class Town
@@ -45,15 +47,22 @@ namespace Tekton
             var doors = new List<(V3 at, V3 outward, double width, Building b)>();
             foreach (var b in slice.Around)
             {
+                // stoas, sanctuaries, agoras and large footprints are their own kinds of building, not big houses
+                var civic = Civic.Make(mb, plan, plan.Site(b), seed);
+                if (civic != null)
+                {
+                    foreach (var d in civic.Doors) { doors.Add((d.at, d.outward, d.width, b)); res.Doors.Add((d.at, d.outward, d.width, b.Id)); }
+                    continue;
+                }
                 bool gal = b == galleryHouse || Rng.For(b.Id, seed, Purpose.Structure, 77).Chance(0.15);
                 var r = House.Build(mb, plan, plan.Site(b), seed, gallery: gal);
-                foreach (var d in r.Doors) doors.Add((d.at, d.outward, d.width, b));
+                foreach (var d in r.Doors) { doors.Add((d.at, d.outward, d.width, b)); res.Doors.Add((d.at, d.outward, d.width, b.Id)); }
                 res.Houses++;
             }
             mb.Weights = p => new V3(0, 0, 0);
             // the rest of the mapped town, simplified, out to the land's edge
             foreach (var b in plan.Near(c, 450))
-                if (!slice.Around.Contains(b) && (Geo.Centroid(b.Ring) - c).Len < 450) House.Far(mb, plan, plan.Site(b), seed);
+                if (!slice.Around.Contains(b) && (Geo.Centroid(b.Ring) - c).Len < 450 && !Civic.Far(mb, plan, plan.Site(b), seed)) House.Far(mb, plan, plan.Site(b), seed);
             FarStreets(mb, plan, c, groundRadius - 6, Landscape.Town);
 
             // ---- ground and landscape ----
@@ -130,12 +139,12 @@ namespace Tekton
             var rv = Rng.For(st.Id, seed, Purpose.Vegetation);
             V2 olive = OnLine(slice.S0 + 8, -sideSign * (hw + 1.0));
             for (int t = 0; t < 12 && !Free(slice, olive, 2.0); t++) olive = olive + slice.Dir.Perp * (-sideSign * 0.8);
-            Plants.Olive(mb, new V3(olive.X, gf.Height(olive), olive.Y), rv.Range(5.5, 6.8), rv);
+            Plants.Olive(mb, new V3(olive.X, gf.Height(olive), olive.Y), rv.Range(5.5, 6.8), rv, 2.0);
             foreach (var tr in slice.Trees)
             {
                 if ((tr.At - olive).Len < 5 || !Free(slice, tr.At, 1.5) || Geo.LineDist(tr.At, st.Line, out _, out _) < hw + 0.5) continue;
                 var rt = Rng.For(tr.Id ?? $"{tr.At.X:0.0},{tr.At.Y:0.0}", seed, Purpose.Vegetation);
-                Plants.Olive(mb, new V3(tr.At.X, gf.Height(tr.At), tr.At.Y), Math.Max(3.5, Math.Min(6.5, tr.Size * 0.75)), rt);
+                Plants.Olive(mb, new V3(tr.At.X, gf.Height(tr.At), tr.At.Y), Math.Max(3.5, Math.Min(6.5, tr.Size * 0.75)), rt, (tr.At - olive).Len < 25 ? 0.6 : 0.25);
             }
             // the stall stands beyond the olive, wholly off the carriageway, facing the lane
             Geo.LineDist(olive, st.Line, out int oseg, out double ot);
@@ -176,6 +185,19 @@ namespace Tekton
             V3 Cam(double s, double side, double h) { var q = OnLine(s, side); return new V3(q.X, gf.Height(q) + h, q.Y); }
             double eye = 1.62;
             res.Cameras.Add(new Camera { Name = "street", At = Cam(slice.S0 + 2.5, -sideSign * w * 0.2, eye), Look = Cam(slice.S1, sideSign * w * 0.35, 1.4), Fov = 50 });
+            // composed like the concept: close under the gallery house, the open side and the stall opposite
+            {
+                double gs = slice.S0 + 10, face = sideSign * w / 2;
+                if (galleryHouse != null)
+                    foreach (var e in plan.Site(galleryHouse).Edges)
+                        if (e.Kind == EdgeKind.Front && e.Street == st)
+                        {
+                            var m = V2.Lerp(e.A, e.B, 0.5); double dist = Geo.LineDist(m, st.Line, out int sg, out double tt);
+                            double s0 = 0; for (int i = 0; i < sg; i++) s0 += (st.Line[i + 1] - st.Line[i]).Len;
+                            gs = s0 + tt * (st.Line[sg + 1] - st.Line[sg]).Len; face = sideSign * dist;
+                        }
+                res.Cameras.Add(new Camera { Name = "market", At = Cam(gs - 7.5, face - sideSign * 3.6, eye), Look = Cam(gs + 40, face - sideSign * 7.5, 3.2), Fov = 58 });
+            }
             // close frames for the surfaces: the lane underfoot, the stall, the jar by the nearest door
             res.Cameras.Add(new Camera { Name = "ground", At = Cam(slice.S0 + 3, sideSign * w * 0.05, eye), Look = Cam(slice.S0 + 9, -sideSign * w * 0.1, 0), Fov = 50 });
             V3 Eye(V2 p, double h) => new V3(p.X, gf.Height(p) + h, p.Y);
