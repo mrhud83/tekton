@@ -173,7 +173,7 @@ def ground(mat):
     rotations and offsets mixed by a world noise, all relief comes from the blended heights (so a
     rotated sample still lights correctly), and value and warmth drift at 3, 14 and 40 m.
     """
-    ANCHOR.setdefault("slab", (194, 181, 160)); SRC.setdefault("slab", "rock_boulder_dry")
+    ANCHOR.setdefault("slab", (188, 169, 142)); SRC.setdefault("slab", "rock_boulder_dry")
     ANCHOR.setdefault("earth", (160, 138, 112)); SRC.setdefault("earth", "baseball_playground")
     ANCHOR.setdefault("verge2", (150, 132, 110)); SRC.setdefault("verge2", "rocks_ground_06")
     ANCHOR.setdefault("gravel", (174, 152, 128)); SRC.setdefault("gravel", "rocky_trail")
@@ -227,21 +227,31 @@ def ground(mat):
     cam = g.node("ShaderNodeCameraData"); dist = (cam, "View Distance")
     vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", nz(0.045, 2.0, 14.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.52, 0.66)
     # from far off the stony patches thin out to plain earth: their stones are too small to carry there
-    vkind = mul(vkind, (g.math("SUBTRACT", 1.0, mul(sm(dist, 45.0, 120.0), 0.75)), 0))
+    vkind = (g.math("SUBTRACT", 1.0, mul((g.math("SUBTRACT", 1.0, vkind), 0), (g.math("SUBTRACT", 1.0, mul(sm(dist, 40.0, 100.0), 0.85)), 0))), 0)
     vcol = g.mix(vkind, verge, scree); v_m = fmix(vkind, verge_m, scree_m); v_h = fmix(vkind, verge_h, scree_h)
-    vmask = sm(add(Gn, mul((g.math("SUBTRACT", nz(0.9, 3.0, 7.0), 0.5), 0), 0.9)), 0.4, 0.62)
+    vmask = sm(add(Gn, mul((g.math("SUBTRACT", nz(0.9, 4.0, 7.0), 0.5), 0), 1.3)), 0.22, 0.82)
     base = g.mix(vmask, (road, "Result"), (vcol, "Result")); base_m = fmix(vmask, road_m, v_m)
+    # no kerb: where lane and verge meet, dust and dry litter lie in drifts across the join
+    band = mul(mul(Gn, (g.math("SUBTRACT", 1.0, Gn), 0)), 4.0)
+    litter = mul(mul(band, sm(nz(1.7, 4.0, 15.0), 0.42, 0.62)), 0.45)
+    base = g.mix(litter, (base, "Result"), (lin(186), lin(164), lin(122), 1))
+    drift2 = mul(mul(band, sm(nz(0.6, 3.0, 16.0), 0.4, 0.6)), 0.6)
+    base = g.mix(drift2, (base, "Result"), dust)
     # rock set in the ground, the dust drifted over its low parts and its rim
     rock = (g.math("SUBTRACT", (g.math("SUBTRACT", 1.0, R), 0), Gn, clamp=True), 0)
-    rmask = sm(add(rock, mul((g.math("SUBTRACT", nz(2.5, 3.0, 8.0), 0.5), 0), 0.3)), 0.4, 0.55)
-    drift = sm(add(B, mul((g.math("SUBTRACT", nz(3.0, 4.0, 9.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, slab_h), 0), 0.9)), 0.56, 0.72)
-    rcol = g.mix(drift, slab, dust); r_m = fmix(drift, slab_m, dust_m)
+    rmask = sm(add(rock, mul((g.math("SUBTRACT", nz(4.0, 4.0, 8.0), 0.5), 0), 0.7)), 0.38, 0.62)
+    drift = sm(add(B, mul((g.math("SUBTRACT", nz(3.0, 4.0, 9.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, slab_h), 0), 0.9)), 0.46, 0.68)
+    # standing faces are bare and weathered darker; flat tops are scuffed and sun-bleached
+    geo = g.node("ShaderNodeNewGeometry"); gs = g.node("ShaderNodeSeparateXYZ"); g.link(geo, "Normal", gs, "Vector")
+    lit = (g.math("ADD", mul(sm((gs, "Z"), 0.45, 0.95), 0.3), 0.7), 0)
+    slab_d = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(slab[0], slab[1], slab_d, 0); g.link(lit[0], lit[1], slab_d, "Scale")
+    rcol = g.mix(drift, (slab_d, 0), dust); r_m = fmix(drift, slab_m, dust_m)
     # fine grit over all the dirt: the same gravel heights at a third of the size
     fine_h = g.image(SRC["gravel"], "disp", g.uv(0.9, 1.1, (0.21, 0.47)), data=True)
     base_m = add(base_m, mul((g.math("SUBTRACT", (fine_h, "Color"), 0.5), 0), 0.014))
     col = g.mix(rmask, (base, "Result"), (rcol, "Result")); h_m = fmix(rmask, base_m, r_m)
     # a dark seam of damp dirt where the stone meets the ground
-    seam = mul(mul(rmask, (g.math("SUBTRACT", 1.0, rmask), 0)), 2.4)
+    seam = mul(mul(rmask, (g.math("SUBTRACT", 1.0, rmask), 0)), 1.0)
     col = g.mix(seam, (col, "Result"), (lin(120), lin(100), lin(80), 1))
     # value and warmth drift at three scales
     v1 = g.math("SUBTRACT", nz(0.3, 2.0, 10.0), 0.5); v2 = g.math("SUBTRACT", nz(0.07, 1.0, 11.0), 0.5); v3 = g.math("SUBTRACT", nz(0.025, 1.0, 12.0), 0.5)
