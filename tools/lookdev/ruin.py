@@ -24,7 +24,7 @@ def ground(x, y):
     z = 0.75 + hill + 0.42 * nz((x, y, 2), 0.28) + 0.16 * nz((x, y, 5), 0.8) + 0.05 * nz((x, y, 7), 2.4)
     z = z * (1 - court) + court * (0.06 * nz((x, y, 1), 0.7))
     path = math.exp(-((x + 0.25 * math.sin(y * 0.5)) / 0.75) ** 2) * S(5, -1, y); z -= 0.14 * path
-    cut = S(1.75, 1.35, abs(x)) * S(DOOR - 1.6, DOOR - 0.7, y); return z * (1 - cut) + cut * min(z, -0.05 - 0.45 * max(0, y - DOOR + 0.7))
+    cut = S(1.75, 1.35, abs(x)) * S(DOOR - 1.6, DOOR - 0.7, y); return z * (1 - cut) + cut * min(z, -0.16 - 0.56 * max(0, y - DOOR + 0.7))
 
 # ------------------------------------------------------------------ stuff
 def mossed(m, amount=1.0, wet=0.0):
@@ -39,7 +39,7 @@ def mossed(m, amount=1.0, wet=0.0):
     v = N("ShaderNodeTexNoise"); v.inputs["Scale"].default_value = 3.7; v.inputs["Detail"].default_value = 9; v.inputs["Roughness"].default_value = 0.75; L(tc.outputs["Object"], v.inputs["Vector"]); q = N("ShaderNodeMapRange"); L(v.outputs[0], q.inputs[0]); q.inputs[1].default_value, q.inputs[2].default_value, q.inputs[4].default_value = 0.61, 0.68, 0.55
     m2 = N("ShaderNodeMix"); m2.data_type = "RGBA"; L(q.outputs[0], m2.inputs["Factor"]); L(mx.outputs["Result"], m2.inputs["A"]); m2.inputs["B"].default_value = (0.26, 0.27, 0.22, 1); L(m2.outputs["Result"], b.inputs["Base Color"])
     bu = N("ShaderNodeBump"); bu.inputs["Strength"].default_value = 0.7; bu.inputs["Distance"].default_value = 0.03; mu = N("ShaderNodeMath"); mu.operation = "MULTIPLY"; L(n2.outputs[0], mu.inputs[0]); L(r.outputs[0], mu.inputs[1]); L(mu.outputs[0], bu.inputs["Height"]); L(nor, bu.inputs["Normal"]); L(bu.outputs[0], b.inputs["Normal"]); return m
-BASALT = mossed(stuff("basalt", "rock_boulder_dry", 1.7, (0.30, 0.31, 0.335), vary=0.28, bump=1.0, spec=0.3)); FLOOR = mossed(stuff("floor", "rock_boulder_dry", 1.4, (0.36, 0.36, 0.37), vary=0.35, bump=0.9), 0.8)
+BASALT = mossed(stuff("basalt", "rock_boulder_dry", 1.7, (0.30, 0.31, 0.335), vary=0.28, bump=1.0, spec=0.3)); FLOOR = mossed(stuff("floor", "rock_boulder_dry", 1.4, (0.36, 0.36, 0.37), vary=0.35, bump=0.9), 0.5)
 TURF = mossed(stuff("turfsoil", "forest_ground_04" if tex("forest_ground_04", "nor_gl") else "brown_mud_03", 2.2, (0.50, 0.46, 0.36), vary=0, bump=1.0), 1.0); DARK = stuff("deep", "rock_boulder_dry", 1.6, (0.22, 0.22, 0.23), vary=0.2, bump=1.0)
 
 def leafy(name, tints, thin=0.45):
@@ -92,7 +92,7 @@ for x, y, a, ln, r in ((-3.7, 5.4, 0.55, 2.3, 0.38), (-1.75, 4.15, 0.62, 1.2, 0.
 for s in (-1, 1):
     for i in range(9): column(B, (s * (1.42 + rng.uniform(-0.03, 0.05)), DOOR - 0.35 + i * 0.72, -1.2 - 0.42 * i), (s * 0.012, 0, 1), 4.35 + 0.30 * i + rng.uniform(-0.12, 0.10), 0.41 * rng.uniform(0.95, 1.08), mat=0 if i < 2 else 1)
 for i, (y, z, r) in enumerate(((DOOR - 0.42, 3.20, 0.46), (DOOR + 0.40, 3.24, 0.42), (DOOR + 1.15, 3.16, 0.42), (DOOR + 1.9, 3.0, 0.42), (DOOR + 2.65, 2.75, 0.42), (DOOR + 3.4, 2.45, 0.42), (DOOR + 4.1, 2.1, 0.42), (DOOR + 4.9, 1.7, 0.42), (DOOR + 5.7, 1.3, 0.42))): column(B, (-2.35 + rng.uniform(-0.1, 0.1), y, z + 0.05), (1, rng.uniform(-0.02, 0.02), 0.012), 4.7 + rng.uniform(-0.2, 0.2), r, mat=0 if i < 2 else 1)
-for i in range(16): y = DOOR - 0.75 + i * 0.36; z = -0.02 - i * 0.185; stone(B, Vector((rng.uniform(-0.05, 0.05), y, z - 0.09)), Euler((rng.uniform(-0.02, 0.02), rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03))), (1.22, 0.27, 0.13), 0 if i < 3 else 1, 0.35, 0.5)
+for i in range(16): y = DOOR - 0.75 + i * 0.36; z = -0.02 - i * 0.185; stone(B, Vector((rng.uniform(-0.05, 0.05), y, z - 0.09)), Euler((rng.uniform(-0.02, 0.02), rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03))), (1.22, 0.29, 0.15), 0 if i < 3 else 1, 0.35, 0.5)
 stone(B, Vector((0, DOOR + 6.2, -1.6)), Euler((0, 0, 0)), (2.4, 0.4, 3.2), 1)
 B.make("basalt", [BASALT, DARK])
 # the floor: the columns' own ends, laid close, worn, some sunk and some gone to grass
