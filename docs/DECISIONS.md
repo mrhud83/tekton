@@ -253,3 +253,13 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - Roofs and walls use photographed materials at true scale; at least five of each in a street.
 - A house is made of real pieces with thickness and stable ids. Breaking moves pieces; rebuilding by
   magic brings each one back to its place, because the build itself never changes.
+
+## Every house has its own need (owner, 2026-12-22)
+
+"Different houses should have different needs in your neighborhood. Medicine, lessons, food, tools, etc"
+
+- Each house has a calling: what it gives and what it is short of (`Callings.cs`, 19 callings). The needs
+  form a web, so one errand leads to the next door. The nearest doors always hold medicine, lessons,
+  food and tools.
+- No markers over doors. The calling shows in what stands about the house.
+- The player's own house has no calling yet: finding it is theirs.
