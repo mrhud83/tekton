@@ -32,7 +32,7 @@ namespace Tekton.Tests
         [Theory] [InlineData(Tall)] [InlineData(Wide)]
         public void StartsAtTheOutdoorCamera(double aspect)
         {
-            var v = Make(aspect).At(0);
+            var d = Look - Eye; var v = Make(aspect).At(0, default, null, new Free { Turn = Math.Atan2(d.X, d.Z) * 180 / Math.PI });      // the view no longer turns by itself: it is the outdoor camera when turned its way
             Assert.True((v.Eye - Eye).Len < 1e-6 && (v.Focus - Look).Len < 1e-6); Assert.Equal(48, v.Fov, 9); Assert.Equal(0, v.Drawn);
         }
 
@@ -164,6 +164,22 @@ namespace Tekton.Tests
         }
 
         static readonly Free Moved = new Free(new V2(140, -90), 35, -20, 6);
+
+        /// Going up is going straight up: the view keeps its heading and stays over the same ground, from the street to where the sheet takes it.
+        [Theory] [InlineData(Tall)] [InlineData(Wide)]
+        public void ClimbsStraightUpWithoutTurning(double aspect)
+        {
+            var z = Make(aspect); var hand = new Free { Turn = 37, Pan = new V2(120, -80) };
+            foreach (var free in new[] { default(Free), hand })
+            {
+                var low = z.At(0, default, null, free); double tilt = low.Tilt;
+                for (int i = 1; i <= 400; i++)
+                {
+                    var v = z.At(i / 400.0, default, null, free); Assert.Equal(low.Heading, v.Heading, 9); Assert.True(v.Tilt >= tilt - 1e-9, $"tilt eases one way only, at z {i / 400.0}"); tilt = v.Tilt;
+                    if (v.Drawn <= 0) { Assert.Equal(low.Focus.X, v.Focus.X, 6); Assert.Equal(low.Focus.Z, v.Focus.Z, 6); }
+                }
+            }
+        }
 
         [Theory] [InlineData(Tall)] [InlineData(Wide)]
         public void OpensOverHomeWithTheHorizonInSight(double aspect)

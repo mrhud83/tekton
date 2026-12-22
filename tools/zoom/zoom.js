@@ -30,10 +30,10 @@
       v.told = clamp(0, 1, Math.log(A / (this.island * 0.95)) / Math.log(end * 0.94 / (this.island * 0.95)));
       v.fov = this.fov0 + (24 - this.fov0) * ease(1200, 13000, A);
       const hold = Math.atan(1 / this.c.shear) * Deg; v.tilt = this.tilt0 + (hold - this.tilt0) * ease(100, 5000, A) + (90 - hold) * sheet;
-      let turn = -this.heading0; while (turn > 180) turn -= 360; while (turn < -180) turn += 360; v.heading = this.heading0 + turn * ease(60, 7000, A);
-      const k1 = ease(3000, 30000, A), k2 = this.sheetward(A), l = this.look, m = this.c.mid, hand = this.hand(A);
-      if (free) { v.heading += free.turn * hand; v.tilt = Math.max(Math.min(v.tilt, Lowest), Math.min(Math.max(v.tilt, Highest), v.tilt + free.lean * hand)); }
-      v.focus = [l[0] + (m[0] - l[0]) * k1 + (this.rest[0] - m[0]) * k2, l[1] * (1 - ease(100, 6000, A)), l[2] + (m[1] - l[2]) * k1 + (this.rest[1] - m[1]) * k2];
+      v.heading = 0;      // north, at every height: the view never turns by itself, only a hand turns it
+      const k2 = this.sheetward(A), l = this.look, hand = this.hand(A);
+      if (free) { v.heading += free.turn; v.tilt = Math.max(Math.min(v.tilt, Lowest), Math.min(Math.max(v.tilt, Highest), v.tilt + free.lean * hand)); }
+      v.focus = [l[0] + (this.rest[0] - l[0]) * k2, l[1] * (1 - ease(100, 6000, A)), l[2] + (this.rest[1] - l[2]) * k2];      // straight up over the place below; only at the very top does the sheet draw the view to its own middle
       if (pan) { v.focus[0] += pan[0] * k2; v.focus[2] += pan[1] * k2; }   // a drag on the chart, let go again on the way home
       if (free) { v.focus[0] += free.pan[0] * (1 - k2); v.focus[2] += free.pan[1] * (1 - k2); v.focus[1] += free.rise * hand; }
       v.distance = A / this.small / (2 * Math.tan(v.fov / 2 / Deg));

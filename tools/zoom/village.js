@@ -13,11 +13,17 @@ window.VILLAGE = (meta, G, sample, roofs) => {
   const soften = (c, d) => { const o = canvas(c.canvas.width); o.filter = `blur(${d}px)`; o.drawImage(c.canvas, 0, 0); return o; };      // once over the whole sheet: a blur for every stroke takes minutes
   const frame = (n, half) => { const k = n / (2 * half), g = G[2]; return { n, half, k, X: x => (x - g.x + half) * k, Y: y => (g.y + half - y) * k, px: i => g.x - half + (i + 0.5) / k, py: j => g.y + half - (j + 0.5) / k }; };
   const poly = (c, F, r, close) => { c.beginPath(); r.forEach((p, i) => i ? c.lineTo(F.X(p[0]), F.Y(p[1])) : c.moveTo(F.X(p[0]), F.Y(p[1]))); if (close) c.closePath(); };
-  const V = frame(2048, G[2].half), C = frame(1536, 1650), R0 = meta.buildings.map(b => b[1]);
+  const V = frame(2048, G[2].half), C = frame(1536, 1650), AIR = window.TEKTON_AIR || { holdings: [] }, fields = AIR.holdings.filter(h => h.kind === 'field' && h.ring);
+  // Which mapped houses stand, and how much village is at a place, is the core's to say (Village.Here and Village.Stands, by way of the air bake).
+  const hash = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, VH = AIR.village, am = AIR.mid || [0, 0];
+  const here = (x, y) => { if (!VH) return 1; const n = VH.n, fx = clamp(0, n - 1.001, (x + VH.half) / (2 * VH.half) * (n - 1)), fy = clamp(0, n - 1.001, (VH.half - y) / (2 * VH.half) * (n - 1)), i = fx | 0, j = fy | 0, a = fx - i, b = fy - j, h = VH.here; return ((h[j * n + i] * (1 - a) + h[j * n + i + 1] * a) * (1 - b) + (h[(j + 1) * n + i] * (1 - a) + h[(j + 1) * n + i + 1] * a) * b) / 99; };
+  const inside = (x, y) => (here(x, y) - 0.25) * 200, keep = meta.buildings.map((b, id) => !AIR.houses || AIR.houses[id] !== 0);
+  for (const f of fields) f.ring = f.ring.map(q => [q[0] + am[0], q[1] + am[1]]);
+  roofs = roofs.filter((r, i) => keep[i]); const R0 = roofs;
   const evenly = (l, d) => { const o = [l[0]]; let left = d; for (let i = 0; i + 1 < l.length; i++) { const [a, b] = [l[i], l[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); let s = left; for (; s < L; s += d) o.push([a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L]); left = s - L; } o.push(l[l.length - 1]); return o; };
 
   // ---------- what is taken: roofs, and the worn middle of the lanes, a metre to the pixel ----------
-  const T = frame(1024, G[2].half), taken = (() => { const c = canvas(T.n); c.fillStyle = c.strokeStyle = '#f00'; c.lineWidth = 1.6; for (const r of roofs) { poly(c, T, r, true); c.fill(); c.stroke(); } c.globalCompositeOperation = 'lighter'; c.strokeStyle = '#0f0'; for (const [w, l] of meta.lanes) { c.lineWidth = Math.min(w, 5) * 0.8; poly(c, T, l); c.stroke(); } return c.getImageData(0, 0, T.n, T.n).data; })();
+  const T = frame(1024, G[2].half), taken = (() => { const c = canvas(T.n); c.fillStyle = c.strokeStyle = '#f00'; c.lineWidth = 1.6; for (const r of roofs) { poly(c, T, r, true); c.fill(); c.stroke(); } for (const f of fields) { poly(c, T, f.ring, true); c.fill(); } c.globalCompositeOperation = 'lighter'; c.strokeStyle = '#0f0'; for (const [w, l] of meta.lanes) { c.lineWidth = Math.min(w, 5) * 0.8; poly(c, T, l); c.stroke(); } return c.getImageData(0, 0, T.n, T.n).data; })();
   const free = (x, y, r, lanes = true) => { const i = Math.round(T.X(x)), j = Math.round(T.Y(y)), m = Math.ceil(r * T.k); for (let b = -m; b <= m; b++) for (let a = -m; a <= m; a++) { if (a * a + b * b > m * m) continue; const u = i + a, v = j + b; if (u < 0 || v < 0 || u >= T.n || v >= T.n) continue; const q = (v * T.n + u) * 4; if (taken[q] > 40 || lanes && taken[q + 1] > 40) return false; } return true; };
 
   // ---------- how far each place of the country lies from the nearest roof, and how steep it is ----------
@@ -80,7 +86,7 @@ window.VILLAGE = (meta, G, sample, roofs) => {
   // lanes: feet wander inside the mapped width, two ways part and meet on the wide ones, and little-used ones grow over
   worn.globalCompositeOperation = 'lighter';
   meta.lanes.forEach(([w, l], id) => { const p = evenly(l, 3.2), slack = Math.max(0.3, w / 2 - 2), busy = clamp(0.30, 1, 0.30 + w / 15 + 0.22 * wander(l[0][0], l[0][1], 300, 1)); for (const sd of w > 8 ? [-1, 1] : [0]) for (let i = 0; i + 1 < p.length; i++) { const o = q => { const a = p[Math.max(0, q - 1)], b = p[Math.min(p.length - 1, q + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, s = wander(p[q][0], p[q][1], 46, id % 7) * slack * 0.55 + sd * slack * 0.42 * (0.5 + 0.8 * wander(p[q][0], p[q][1], 85, 3 + id % 4)); return [p[q][0] - (b[1] - a[1]) / L * s, p[q][1] + (b[0] - a[0]) / L * s]; };
-      const [x, y] = p[i], k = busy * (0.62 + 0.55 * wander(x, y, 38, 5 + (sd > 0 ? 1 : 0))) * (sd ? 0.75 : 1); if (k < 0.06) continue; worn.strokeStyle = `rgba(230,0,0,${clamp(0, 0.95, k)})`; worn.lineWidth = Math.max(0.7, Math.min(w, 6) * (0.36 + 0.20 * wander(x, y, 24, 2))) * V.k; poly(worn, V, [o(i), o(i + 1)]); worn.stroke(); } });
+      const [x, y] = p[i], k = busy * (0.62 + 0.55 * wander(x, y, 38, 5 + (sd > 0 ? 1 : 0))) * (sd ? 0.75 : 1) * (0.20 + 0.80 * step(-50, 25, inside(x, y))); if (k < 0.06) continue; worn.strokeStyle = `rgba(230,0,0,${clamp(0, 0.95, k)})`; worn.lineWidth = Math.max(0.7, Math.min(w, 7) * (0.46 + 0.24 * wander(x, y, 24, 2)) * (0.42 + 0.58 * step(-50, 15, inside(x, y)))) * V.k; poly(worn, V, [o(i), o(i + 1)]); worn.stroke(); } });
   const lanePts = new Map(), LK = 12; for (const [, l] of meta.lanes) for (const p of evenly(l, 3)) { const k = Math.floor(p[0] / LK) * 4099 + Math.floor(p[1] / LK); lanePts.has(k) ? lanePts.get(k).push(p) : lanePts.set(k, [p]); }
   const laneNear = (x, y) => { let b = null; for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) for (const p of lanePts.get((Math.floor(x / LK) + u) * 4099 + Math.floor(y / LK) + v) || []) { const d = Math.hypot(p[0] - x, p[1] - y); if (!b || d < b[0]) b = [d, p]; } return b; };
   const plots = [], plot = (P, w, h) => {
@@ -88,6 +94,13 @@ window.VILLAGE = (meta, G, sample, roofs) => {
       beds.fillStyle = '#c00'; poly(beds, V, c, true); beds.fill(); const across = rnd() < 0.5, m = across ? w : h, gap = 1.35 + rnd() * 0.6, skew = bell() * 0.25; for (let q = 0.6; q < m - 0.4; q += gap * (0.85 + 0.3 * rnd())) { if (rnd() < 0.12) continue; const g = 130 + 125 * rnd(); beds.strokeStyle = `rgb(190,${g | 0},0)`; beds.lineWidth = (0.75 + 0.4 * rnd()) * V.k; const e = across ? [P(q - w / 2, 0.5), P(q - w / 2 + skew * h, h - 0.5)] : [P(-w / 2 + 0.5, q), P(w / 2 - 0.5, q + skew * 2)]; poly(beds, V, e); beds.stroke(); }
       for (const [u0, v0, u1, v1] of [[-w / 2, h, w / 2, h], [-w / 2, 0.5, -w / 2, h], [w / 2, 0.5, w / 2, h]]) if (rnd() < 0.5) for (let e = 0; e < 1; e += 0.55 / Math.max(2, Math.hypot(u1 - u0, v1 - v0)) * (1.6 + rnd() * 2.2)) { const p = P(u0 + (u1 - u0) * e + bell() * 0.35, v0 + (v1 - v0) * e + 0.5 + bell() * 0.35); if (rnd() < 0.8 && free(...p, 0.5)) trees.push([p[0], p[1], 0.38 + rnd() * 0.5, 0]); }
       return true; };
+  // the holdings' own fields (Holdings, by way of the air bake), so the sky and the street agree where the barley stands: each its own crop,
+  // rows a little astray, some fallow, some stubble, some just dug
+  fields.forEach((f, i) => { const r = hash(i * 3 + 1), kind = r < 0.16 ? 0 : r < 0.36 ? 1 : r < 0.62 ? 2 : 3; if (!kind) return; const crop = kind === 1 ? 14 : kind === 2 ? 60 + 60 * hash(i * 7) : 160 + 90 * hash(i * 5);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const q of f.ring) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } const a = hash(i * 11) * 3.1416, ca = Math.cos(a), sa = Math.sin(a), R = Math.hypot(x1 - x0, y1 - y0) / 2 + 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, gap = 1.3 + 1.3 * hash(i * 13);
+    beds.save(); poly(beds, V, f.ring.map(q => [q[0] + bell() * 0.35, q[1] + bell() * 0.35]), true); beds.clip(); beds.fillStyle = `rgb(${170 + 60 * hash(i * 17) | 0},${crop * 0.55 | 0},0)`; beds.fillRect(V.X(x0 - 2), V.Y(y1 + 2), (x1 - x0 + 4) * V.k, (y1 - y0 + 4) * V.k);
+    for (let u = -R; u < R; u += gap * (0.8 + 0.4 * rnd())) { if (rnd() < 0.08) continue; beds.strokeStyle = `rgb(200,${clamp(0, 255, crop * (0.8 + 0.4 * rnd())) | 0},0)`; beds.lineWidth = gap * (0.45 + 0.25 * rnd()) * V.k; const b = bell() * 0.04; poly(beds, V, [[cx + ca * u - sa * -R, cy + sa * u + ca * -R], [cx + ca * (u + b * R) - sa * R, cy + sa * (u + b * R) + ca * R]]); beds.stroke(); }
+    beds.restore(); });
   for (const r of R0) {
     let a2 = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; a2 += a[0] * b[1] - b[0] * a[1]; } const turn = a2 > 0 ? 1 : -1, sides = r.map((a, i) => { const b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return { a, b, L, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], o: [(b[1] - a[1]) / (L || 1) * turn, -(b[0] - a[0]) / (L || 1) * turn] }; }).filter(s => s.L > 2.2); if (!sides.length) continue;
     // a door: the side nearest a lane, its step worn bare, and the way feet take from it
@@ -104,9 +117,45 @@ window.VILLAGE = (meta, G, sample, roofs) => {
   // trees stand in the back yards and on open corners, a few together, most yards with none
   for (let t = 0; t < 30000; t++) { const x = mid[0] + (rnd() * 2 - 1) * 400, y = mid[1] + (rnd() * 2 - 1) * 400, m = wander(x, y, 54, 4) * 0.8 + 0.7 * wander(x, y, 230, 0); if (m < 0.30 || rnd() > step(0.28, 0.85, m)) continue; const s = rnd() < 0.5 ? 0.8 + rnd() * 0.9 : 2.0 + rnd() * 2.3; if (free(x, y, s * 0.8 + 0.3) && far(x, y) < 40 && plots.every(o => Math.hypot(o[0] - x, o[1] - y) > o[2] * 0.8) && !stand.some(o => Math.hypot(o[0] - x, o[1] - y) < (o[2] + s) * 0.62)) { stand.push([x, y, s]); trees.push([x, y, s, 1]); } }
 
-  // ---------- shade, toward the south-east, as long as things are tall ----------
-  const cast = (c, F) => { c.fillStyle = '#0f0'; const h = 3.4, N = 6; for (const r of roofs) for (let i = 1; i <= N; i++) { const s = h * i / N; poly(c, F, r.map(p => [p[0] + s * 0.95, p[1] - s * 0.78]), true); c.fill(); } for (const [x, y, s] of trees) { c.beginPath(); c.ellipse(F.X(x + s * 0.95), F.Y(y - s * 0.78), s * 1.25 * F.k, s * 0.92 * F.k, 0.68, 0, 6.3); c.fill(); } };
-  cast(shade, V); const wide = canvas(n); wide.fillStyle = '#0f0'; for (const [x, y, s] of trees) { wide.beginPath(); wide.ellipse(C.X(x + s * 0.95), C.Y(y - s * 0.78), s * 1.25 * C.k, s * 0.95 * C.k, 0.68, 0, 6.3); wide.fill(); } const wd = wide.getImageData(0, 0, n, n).data; for (let k = 0; k < n * n; k++) { wet[k * 4 + 2] = wd[k * 4 + 1]; wet[k * 4 + 3] = 255; }
-  const m = new Uint8Array(V.n * V.n * 4), a = soften(worn, 1.8).getImageData(0, 0, V.n, V.n).data, b = soften(shade, 1.3).getImageData(0, 0, V.n, V.n).data, c = soften(beds, 0.8).getImageData(0, 0, V.n, V.n).data; for (let k = 0; k < m.length; k += 4) { m[k] = a[k]; m[k + 1] = b[k + 1]; m[k + 2] = c[k]; m[k + 3] = c[k + 1]; }
-  return { mask: [V.n, m], land: [n, land], wet: [n, wet], country: [mid[0], mid[1], C.half], trees: trees.filter(([x, y]) => at(x, y) > 1.2).map(([x, y, s, k]) => [x, y, s, k, at(x, y), rnd()]) };
+  // ---------- the dimness close under walls and leaves: it is there whatever the hour, so it alone is kept in the ground's own picture ----------
+  shade.strokeStyle = shade.fillStyle = '#0f0'; shade.lineWidth = 2.4 * V.k; for (const r of roofs) { poly(shade, V, r, true); shade.fill(); shade.stroke(); } shade.globalAlpha = 0.7; for (const [x, y, s] of trees) { shade.beginPath(); shade.arc(V.X(x), V.Y(y), s * 0.8 * V.k, 0, 6.3); shade.fill(); }
+  const wide = canvas(n); wide.fillStyle = '#0f0'; wide.globalAlpha = 0.6; for (const [x, y, s] of trees) { wide.beginPath(); wide.arc(C.X(x), C.Y(y), Math.max(1, s * 0.9 * C.k), 0, 6.3); wide.fill(); } const wd = wide.getImageData(0, 0, n, n).data; for (let k = 0; k < n * n; k++) { wet[k * 4 + 2] = wd[k * 4 + 1]; wet[k * 4 + 3] = Math.min(255, away[k] / 1.5); }
+  const m = new Uint8Array(V.n * V.n * 4), a = soften(worn, 1.8).getImageData(0, 0, V.n, V.n).data, b = soften(shade, 2.6).getImageData(0, 0, V.n, V.n).data, c = soften(beds, 0.8).getImageData(0, 0, V.n, V.n).data; for (let k = 0; k < m.length; k += 4) { m[k] = a[k]; m[k + 1] = b[k + 1]; m[k + 2] = c[k]; m[k + 3] = c[k + 1]; }
+  return { keep, inside, fields, mask: [V.n, m], land: [n, land], wet: [n, wet], country: [mid[0], mid[1], C.half], trees: trees.filter(([x, y]) => at(x, y) > 1.2).map(([x, y, s, k]) => [x, y, s, k, at(x, y), rnd()]) };
+};
+
+// ---------- the village as the sky sees it ----------
+// The generator's own far houses (Tekton.Cli air, data/air.js): every mapped building as House.Far or Civic.Far makes it,
+// so the air and the street agree about the same house. With them go trees and scrub, the yards' ricks and wood stacks.
+// One mesh, cut in 130 m tiles so a view draws only what it sees; houses the street level has in full lie in a tile of their own.
+window.VILLAGE_AIR = async (gl, opt) => {
+  'use strict'; const { meta, G, sample, VG, count } = opt;
+  const A = window.TEKTON_AIR, NEAR = window.TEKTON_NEAR, full = new Set(NEAR ? NEAR.full : []), door = NEAR ? NEAR.door : [1e9, 1e9], T = 130, mid = A.mid;
+  const raw = Uint8Array.from(atob(A.gz), c => c.charCodeAt(0)), b = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), D = {}; let o = 0;
+  for (const [k, t, n] of A.arrays) { const w = +t.replace(/\D/g, '') / 8, a = new ({ int16: Int16Array, uint16: Uint16Array, int8: Int8Array, uint8: Uint8Array, int32: Int32Array }[t])(n); let v = 0; for (let i = 0; i < n; i++) { let d = 0; for (let q = 0; q < w; q++) d |= b[o + q * n + i] << (8 * q); v += d; a[i] = v; } o += w * n; D[k] = a; }
+  const R = i => { const x = Math.sin(i * 91.7 + 4.1) * 43758.5; return x - Math.floor(x); };
+  // what is added to the generator's houses: [x, height, z] in metres, facing, [u, v, seed, kind], weights, material
+  const more = { p: [], n: [], u: [], w: [], m: [], tile: [], tri: [] }, LEAF = 15;
+  const put = (p, n, u, w, m) => { more.p.push(p[0], p[1], p[2]); more.n.push(n[0], n[1], n[2]); more.u.push(u[0], u[1], u[2], u[3]); more.w.push(w[0], w[1], w[2]); more.m.push(m); return more.m.length - 1; };
+  const tileOf = (x, z, near) => near ? 'n' : Math.floor(x / T) + ',' + Math.floor(z / T);
+  // trees and scrub: a few uneven lumps of leaf each, no two alike
+  VG.trees.forEach(([x, y, s, kind, g, r], id) => { const key = tileOf(x, y, Math.hypot(x - door[0], y - door[1]) < 61), lumps = s < 1 ? 1 : s < 2 ? 2 : 3 + (r * 2 | 0), hi = s < 1 ? 0.55 : 0.95 + 0.4 * r;
+    for (let l = 0; l < lumps; l++) { const a = 6.283 * R(id * 3 + l * 7), q = l ? s * (0.35 + 0.4 * R(id * 5 + l)) : 0, z = l ? s * (0.62 + 0.28 * R(id * 11 + l)) : s, C0 = [x + Math.cos(a) * q, g + z * hi * (l ? 0.7 + 0.5 * R(id + l * 9) : 0.85), y + Math.sin(a) * q], U = s < 1 ? 6 : 8, V_ = s < 1 ? 3 : 4, first = more.m.length;
+      for (let j = 0; j <= V_; j++) for (let i = 0; i < U; i++) { const u = 6.283 * (i + 0.5 * (j & 1)) / U, v = j / V_ * 2.35, k = z * (0.80 + 0.42 * R(id * 19 + l * 31 + (j ? i * 5 + j * 3 : 0))), n = [Math.sin(v) * Math.cos(u), Math.cos(v), Math.sin(v) * Math.sin(u)]; put([C0[0] + n[0] * k, C0[1] + n[1] * k * hi, C0[2] + n[2] * k], n, [0, 0, (id * 37 + l) % 30000, kind], [r, 1 - j / V_, 0], LEAF); }
+      for (let j = 0; j < V_; j++) for (let i = 0; i < U; i++) { const a0 = first + j * U + i, a1 = first + j * U + (i + 1) % U, b0 = a0 + U, b1 = a1 + U; if (j) more.tri.push(a0, a1, b1); more.tri.push(a0, b1, b0); for (let t = 0; t < (j ? 2 : 1); t++) more.tile.push(key); } } });
+
+  const n0 = D.x.length, n = n0 + more.m.length, P = new Float32Array(n * 4), N = new Int8Array(n * 4), U = new Int16Array(n * 4), W = new Uint8Array(n * 4);
+  for (let i = 0; i < n0; i++) { const k = i * 4; P[k] = mid[0] + D.x[i] * A.scale.xz; P[k + 1] = D.y[i] * A.scale.y - A.scale.yLift; P[k + 2] = mid[1] + D.z[i] * A.scale.xz; P[k + 3] = D.mat[i]; N[k] = D.nx[i]; N[k + 1] = D.ny[i]; N[k + 2] = D.nz[i]; U[k] = D.u[i]; U[k + 1] = D.v[i]; U[k + 2] = D.id[i] % 30000; W[k] = D.w0[i]; W[k + 1] = D.w1[i]; W[k + 2] = D.w2[i]; }
+  for (let i = 0; i < more.m.length; i++) { const k = (n0 + i) * 4, q = i * 3; P[k] = more.p[q]; P[k + 1] = more.p[q + 1]; P[k + 2] = more.p[q + 2]; P[k + 3] = more.m[i]; for (let a = 0; a < 3; a++) { N[k + a] = more.n[q + a] * 127; W[k + a] = more.w[q + a] * 255; } for (let a = 0; a < 4; a++) U[k + a] = more.u[i * 4 + a]; }
+  // tiles: each triangle goes with its building, by the middle of that building's outline
+  const home = meta.buildings.map(([, r], id) => { let x = 0, z = 0; for (const q of r) { x += q[0]; z += q[1]; } return tileOf(x / r.length, z / r.length, full.has(id)); });
+  const bins = new Map(), bin = k => { let q = bins.get(k); if (!q) bins.set(k, q = { near: k === 'n', tris: [], box: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9] }); return q; };
+  for (let t = 0; t < D.tri.length; t += 3) if (VG.keep[D.id[D.tri[t]]]) bin(home[D.id[D.tri[t]]] || '0,0').tris.push(D.tri[t], D.tri[t + 1], D.tri[t + 2]);
+  for (let t = 0; t < more.tri.length; t += 3) bin(more.tile[t / 3]).tris.push(n0 + more.tri[t], n0 + more.tri[t + 1], n0 + more.tri[t + 2]);
+  let total = 0; for (const q of bins.values()) total += q.tris.length; const I = new Uint32Array(total), tiles = []; o = 0;
+  for (const q of bins.values()) { const from = o; for (const i of q.tris) { I[o++] = i; const k = i * 4, x = P[k], y = P[k + 1], z = P[k + 2]; q.box[0] = Math.min(q.box[0], x); q.box[1] = Math.min(q.box[1], y); q.box[2] = Math.min(q.box[2], z); q.box[3] = Math.max(q.box[3], x); q.box[4] = Math.max(q.box[4], y); q.box[5] = Math.max(q.box[5], z); } tiles.push({ from, count: o - from, box: q.box, near: q.near }); }
+  const v = gl.createVertexArray(); gl.bindVertexArray(v);
+  [[P, gl.FLOAT, false], [N, gl.BYTE, true], [U, gl.SHORT, false], [W, gl.UNSIGNED_BYTE, true]].forEach(([d, type, norm], i) => { const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, type, norm, 0, 0); });
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW); gl.bindVertexArray(null); if (count) count(P.byteLength + N.byteLength + U.byteLength + W.byteLength + I.byteLength);
+  return { v, count: total, tiles, at: [0, 0, 0, 1], draw: (from, k) => { gl.drawElements(gl.TRIANGLES, k, gl.UNSIGNED_INT, from * 4); }, air: A, made: { houses: (total - more.tri.length) / 3, more: more.tri.length / 3 } };
 };

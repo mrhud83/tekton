@@ -37,11 +37,11 @@ window.STREET = (gl, h) => {
   const shadeMap = (name, n) => { texture(name, n, n, null, { fmt: [gl.DEPTH_COMPONENT16, gl.DEPTH_COMPONENT, gl.UNSIGNED_SHORT], mip: false, mem: 2 }); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, h.units[name].t, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.viewport(0, 0, n, n); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); return f; };
   const N = 2048, NF = 1536, fb = { F: shadeMap('uShadeF', NF), N: shadeMap('uShadeN', N) }; Pn.shade = program(S.shadeV, S.shadeF);
   const cast = (f, m, list, n) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, n, n); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(Pn.shade.p); gl.uniformMatrix4fv(Pn.shade.u.uView, false, m); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2); for (const [vao, where_, go] of list) { gl.uniform4fv(Pn.shade.u.uAt, where_); gl.bindVertexArray(vao); go(); } gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
-  const far = [houses.v, [0, 0, 0, 1], () => gl.drawArrays(gl.TRIANGLES, 0, houses.count)];
+  const far = [houses.v, houses.at, () => houses.draw(0, houses.count)];
   // when the sun or the moon has moved a third of a degree the two maps are drawn again; otherwise they cost nothing
   let full = false; me.relight = dir => {
     const moved = dot(sun, dir) < .999983, first = me.ready && !full; if (!moved && !first) return; if (moved) { sun = unit(dir); me.litF = ortho([D[0], NEAR.base, D[1]], 420, 900); me.litN = ortho([D[0], NEAR.base + 3, D[1]], 66, 160); gl.disable(gl.BLEND); cast(fb.F, me.litF.draw, [far], NF); }
-    if (me.ready) { full = true; cast(fb.N, me.litN.draw, [[mesh.v, at, () => gl.drawElements(gl.TRIANGLES, NEAR.tris * 3, gl.UNSIGNED_INT, 0)], [houses.v, [0, 0, 0, 1], () => houses.tiles.forEach(t => { if (!t.near) gl.drawArrays(gl.TRIANGLES, t.from, t.count); })]], N); } gl.bindVertexArray(null); };
+    if (me.ready) { full = true; cast(fb.N, me.litN.draw, [[mesh.v, at, () => gl.drawElements(gl.TRIANGLES, NEAR.tris * 3, gl.UNSIGNED_INT, 0)], [houses.v, houses.at, () => houses.tiles.forEach(t => { if (!t.near) houses.draw(t.from, t.count); })]], N); } gl.bindVertexArray(null); };
 
   // ---------- what comes over the wire ----------
   const unzip = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
