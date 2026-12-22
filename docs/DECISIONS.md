@@ -191,3 +191,17 @@ challenge others. a mixture of exciting games and more mindful challenges".
 - No repeated pieces in sight of each other. Judge by turning a full circle at the doorstep.
 - The chart follows the craft of the classic pen-and-ink fantasy-book map, with our own coasts, names
   and lettering. Destinations stay easy to move, rename or swap.
+
+## Humble island style, true fog, all about mystery (owner, 2026-12-22)
+
+The owner: "humble origins, do not feel stuck to the greek look"; "this should be all about vibes and
+mystery and magic in the air"; "nothing fake. everything ultra real"; "capture the way fog really works
+and how it interacts with light"; "must also have different weather patterns and times of day of course.
+do not reuse previous UI. this should feel like it's straight out of Wizard of Earthsea. Organic,
+humble, but full of potential and magic".
+
+- The Greek manner is no longer a rule. We build our own island style: low rough stone, thatch and
+  turf, driftwood, net sheds, smoke and moss.
+- Fog takes light and shadow: it lies low, glows towards the sun, and walls and trees cast shadows in it.
+- Later: dawn, noon, dusk, lamplit night, rain, storm and still fog, following real local time and
+  weather. Any interface is designed fresh and nearly invisible; nothing from the earlier UI is reused.
