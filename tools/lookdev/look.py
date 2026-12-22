@@ -174,7 +174,7 @@ def wall(mat):
 
     # ---- mortar bed: earthy lime mud, pitted
     grit = g.world_noise(23.0, 4.0)
-    bed = g.mix((grit, "Fac"), (lin(112), lin(96), lin(76), 1), (lin(156), lin(138), lin(112), 1))
+    bed = g.mix((grit, "Fac"), (lin(92), lin(78), lin(62), 1), (lin(136), lin(120), lin(98), 1))
 
     # ---- stones: one rock scan, each stone with its own value and warmth
     _, rock = g.graded("masonry", uv_st)
@@ -190,7 +190,7 @@ def wall(mat):
     # ---- ground stain: an ochre wash that climbs the wall unevenly, and darker dust at the very foot
     climb = g.world_noise(1.1, 3.0); cl0 = g.math("MULTIPLY", (climb, "Fac"), 1.3); cl = g.math("ADD", (cl0, 0), 0.35)
     gg = g.math("POWER", (w, "Green"), 1.7); och = g.math("MULTIPLY", (gg, 0), (cl, 0)); och2 = _ramp(g, (och, 0), 0.12, 0.95)
-    less = g.math("MULTIPLY", (stone_m, 0), -0.45); less2 = g.math("ADD", (less, 0), 0.95)
+    less = g.math("MULTIPLY", (bed_m, 0), -0.55); less2 = g.math("ADD", (less, 0), 0.95)
     och3 = g.math("MULTIPLY", (och2, 0), (less2, 0))
     stained = g.mix((och3, 0), (base, "Result"), (lin(184), lin(140), lin(90), 1))
     # the deepest of it in the last metre above the ground

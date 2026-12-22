@@ -97,7 +97,7 @@ namespace Tekton
                 double g1 = (footH + wear * 0.5 + n * 0.9 + n2 * 0.3 + n3 * 0.16 - above) / 0.35;
                 double patch = noise.At3(p.X * 0.33 + 17, p.Y * 0.45, p.Z * 0.33 - 9) * 0.8 + noise.At3(p.X * 1.1, p.Y * 1.4 + 5, p.Z * 1.1) * 0.42 + n2 * 0.1;
                 double th = 0.95 - 0.2 * wear + 0.06 * Clamp01(above / 4);
-                return 0.5 + 0.5 * Math.Max(g1, (patch + n3 * 0.05 - th) * 7);
+                return 0.5 + 0.5 * Math.Max(g1, (patch + n3 * 0.05 - th) * 14);
             };
             // dirt and ochre wash rising from the ground, with a wandering top
             Func<V3, double> dirt = p => Clamp01((1.9 + (noise.At3(p.X * 0.55 + 40, 3, p.Z * 0.55) - 0.5) * 2.2 - Above(p)) / 1.9);
@@ -611,7 +611,7 @@ namespace Tekton
                         pv += (nz.At(pu * 1.3, course * 7.31) - 0.5) * 0.08 + (nz.At(pu * 0.35 + 9, 0.5) - 0.5) * 0.16;
                         double off = rim ? bed : bed + hgt * jr.Range(0.7, 1.15) + tu * (s - 0.5) * 2 + tv * (t - 0.5) * 2;
                         var p = f.Pt(Math.Max(0, Math.Min(L, pu)), pv, off);
-                        part.P.Add(p); part.N.Add(V3.Plan(f.E.Out, 0)); part.UV.Add(new V2(f.UvU + pu + tint * 3.1, pv + tint * 1.7)); part.W.Add(new V3(1, dirt(p), tint));
+                        part.P.Add(p); part.N.Add(V3.Plan(f.E.Out, 0)); part.UV.Add(new V2(f.UvU + pu + tint * 3.1, pv + tint * 1.7)); part.W.Add(new V3(rim ? 0.5 : 1, dirt(p), tint));   // the rim is mortar, so every stone gets a dark joint
                     }
                 for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++)
                     {
@@ -778,18 +778,18 @@ namespace Tekton
             for (int k = 0; k < nj; k++)
             {
                 double u = u0 + len * k / (nj - 1) + r.Range(-0.04, 0.04), over = r.Range(0.1, 0.28);
-                Beam(mb, Mat.Timber, P(u, deckY - 0.16, -0.35), P(u + r.Range(-0.03, 0.03), deckY - 0.16 - r.Range(0, 0.025), proj + over), up, 0.13, 0.11, r, 0.014);
+                Beam(mb, Mat.Timber, P(u, deckY - 0.16, -0.35), P(u + r.Range(-0.03, 0.03), deckY - 0.17 - r.Range(0, 0.025), proj + over), up, 0.145, 0.125, r, 0.016);
                 if (k % 2 == 0) Beam(mb, Mat.Timber, P(u, deckY - 1.2, 0.04), P(u, deckY - 0.3, proj * 0.72), along, 0.075, 0.075, r, 0.01);
             }
             // the bearer along the front, under the joist ends
-            Beam(mb, Mat.Timber, P(u0 - 0.35, deckY - 0.4, proj - 0.05), P(u0 + len + 0.35, deckY - 0.4, proj - 0.05), outward, 0.11, 0.12, r, 0.014);
+            Beam(mb, Mat.Timber, P(u0 - 0.35, deckY - 0.44, proj - 0.05), P(u0 + len + 0.35, deckY - 0.44, proj - 0.05), outward, 0.125, 0.135, r, 0.016);
             for (double out_ = 0.08; out_ < proj; out_ += 0.2)
                 mb.Box(Mat.Timber, P(u0 + len / 2, deckY + 0.02, out_), along, up, outward, len / 2 + 0.06, 0.028, 0.092);
             int nposts = Math.Max(2, (int)Math.Round(len / 1.6)) + 1; double postTop = eave - 0.1;
             for (int k = 0; k < nposts; k++)
             {
                 double u = u0 + len * k / (nposts - 1);
-                Beam(mb, Mat.Timber, P(u, deckY + 0.04, proj - 0.1), P(u + r.Range(-0.02, 0.02), postTop, proj - 0.1), along, 0.09, 0.09, r, 0.01);
+                Beam(mb, Mat.Timber, P(u, deckY + 0.04, proj - 0.1), P(u + r.Range(-0.02, 0.02), postTop, proj - 0.1), along, 0.1, 0.1, r, 0.012);
             }
             // plank parapet with small gaps, a cap rail
             int np = (int)(len / 0.21);
