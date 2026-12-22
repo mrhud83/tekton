@@ -2,7 +2,7 @@
 // `node tools/zoom/table.js` writes the values ZoomTests compares.
 (function (root) {
   'use strict';
-  const Deg = 180 / Math.PI, InkFrom = 0.40, InkTo = 1.9;
+  const Deg = 180 / Math.PI, InkFrom = 0.40, InkTo = 1.9, LostFrom = 60, LostAt = 360, OverHome = 620;
   const clamp = (a, b, x) => Math.max(a, Math.min(b, x));
   const ease = (a, b, A) => { const t = clamp(0, 1, Math.log(A / a) / Math.log(b / a)); return t * t * t * (t * (t * 6 - 15) + 10); };
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -29,7 +29,7 @@
       v.fov = this.fov0 + (24 - this.fov0) * ease(150, 13000, A);
       const hold = Math.atan(1 / this.c.shear) * Deg; v.tilt = this.tilt0 + (hold - this.tilt0) * ease(100, 5000, A) + (90 - hold) * sheet;
       let turn = -this.heading0; while (turn > 180) turn -= 360; while (turn < -180) turn += 360; v.heading = this.heading0 + turn * ease(60, 7000, A);
-      const k1 = ease(1200, 22000, A), k2 = ease(inkTo * 0.8, end, A), l = this.look, m = this.c.mid;
+      const k1 = ease(3000, 30000, A), k2 = ease(inkTo * 0.8, end, A), l = this.look, m = this.c.mid;
       v.focus = [l[0] + (m[0] - l[0]) * k1 + (this.rest[0] - m[0]) * k2, l[1] * (1 - ease(100, 6000, A)), l[2] + (m[1] - l[2]) * k1 + (this.rest[1] - m[1]) * k2];
       if (pan) { v.focus[0] += pan[0] * k2; v.focus[2] += pan[1] * k2; }   // a drag on the chart, let go again on the way home
       v.distance = A / this.small / (2 * Math.tan(v.fov / 2 / Deg));
@@ -37,8 +37,18 @@
       v.forward = [sh * ct, -st, ch * ct]; v.right = [ch, 0, -sh]; v.up = [sh * st, ct, ch * st];
       v.eye = v.focus.map((f, i) => f - v.forward[i] * v.distance); return v;
     }
+    // ---- past the edge of the chart ----
+    beyond(s) { const x = Math.abs(s[0] - this.c.w / 2) - this.c.w / 2, y = Math.abs(s[1] - this.c.h / 2) - this.c.h / 2; return Math.hypot(Math.max(x, 0), Math.max(y, 0)) + Math.min(0, Math.max(x, y)); }
+    adrift(plan) { const t = clamp(0, 1, (this.beyond(this.toSheet(plan)) + LostFrom) / (LostFrom + LostAt)); return t * t * t * (t * (t * 6 - 15) + 10); }
+    drag(pan, by) {
+      const a = [this.rest[0] + pan[0], this.rest[1] + pan[1]]; let b = [a[0] + by[0], a[1] + by[1]], after = this.beyond(this.toSheet(b));
+      if (after > this.beyond(this.toSheet(a))) { const k = 1 - 0.9 * this.adrift(a); b = [a[0] + by[0] * k, a[1] + by[1] * k]; after = this.beyond(this.toSheet(b)); }
+      if (after > LostAt) { const s = this.toSheet(b), on = [clamp(0, this.c.w, s[0]), clamp(0, this.c.h, s[1])], k = LostAt / after; b = this.toPlan([on[0] + (s[0] - on[0]) * k, on[1] + (s[1] - on[1]) * k]); }
+      return [b[0] - this.rest[0], b[1] - this.rest[1]];
+    }
+    homeward(z, pan, t) { const S = (a, b) => { const u = clamp(0, 1, (t - a) / (b - a)); return u * u * u * (u * (u * 6 - 15) + 10); }, k = 1 - S(0, 0.55); return { z: z + (this.zFor(OverHome) - z) * S(0.2, 1), pan: [pan[0] * k, pan[1] * k] }; }
     place(v, p, height) { return [p[0], height * (1 - v.flat), p[1] + this.c.shear * v.lift * height * v.flat]; }
     project(v, p) { const d = p.map((q, i) => q - v.eye[i]), z = dot(d, v.forward), t = Math.tan(v.fov / 2 / Deg); return [dot(d, v.right) / (z * t * v.aspect), dot(d, v.up) / (z * t), z]; }
   }
-  root.Zoom = Zoom; if (typeof module !== 'undefined') module.exports = Zoom;
+  Zoom.HomewardSeconds = 9; root.Zoom = Zoom; if (typeof module !== 'undefined') module.exports = Zoom;
 })(typeof window !== 'undefined' ? window : globalThis);

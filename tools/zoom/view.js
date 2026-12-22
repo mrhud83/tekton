@@ -59,25 +59,9 @@
     const a = oct([36, 18, 9, 4.5, 2.2, 1.1]), b = oct([4.6, 2.3, 1.1, 0.6]), c = oct([7, 3.5, 1.7]); for (let k = 0; k < n * n; k++) { d[k * 4] = a[k] * 255; d[k * 4 + 1] = b[k] * 255; d[k * 4 + 2] = (1 - Math.abs(2 * c[k] - 1)) * 255; d[k * 4 + 3] = 255; }
     texture('uNoise', n, n, d, { wrap: gl.REPEAT });
   }
-  { // the village's trodden ground (red) and the shade under its walls (green)
-    const n = 1024, g = G[2], cv = Object.assign(document.createElement('canvas'), { width: n, height: n }), x = cv.getContext('2d'), k = n / (2 * g.half), X = p => (p[0] - g.x + g.half) * k, Y = p => (g.y + g.half - p[1]) * k; x.fillStyle = '#000'; x.fillRect(0, 0, n, n);
-    const path = (r, close) => { x.beginPath(); r.forEach((p, i) => i ? x.lineTo(X(p), Y(p)) : x.moveTo(X(p), Y(p))); if (close) x.closePath(); };
-    x.globalCompositeOperation = 'lighter'; x.lineCap = x.lineJoin = 'round';
-    x.filter = 'blur(3px)'; x.strokeStyle = 'rgb(105,0,0)'; for (const [, r] of meta.buildings) { path(r, true); x.lineWidth = 5; x.stroke(); }
-    x.filter = 'blur(1.6px)'; for (const [w, l] of meta.lanes) { path(l); x.strokeStyle = 'rgb(165,0,0)'; x.lineWidth = Math.min(w, 5.5) * 0.72 * k; x.stroke(); }
-    x.filter = 'blur(2px)'; x.fillStyle = 'rgb(0,230,0)'; x.translate(1.6 * k, 1.4 * k); for (const [, r] of meta.buildings) { path(r, true); x.fill(); } texture('uMask', n, n, cv);
-  }
-  { const im = await createImageBitmap(await (await fetch(CH.paper).catch(() => ({ blob: () => { const b = atob(CH.paper.split(',')[1]); return new Blob([Uint8Array.from(b, c => c.charCodeAt(0))], { type: 'image/jpeg' }); } }))).blob()); texture('uPaper', im.width, im.height, im); }
-
-  // ---------- meshes ----------
-  const indices = n => { const a = new Uint32Array((n - 1) * (n - 1) * 6); let o = 0; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const k = j * n + i; a[o++] = k; a[o++] = k + n; a[o++] = k + 1; a[o++] = k + 1; a[o++] = k + n; a[o++] = k + n + 1; } const v = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(v); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, a, gl.STATIC_DRAW); return { v, n, count: a.length }; };
-  const M = [indices(448), indices(320), indices(160)], none = gl.createVertexArray();
-  const attrs = (list, count) => { const v = gl.createVertexArray(); gl.bindVertexArray(v); list.forEach(([data, size, norm], i) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, data instanceof Float32Array ? gl.FLOAT : data instanceof Int16Array ? gl.SHORT : gl.UNSIGNED_BYTE, !!norm, 0, 0); }); return { v, count }; };
-  // houses: walls on the mapped outline, a steep hipped roof of old thatch over the longest way; long ones broken into several
-  const houses = (() => {
-    const p = [], nn = [], c = []; const R = i => { const x = Math.sin(i * 91.7 + 4.1) * 43758.5; return x - Math.floor(x); };
-    const tri = (a, b, d, ca, cb, cd) => { const u = b.map((v, i) => v - a[i]), w = d.map((v, i) => v - a[i]); let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(...n) || 1; n = n.map(v => v / l); if (n[1] < -0.01) n = n.map(v => -v); for (const [q, k] of [[a, ca], [b, cb], [d, cd]]) { p.push(...q); nn.push(...n); c.push(...k); } };
-    meta.buildings.forEach(([H, ring], id) => {
+  // each mapped outline cut into ranges as builders would have: where each stands, which way it lies, how low it is
+  const R = i => { const x = Math.sin(i * 91.7 + 4.1) * 43758.5; return x - Math.floor(x); };
+  const ranges = []; meta.buildings.forEach(([H, ring], id) => {
       let best = null; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1) continue; const d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (const q of ring) { const u = q[0] * d[0] + q[1] * d[1], v = -q[0] * d[1] + q[1] * d[0]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } const A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A, d, u0, u1, v0, v1 }; }
       if (!best) return; let { d, u0, u1, v0, v1 } = best; if (v1 - v0 > u1 - u0) { d = [-d[1], d[0]]; [u0, u1, v0, v1] = [v0, v1, -u1, -u0]; }
       // cut the outline into ranges as builders would have: uneven lengths, some turned, some low, a yard left open in the big ones
@@ -86,16 +70,38 @@
       cells.forEach(([A0, A1, B0, B1], k) => {
         const s = R(id * 7 + k * 3), big = cells.length > 3; if (big && R(id * 17 + k * 7) < 0.24) return; const low = cells.length > 1 && R(id * 23 + k) < 0.3 ? 0.62 : 1, r = 0; let e = 0.7;
         let a0 = A0 + e * R(id + k), a1 = A1 - e * R(id * 2 + k), b0 = B0 + 1.3 * e * R(id * 3 + k), b1 = B1 - 1.3 * e * R(id * 5 + k); d = D0; if (b1 - b0 > (a1 - a0) * 0.82 && R(id * 29 + k) < 0.6 || b1 - b0 > a1 - a0) { d = [-D0[1], D0[0]]; [a0, a1, b0, b1] = [b0, b1, -a1, -a0]; }
+        ranges.push({ id, k, s, low, d, a0, a1, b0, b1, cs: [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([u, v]) => [d[0] * u - d[1] * v, d[1] * u + d[0] * v]) }); });
+  });
+  const VG = window.VILLAGE(meta, G, sample, ranges.map(r => r.cs)); texture('uMask', VG.mask[0], VG.mask[0], VG.mask[1]); texture('uLand', VG.land[0], VG.land[0], VG.land[1]); texture('uWet', VG.wet[0], VG.wet[0], VG.wet[1]);
+  { const im = await createImageBitmap(await (await fetch(CH.paper).catch(() => ({ blob: () => { const b = atob(CH.paper.split(',')[1]); return new Blob([Uint8Array.from(b, c => c.charCodeAt(0))], { type: 'image/jpeg' }); } }))).blob()); texture('uPaper', im.width, im.height, im); }
+
+  // ---------- meshes ----------
+  const indices = n => { const a = new Uint32Array((n - 1) * (n - 1) * 6); let o = 0; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const k = j * n + i; a[o++] = k; a[o++] = k + n; a[o++] = k + 1; a[o++] = k + 1; a[o++] = k + n; a[o++] = k + n + 1; } const v = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(v); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, a, gl.STATIC_DRAW); return { v, n, count: a.length }; };
+  const M = [indices(448), indices(320), indices(160)], none = gl.createVertexArray();
+  const attrs = (list, count) => { const v = gl.createVertexArray(); gl.bindVertexArray(v); list.forEach(([data, size, norm], i) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, data instanceof Float32Array ? gl.FLOAT : data instanceof Int16Array ? gl.SHORT : gl.UNSIGNED_BYTE, !!norm, 0, 0); }); return { v, count }; };
+  // houses: walls on the mapped outline, a steep hipped roof of old thatch over the longest way; long ones broken into several
+  const houses = (() => {
+    const p = [], nn = [], c = [];
+    const tri = (a, b, d, ca, cb, cd) => { const u = b.map((v, i) => v - a[i]), w = d.map((v, i) => v - a[i]); let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(...n) || 1; n = n.map(v => v / l); if (n[1] < -0.01) n = n.map(v => -v); for (const [q, k] of [[a, ca], [b, cb], [d, cd]]) { p.push(...q); nn.push(...n); c.push(...k); } };
+    ranges.forEach(({ id, k, s, low, d, a0, a1, b0, b1 }) => {
         const at = (u, v) => [d[0] * u - d[1] * v, d[1] * u + d[0] * v];
         const cs = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([u, v]) => at(u, v)); let g = 1e9; for (const q of cs) g = Math.min(g, sample(G[2], ...q)); g = Math.max(g, 0.2); const eave = g + (2.1 + 0.7 * s) * (0.5 + 0.5 * low), w = (b1 - b0) / 2, L = a1 - a0, top = eave + Math.min(w, 5) * (0.80 + 0.45 * R(id + 9 + k * 5)) * low, hip = Math.min(L * 0.42, w * (0.45 + 0.5 * R(id * 11 + k))), o = 0.45, m = (b0 + b1) / 2, sag = 0.22 + 0.3 * R(id + 31);
-        for (let i = 0; i < 4; i++) { const A = cs[i], B = cs[(i + 1) % 4], l = Math.hypot(B[0] - A[0], B[1] - A[1]), P0 = [A[0], g - 1.5, A[1]], P1 = [B[0], g - 1.5, B[1]], P2 = [B[0], eave - 0.12, B[1]], P3 = [A[0], eave - 0.12, A[1]], n0 = [(B[1] - A[1]) / l, 0, -(B[0] - A[0]) / l], k0 = [0, 0, s, 0], k1 = [l, 0, s, 0]; for (const [q, kk] of [[P0, k0], [P1, k1], [P2, k1], [P0, k0], [P2, k1], [P3, k0]]) { p.push(...q); nn.push(...n0); c.push(...kk); } }
-        const N = Math.max(4, Math.ceil(L / 1.6)), sl = Math.hypot(w, top - eave), wob = j => (R(id * 13 + j) - 0.5) * 0.24;      // the slopes, in strips so the ridge can sag and the eave wander
-        for (const sd of [-1, 1]) for (let j = 0; j < N; j++) { const f = j / N, f1 = (j + 1) / N, e0 = a0 - o + (L + 2 * o) * f, e1 = a0 - o + (L + 2 * o) * f1, r0 = a0 + hip + (L - 2 * hip) * f, r1 = a0 + hip + (L - 2 * hip) * f1, ve = m + sd * (w + o), y = t => top - sag * Math.sin(Math.PI * t), ey = t => eave - 0.38 + wob(Math.round(t * N) + (sd > 0 ? 50 : 0));
-          const midv = t => m + sd * (w + o) * 0.5, q0 = [...at(e0, ve)], q1 = [...at(e1, ve)], h0 = at((e0 + r0) / 2, midv()), h1 = at((e1 + r1) / 2, midv()), t0 = at(r0, m), t1 = at(r1, m), bulge = 0.05, H0 = (y(f) + ey(f)) / 2 + bulge, H1 = (y(f1) + ey(f1)) / 2 + bulge, V = (q, yy) => [q[0], yy, q[1]];
-          const A = V(q0, ey(f)), B = V(q1, ey(f1)), D = V(h0, H0), E = V(h1, H1), I = V(t0, y(f)), J = V(t1, y(f1)), ca = [e0, 0, s, 1], cb = [e1, 0, s, 1], cd = [e0, sl / 2, s, 1], ce = [e1, sl / 2, s, 1], ci = [e0, sl, s, 1], cj = [e1, sl, s, 1]; tri(A, B, E, ca, cb, ce); tri(A, E, D, ca, ce, cd); tri(D, E, J, cd, ce, cj); tri(D, J, I, cd, cj, ci); }
-        for (const [ue, ur] of [[a0 - o, a0 + hip], [a1 + o, a1 - hip]]) { const r = at(ur, m), N2 = 4; for (let j = 0; j < N2; j++) { const v = b0 - o + (b1 - b0 + 2 * o) * j / N2, v1_ = b0 - o + (b1 - b0 + 2 * o) * (j + 1) / N2, A = at(ue, v), B = at(ue, v1_); tri([A[0], eave - 0.38, A[1]], [B[0], eave - 0.38, B[1]], [r[0], top, r[1]], [v, 0, s, 1], [v1_, 0, s, 1], [v, sl, s, 1]); } }
-      });
+        const cx = Math.min(0.95, L * 0.09) * (0.5 + 0.9 * R(id * 41 + k)), cy = Math.min(0.8, w * 0.20) * (0.5 + 0.9 * R(id * 43 + k)), j0 = (cx + cy) * 0.55, foot = [[a0 + j0, b0], [a1 - j0, b0], [a1, b0 + j0], [a1, b1 - j0], [a1 - j0, b1], [a0 + j0, b1], [a0, b1 - j0], [a0, b0 + j0]].map(([u, v]) => at(u + (u > (a0 + a1) / 2 ? -0.22 : 0.22), v + (v > m ? -0.22 : 0.22)));
+        for (let i = 0; i < 8; i++) { const A = foot[i], B = foot[(i + 1) % 8], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, P0 = [A[0], g - 1.5, A[1]], P1 = [B[0], g - 1.5, B[1]], P2 = [B[0], eave - 0.12, B[1]], P3 = [A[0], eave - 0.12, A[1]], n0 = [(B[1] - A[1]) / l, 0, -(B[0] - A[0]) / l], k0 = [i * 5, 0, s, 0], k1 = [i * 5 + l, 0, s, 0]; for (const [q, kk] of [[P0, k0], [P1, k1], [P2, k1], [P0, k0], [P2, k1], [P3, k0]]) { p.push(...q); nn.push(...n0); c.push(...kk); } }
+        // the roof is one skin over a rounded outline: rings from the eave up to the ridge, the thatch full in the middle and thin at the edge
+        const N = Math.max(5, Math.ceil(L / 1.5)), E = 5, sl = Math.hypot(w, top - eave), wob = j => (R(id * 13 + k * 3 + j) - 0.5), rim = [], crest = [], lean = (R(id * 53 + k) - 0.5) * w * 0.16, sagT = sag * (0.7 + 0.12 * L / 4), X0 = a0 - o, X1 = a1 + o, Y = w + o;
+        const ridge = t => { const u = a0 + hip + (L - 2 * hip) * t; return [u, m + lean * Math.sin(Math.PI * t) + wob(90 + Math.round(t * N)) * 0.16, top - sagT * Math.sin(Math.PI * t) + wob(70 + Math.round(t * N)) * 0.16 - 0.16 * Math.pow(Math.abs(2 * t - 1), 6)]; };
+        for (let j = 0; j <= N; j++) { const t = j / N; rim.push([X0 + cx + (X1 - X0 - 2 * cx) * t, m - (Y - cy * Math.pow(Math.abs(2 * t - 1), 4)), wob(j)]); crest.push(ridge(t)); }
+        for (let j = 1; j < E; j++) { const t = j / E * 2 - 1; rim.push([X1 - cx * Math.pow(Math.abs(t), 3), m + t * (Y - cy), wob(20 + j)]); crest.push(ridge(1)); }
+        for (let j = N; j >= 0; j--) { const t = j / N; rim.push([X0 + cx + (X1 - X0 - 2 * cx) * t, m + (Y - cy * Math.pow(Math.abs(2 * t - 1), 4)), wob(30 + j)]); crest.push(ridge(t)); }
+        for (let j = E - 1; j > 0; j--) { const t = j / E * 2 - 1; rim.push([X0 + cx * Math.pow(Math.abs(t), 3), m + t * (Y - cy), wob(60 + j)]); crest.push(ridge(0)); }
+        let run = 0; const M = rim.length, lay = [0, 0.13, 0.5, 1], fat = [0, 0.20, 0.17, 0], rings = lay.map((f, q) => rim.map((a, j) => { const b = crest[j], e = at(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f + (q === 0 ? a[2] * 0.18 : 0)); return [e[0], (eave - 0.42 + a[2] * 0.26) * (1 - f) + b[2] * f + fat[q], e[1]]; }));
+        for (let j = 0; j < M; j++) { const j1 = (j + 1) % M, d = Math.hypot(rim[j1][0] - rim[j][0], rim[j1][1] - rim[j][1]); for (let q = 0; q < 3; q++) { const K = (u, f) => [u, sl * f, s, 1], A = rings[q][j], B = rings[q][j1], D = rings[q + 1][j], F = rings[q + 1][j1]; tri(A, B, F, K(run, lay[q]), K(run + d, lay[q]), K(run + d, lay[q + 1])); tri(A, F, D, K(run, lay[q]), K(run + d, lay[q + 1]), K(run, lay[q + 1])); } run += d; }
     });
+    // trees and scrub: a few uneven lumps of leaf each, no two alike
+    VG.trees.forEach(([x, y, s, kind, g, r], id) => { const lumps = s < 1 ? 1 : s < 2 ? 2 : 3 + (r * 2 | 0), hi = s < 1 ? 0.55 : 0.95 + 0.4 * r; for (let l = 0; l < lumps; l++) { const a = 6.283 * R(id * 3 + l * 7), q = l ? s * (0.35 + 0.4 * R(id * 5 + l)) : 0, z = l ? s * (0.62 + 0.28 * R(id * 11 + l)) : s, C0 = [x + Math.cos(a) * q, g + z * hi * (l ? 0.7 + 0.5 * R(id + l * 9) : 0.85), y + Math.sin(a) * q], U = s < 1 ? 6 : 8, V_ = s < 1 ? 3 : 4;
+      const pt = (i, j) => { const u = 6.283 * ((i % U) + 0.5 * (j & 1)) / U, v = j / V_ * 2.35, k = z * (0.80 + 0.42 * R(id * 19 + l * 31 + (i % U) * 5 + j * 3 + (j ? 0 : -(i % U) * 5))), n = [Math.sin(v) * Math.cos(u), Math.cos(v), Math.sin(v) * Math.sin(u)]; return [[C0[0] + n[0] * k, C0[1] + n[1] * k * hi, C0[2] + n[2] * k], n]; };
+      for (let j = 0; j < V_; j++) for (let i = 0; i < U; i++) { const A = pt(i, j), B = pt(i + 1, j), D = pt(i, j + 1), E = pt(i + 1, j + 1); for (const T of j ? [[A, B, E], [A, E, D]] : [[A, E, D]]) for (const [q1, n1] of T) { p.push(...q1); nn.push(...n1); c.push(q1[0], q1[2], r, 2 + kind * 0.1); } } } });
     return attrs([[new Float32Array(p), 3], [new Float32Array(nn), 3], [new Float32Array(c), 4]], p.length / 3);
   })();
   const strokes = async d => {
@@ -121,7 +127,7 @@
   let tris = 0;
   const draw = (z, time, pan) => {
     const v = zoom.at(z, pan), cam = camera(v), Sr = 1000 / (v.across / zoom.metres); tris = 0;
-    const use = (pr, extra = {}) => { gl.useProgram(pr.p); const u = pr.u, set = { uEye: v.eye, uPlace: [v.flat, C.shear * v.lift, v.drawn, v.told], uSheet: [...C.home, zoom.metres, Sr], uMid: C.mid, uAcross: v.across, uTime: time, uSettle: v.sheet, uPx: [1 / ink.w, 1 / ink.h], uL0: [G[0].x, G[0].y, G[0].half], uL1: [G[1].x, G[1].y, G[1].half], uL2: [G[2].x, G[2].y, G[2].half], ...extra };
+    const use = (pr, extra = {}) => { gl.useProgram(pr.p); const u = pr.u, set = { uEye: v.eye, uPlace: [v.flat, C.shear * v.lift, v.drawn, v.told], uSheet: [...C.home, zoom.metres, Sr], uMid: C.mid, uAcross: v.across, uTime: time, uSettle: v.sheet, uLost: zoom.adrift([v.focus[0], v.focus[2]]), uFray: Math.max(0, Math.min(1, (zoom.beyond(zoom.toSheet([v.focus[0], v.focus[2]])) + 560) / 420)), uPx: [1 / ink.w, 1 / ink.h], uL0: [G[0].x, G[0].y, G[0].half], uL1: [G[1].x, G[1].y, G[1].half], uL2: [G[2].x, G[2].y, G[2].half], uL3: VG.country, ...extra };
       if (u.uView) gl.uniformMatrix4fv(u.uView, false, cam.m); if (u.uBack) gl.uniformMatrix4fv(u.uBack, false, cam.back); for (const k in set) if (u[k] !== undefined) { const a = set[k]; if (typeof a === 'number') gl.uniform1f(u[k], a); else gl['uniform' + a.length + 'fv'](u[k], a); } for (const k in units) if (u[k] !== undefined) gl.uniform1i(u[k], units[k].i); };
     gl.viewport(0, 0, ink.w, ink.h);
     // ink
@@ -140,19 +146,23 @@
   };
 
   // ---------- hands ----------
-  let z = +(q.get('z') || 0), want = z, pan = [0, 0], fps = []; fit(); new ResizeObserver(fit).observe(canvas);
-  window.TEKTON_ZOOM = { draw: (a, t = 12) => { fit(); return draw(a, t, [0, 0]); }, finish: () => { const b = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); }, tris: () => tris, zoom: () => zoom, gl };
+  let z = +(q.get('z') || 0), want = z, pan = [0, 0], fps = [], back = null; fit(); new ResizeObserver(fit).observe(canvas);
+  window.TEKTON_ZOOM = { draw: (a, t = 12, p = [0, 0]) => { fit(); return draw(a, t, p); },
+    /// For the interface: how far adrift, 0 to 1, and the way to look over home. Any touch takes the view back from it.
+    get adrift() { const v = zoom.at(z, pan); return zoom.adrift([v.focus[0], v.focus[2]]); }, lookOverHome: () => { back = { z, pan: [...pan], t: 0 }; },
+    finish: () => { const b = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); }, tris: () => tris, zoom: () => zoom, gl };
   if (q.has('still')) { window.READY = true; return; }
-  const move = r => { want = zoom.pinch(want, r); };
+  const move = r => { back = null; want = zoom.pinch(want, r); };
   canvas.addEventListener('wheel', e => { e.preventDefault(); move(Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0022))); }, { passive: false });
   const fingers = new Map(); let gap = 0;
-  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
-  canvas.addEventListener('pointermove', e => { const o = fingers.get(e.pointerId); if (!o) return; const v = zoom.at(z), m = v.across / Math.min(canvas.clientWidth, canvas.clientHeight); if (fingers.size === 1) { pan[0] -= (e.clientX - o[0]) * m; pan[1] += (e.clientY - o[1]) * m; const s = C.r / C.homeR; pan[0] = Math.max(-C.w * s / 2, Math.min(C.w * s / 2, pan[0])); pan[1] = Math.max(-C.h * s / 4, Math.min(C.h * s / 4, pan[1])); }
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); if (back) { back = null; want = z; } fingers.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+  canvas.addEventListener('pointermove', e => { const o = fingers.get(e.pointerId); if (!o) return; const v = zoom.at(z), m = v.across / Math.min(canvas.clientWidth, canvas.clientHeight); if (fingers.size === 1) pan = zoom.drag(pan, [(o[0] - e.clientX) * m, (e.clientY - o[1]) * m]);
     fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2) { const [a, b] = [...fingers.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) move(g / gap); gap = g; } });
   for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { fingers.delete(e.pointerId); gap = 0; });
   addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === '-') move(0.8); if (e.key === 'ArrowUp' || e.key === '=') move(1.25); });
   if (q.has('stats')) stats.style.display = 'block'; let last = performance.now();
-  const loop = now => { const dt = Math.min(0.1, (now - last) / 1000); last = now; if (q.has('play')) want = 0.5 - 0.5 * Math.cos(now / 9000); z += (want - z) * (1 - Math.exp(-dt * 9)); if (z < 0.86) pan = pan.map(p => p * Math.exp(-dt * 4)); const v = draw(z, now / 1000, pan);
+  const loop = now => { const dt = Math.min(0.1, (now - last) / 1000); last = now; if (q.has('play')) want = 0.5 - 0.5 * Math.cos(now / 9000); if (back) { back.t = Math.min(1, back.t + dt / Zoom.HomewardSeconds); const h = zoom.homeward(back.z, back.pan, back.t); z = want = h.z; pan = h.pan; if (back.t >= 1) back = null; }
+    else z += (want - z) * (1 - Math.exp(-dt * 9)); if (!back && z < 0.86) pan = pan.map(p => p * Math.exp(-dt * 4)); const v = draw(z, now / 1000, pan);
     if (q.has('stats')) { fps.push(dt * 1000); if (fps.length > 60) fps.shift(); stats.textContent = `zoom ${z.toFixed(3)}  across ${v.across < 2000 ? v.across.toFixed(0) + ' m' : (v.across / 1000).toFixed(1) + ' km'}\ntilt ${v.tilt.toFixed(1)}  drawn ${v.drawn.toFixed(2)}\n${(fps.reduce((a, b) => a + b) / fps.length).toFixed(1)} ms  ${(tris / 1000).toFixed(0)}k triangles`; } requestAnimationFrame(loop); };
   requestAnimationFrame(loop); window.READY = true;
 })().catch(e => { window.FAILED = String(e && e.stack || e); console.error(e); });
