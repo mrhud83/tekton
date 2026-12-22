@@ -1,80 +1,75 @@
-# Tekton: fresh start (handoff from the Layr thread)
+# Tekton: the brief
 
-You are starting a new repo, **tekton**. Its goal is a world generated from real map data that opens at the player's address and turns their neighbourhood into a mythic Aegean / Late Bronze Age city. The quality target is far beyond the Layr prototype: much more detail, pushing what the hardware can do.
+Rewritten 2026-12-22, after the direction settled. The first handoff (Layr, the Aegean city) is kept in
+`docs/archive/BRIEF-layr-handoff.md`; its lessons still hold, its look does not. The owner's own words, in
+order, are in `docs/DECISIONS.md`; where this page and that one differ, the newest entry there wins.
 
-The final product is a native iPhone app. The Layr repo (`mrhud83/layr`) stays as the archive and reference. Read code from it; don't copy its visuals.
+## What it is
 
-## Confirm with the owner first
-1. **Engine.** The recommendation is **Unity on the Mac now**; Xcode is needed only for deploying to the phone, and the owner is waiting on an admin update for it. Assets come from Blender. Map data goes through a small **Node tool** that turns an address into a world description file Unity reads. The alternative is staying in three.js for quick sharing, with a lower ceiling: the Layr web build was "extremely slow" on the phone.
-2. **Look target** (settled 2026-12-21 as Market + Ink-Lane, see docs/DECISIONS.md). The earlier direction:
-   - painted and illustrated at every distance, like a Miyazaki / Ghibli background;
-   - gritty, very textured, stylised;
-   - organic hand-drawn ink lines;
-   - no paper texture (photo scans now allowed: see docs/DECISIONS.md);
-   - magnificent from a distance.
+A native iPhone game (Unity, URP). It takes the real map around the player's own home and makes it the
+beginning of an epic: a humble, ancient farming and trading village on an old volcanic island, in the spirit
+of A Wizard of Earthsea, with all names, places and designs our own. The player learns to feel and move real
+forces (heat, water, wind, growth, weight), practises with a few neighbours, is tested when it matters, and
+one day sails away from home into a whole world of islands.
 
-   Astra (ChatGPT, the art director) leaned toward "cinematic realism". Settle this before building.
+"The point is to make my humble origins feel incredible both in realistic detail and as if I'm transported to
+Earthsea myself."
 
-## Method (agreed)
-1. **One hero street** of about 60 m at the owner's home location, brought to final quality first: walls, steps, doorways, a shrine, plants, ground, light and haze.
-2. **A real modular part kit** with fixed sizes:
-   - walls with thickness and worn corners;
-   - stairs, column porches;
-   - flat roofs with parapets, doors, shutters;
-   - olive and cypress trees, potted plants.
+## The look
 
-   Astra supplies painted textures and colour schemes.
-3. **Fixed comparison frames:** street level, 60 m and from above, compared side by side with Astra's concept comp after every change.
-4. **Then the generator** places the kit across the whole map. Phone tuning comes after that: streaming, LOD, smoothness.
+- **Ultra real.** Real textured roofs, stone, timber, trees and fire. "Nothing should look like it was done
+  by a computer." The old Market picture sets the bar for quality only, not the subject.
+- **Vibes, mystery, magic in the air.** Fog that behaves like fog, light through it, a little smoke, majestic
+  land beyond. The magic is felt and never shown. Nothing floats, sparkles or buzzes.
+- **Humble and never repetitive.** Low, small, mended houses; no two alike within sight; lanes, not streets;
+  worked land. No palaces. A quiet, half-ruined shrine here and there.
+- **Volcanic island.** Dark basalt, sea stacks, black sand, green terraces, one worn cone on the skyline.
+- **Few trees**, each a real one, placed where they frame something.
+- **Weather and times of day** (`tools/lookdev/grade.py`): `hush` dawn fog, `lamplit` blue dusk, `charged`
+  storm gold, `mist`, `clear`. Rain, night and storm are still to come.
+- **One continuous zoom** from the doorstep to the hand-drawn chart. No separate map screen, none of the
+  earlier user interface.
 
-## Lessons from Layr (hard-won)
-- **Judge by frames, never by tests.** Astra's Tekton branch passed 41 tests and "looks awful".
-- **Look first, phone tuning second.** Optimising early locked in a weak look.
-- **Textured boxes never read as architecture.** Detail has to be modelled.
-- **Finish one place** before scaling to the map.
-- **Distance matters.** Distant views need to be just as considered as close ones; the owner judges both.
-- **Smoothness is a requirement:** "buttery smooth".
+## How the world works
 
-## Worth porting from Layr (read in `mrhud83/layr`, branch `claude/trusting-ramanujan-uhcx4c`, folder `games/world/`)
+- The generator is plain C# (`unity/Packages/com.tekton.core`), the same everywhere from the same map data.
+  Terrain and building outlines near home are true to the map. No building where the map has none.
+- Everything can be destroyed and magically rebuilt: real pieces with stable ids, and a log of changes over a
+  world that always builds the same (`docs/STREAMING.md`, `docs/FORCES.md`).
+- A few houses have a calling (healer, teacher, baker, toolmaker...): what they give, what they need, what
+  they teach (`docs/NEIGHBOURS.md`). Most are just homes.
+- Proposals waiting for the owner: `docs/WORLD.md`, `docs/GAMES.md`, `docs/VOYAGE.md`, `docs/FORCES.md`.
 
-| What | Where | Notes |
-|---|---|---|
-| Map data: OpenFreeMap vector tiles, Terrarium heights | `src/tiles.js`, `src/corner/locate.js`, `tools/terrain.py`, `tools/prep.py` | address → tiles → scene; the core, engine-neutral |
-| Land uses and named lines | `tools/uses.mjs`, `src/lots.js` | classify plots |
-| Building roles (worship → sanctuary, medical → healing court, long → stoa), gates, coast, islands | branch `Tekton`: `src/corner/tekton.js`, `aegean.js`, `TEKTON.md` | keep the logic, drop the visuals |
-| Street kinds; car parks → pastures | `src/corner/streets.js`, `lots.js` | |
-| Wall line and gate choice | `src/corner/wall.js` | |
-| Countryside: irregular fields, hedges, streams, no tiling | `src/corner/wild.js`, `hex.js` | hex tiling breaks repeats |
-| Real sun path, sunrise to sunset; seasons from the date | `src/corner/main.js` (`dayBounds`, `dayAt`), `season.js` | |
-| Shadows fitted to the visible ground | `src/corner/shadowfit.js` | |
-| Organic ink lines: generator-authored strokes, wobble, taper | `src/corner/inklines.js`, `ink.js` | port as a URP shader |
-| Interior: two-floor home, rooms and furniture from the outline, editable | `src/corner/interior-gen.js`, `furniture.js`, `interior.js` | |
-| Location marker: dot plus engraved rune ring, customisable | `src/corner/ring.js`, `marker.js` | |
-| Player editing and persistence | `src/corner/edit*.js` | |
+## How we work
 
-The test sample is Old Town Alexandria: `data/old-town.json`, 38.8048,-77.0469.
+1. Judge by frames, never by tests alone. Fixed cameras: `home door out turn0-4 yard above coast island
+   inland shore`. A separate reviewer looks at every important frame.
+2. Finish one place first: the owner's home, its lane, and what is seen from it.
+3. Blender finds the look; Unity must then match it on a phone, buttery smooth.
+4. Privacy: the home scene lives in `private/` only. Old Town Alexandria is the public sample.
 
-## Bigger vision (design for it, don't build it yet)
-- The world is the board for many games, IRL and virtual: Capture the Flag, Zombie Apocalypse, Wander. Challenges and rewards; it grows and evolves.
-- Each player's changes persist, including in worlds they invite friends into. Open world, a private world, or a shared world with friends.
-- Deep customisation: building, interiors, trading and selling.
-- Businesses can build branded stores in the setting.
-- Architectural rules: nothing floating, stability feedback. Treehouses, communes and farms.
-- Big maps, so keep the world description light and chunked.
+```
+cd tools/world && node cli.mjs --at <lat>,<lng> --name home                 # private/home (never committed)
+dotnet run -c Release --project core/Tekton.Cli -- slice private/home --home --list-trees --radius 45 --out private/home/slice
+blender -b --python tools/lookdev/render.py -- private/home/slice private/frames/x --mode look --weather hush --cams home,out
+```
 
-## Owner rules (hard)
-- **Address and home data:**
-  - Render frames at the owner's own address. The home scene, its coordinates and the street name never go into the repo, a push or any outside service. Renders of it go only to the owner.
-  - Before each commit, check that the staged diff doesn't contain the owner's street name. Ask the owner for it and don't write it down anywhere.
-  - Repo tests and samples use Old Town.
-- **Scene content:**
-  - Don't put buildings where the map has none.
-  - No people or animals.
-  - No visible tiling.
-  - Snow only if it's really snowing.
-- **Art:** original only. Take methods, never assets, names or layouts from existing games or films. Keep a licence manifest (CC0 or original).
-- **Process:**
-  - No PR unless the owner asks.
-  - Never force-push.
-  - Confirm before outward-facing actions.
-  - Report what was verified and what wasn't.
+## Where it stands (2026-12-22)
+
+| Part | State |
+|---|---|
+| Generator, tests, any-town proof | Working. Two roof tests are failing while the new roofs are finished |
+| Home village look | Strong in fog from the doorstep; near views of thatch and walls still weak |
+| Island, volcano, sea stacks | Built and seen in small frames only |
+| Hearth fire, fog light | Built; the room behind the door is still a bare box |
+| Hand-drawn chart | Second pass done; all names are placeholders |
+| Ink finish | Built apart, not joined to the renderer, never tested in clear light |
+| Unity | An early build that lags far behind the Blender look and draws about ten times too many triangles |
+| Zoom to the chart, moving water, wind, destruction, any play | Not started |
+
+## Next, in order
+
+1. Close views at the home: thatch, wall, door, the room with the fire.
+2. The Unity build catches up: scanned models, materials, fog, detail levels, frame rate on a real phone.
+3. The continuous zoom, with the chart's home island taken from the true shore.
+4. One playable thing: carry a coal from your hearth to a cold lamp through the wet village (`docs/GAMES.md`).

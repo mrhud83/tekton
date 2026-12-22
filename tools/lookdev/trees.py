@@ -118,11 +118,13 @@ def load(scene, slice_dir, finish=None):
     idx = json.load(open(INDEX)); todo = []
     for t in json.load(open(path)):
         if t["kind"] == "cypress" and _u(round(t["at"][0] * 20), round(t["at"][2] * 20), 21) > 0.35: continue      # few trees (owner): thin the rows
-        name, h = choose(t); todo.append((name, h / idx[name]["height"], t))
+        name, h = choose(t)
+        if name not in idx: name = min(idx, key=lambda k: abs(idx[k]["height"] - h) + (0 if idx[k]["height"] > 2.4 else 50))      # a library with fewer trees still works
+        todo.append((name, h / idx[name]["height"], t))
         x, y, z = t["at"]
         if t["kind"] == "wood" and _u(round(x * 20), round(z * 20), 4) < 0.2:      # what grows in the half shade beneath
             q = 6.283 * _u(round(x * 20), round(z * 20), 5); u = UNDER[int(_u(round(x * 20), round(z * 20), 6) * 0.999 * len(UNDER))]
-            todo.append((u, 0.7 + 0.6 * _u(round(x * 20), 7), {**t, "at": [x + 1.4 * math.cos(q), y, z + 1.4 * math.sin(q)], "yaw": q, "great": False}))
+            if u in idx: todo.append((u, 0.7 + 0.6 * _u(round(x * 20), 7), {**t, "at": [x + 1.4 * math.cos(q), y, z + 1.4 * math.sin(q)], "yaw": q, "great": False}))
     if not todo: return 0
     ms = meshes({n for n, _, _ in todo}); coll = bpy.data.collections.new("trees"); scene.collection.children.link(coll)
     if finish:
