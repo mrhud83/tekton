@@ -11,11 +11,12 @@ using System.Threading;
 using Tekton;
 
 Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
-if (args.Length < 2 || (args[0] != "zoom" && args[0] != "holdings" && args[0] != "slice" && args[0] != "scatter" && args[0] != "picks")) { Console.Error.WriteLine("usage: slice|scatter|picks <world dir> [--seed N] [--street id] [--at x,y] [--out dir] [--density x] [--plot file.json] [--check-scatter]"); return 2; }
+if (args.Length < 2 || (args[0] != "zoom" && args[0] != "air" && args[0] != "holdings" && args[0] != "slice" && args[0] != "scatter" && args[0] != "picks")) { Console.Error.WriteLine("usage: slice|scatter|picks <world dir> [--seed N] [--street id] [--at x,y] [--out dir] [--density x] [--plot file.json] [--check-scatter]"); return 2; }
 string Opt(string k, string d) { int i = Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : d; }
 var world = World.Load(args[1]);
 var plan = new Plan(world);
 if (args[0] == "zoom") return ZoomBake.Run(world, plan, ulong.Parse(Opt("--seed", "1")), double.Parse(Opt("--home-reach", "400")), Opt("--out", "tools/zoom/bake"));   // see docs/ZOOM.md
+if (args[0] == "air") return AirBake.Run(world, plan, ulong.Parse(Opt("--seed", "1")), double.Parse(Opt("--home-reach", "400")), Opt("--out", "tools/zoom/bake"), Array.IndexOf(args, "--stats") >= 0);   // see docs/ZOOM.md
 if (args[0] == "holdings") return HoldingsCli.Run(world, plan, ulong.Parse(Opt("--seed", "1")), Opt("--plan", null), Opt("--out", null), Opt("--only", null), double.Parse(Opt("--reach", "170"), CultureInfo.InvariantCulture));   // see docs/HOLDINGS.md
 V2? near = null;   // plan metres from the world's origin: pulls the pick towards a player's own door
 if (Opt("--at", null) is string at) { var q = at.Split(','); near = new V2(double.Parse(q[0]), double.Parse(q[1])); }
