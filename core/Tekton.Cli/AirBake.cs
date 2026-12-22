@@ -47,9 +47,11 @@ static class AirBake
         var land = new Landscape(plan, slice, seed, 70, side); var hf = plan.World.Height; Directory.CreateDirectory(dir);
         var mid = new V2(Math.Round(slice.Centre.X), Math.Round(slice.Centre.Y));      // the village grid's own middle (ZoomBake)
         var sink = new Sink(Order.Length); var by = new SortedDictionary<string, int>(StringComparer.Ordinal); var houses = new List<string>(); var doors = new List<(V3 at, V3 outward, double width, string id)>(); int civic = 0;
+        var village = new Village(world, land, seed, mid); int gone = 0;      // which of the mapped houses stand
         for (int id = 0; id < world.Buildings.Count; id++)
         {
             var b = world.Buildings[id]; var site = plan.Site(b); var mb = new MeshBuilder(); string kind = null; HouseLook look = null; bool home = b.Id == slice.HomeId;
+            if (!village.Stands(b, home)) { houses.Add("0"); gone++; continue; }
             try { if (!home && Civic.Far(mb, plan, site, seed)) { kind = Civic.KindOf(site) ?? "civic"; civic++; } else look = House.Far(mb, plan, site, seed, null, home); }
             catch (Exception e) { Console.Error.WriteLine($"{b.Id}: {e.Message}"); mb = new MeshBuilder(); kind = "none"; }
             var c = Geo.Centroid(b.Ring); double dy = land.HeightAt(c) - land.Sea - hf.At(c); var mine = new List<string>();
@@ -65,7 +67,7 @@ static class AirBake
             bool smoke = look != null && (home || look.Roof != RoofStuff.Fallen && ((int)look.Wall + (int)look.Ridge) % 2 == 0);      // House.RoofFor's own rule
             houses.Add("[\"" + (look != null ? look.ToString() : kind) + "\"," + F(look?.Pitch ?? 0) + "," + (home ? 1 : 0) + "," + (smoke ? 1 : 0) + ",[" + string.Join(",", mine) + "]]");
         }
-        Console.WriteLine($"{world.Buildings.Count} buildings, {civic} civic, {doors.Count} doors"); foreach (var kv in by) Console.WriteLine($"  {kv.Key}: {kv.Value} triangles");
+        Console.WriteLine($"{world.Buildings.Count} buildings, {world.Buildings.Count - gone} stand, {civic} civic, {doors.Count} doors"); foreach (var kv in by) Console.WriteLine($"  {kv.Key}: {kv.Value} triangles");
 
         // the holdings: the same plan the street has within its reach, and the same rule carried on to the village's edge
         var made = new List<Holding>(); HoldingsResult near = null;
@@ -125,6 +127,7 @@ static class AirBake
         var sb = new StringBuilder("{\"note\":\"Tekton.Cli air: the generator's far houses, yards and holdings for the sky view\",\"mid\":" + P(mid) + ",\"vertices\":" + sink.X.Count + ",\"indices\":" + tri.Count);
         sb.Append(",\"scale\":{\"xz\":0.02,\"y\":0.01,\"yLift\":20,\"uv\":0.03125},\"materials\":[" + string.Join(",", Order.Select(o => "\"" + o + "\"")) + "],\"runs\":[" + string.Join(",", runs) + "]");
         sb.Append(",\"houses\":[" + string.Join(",", houses) + "]");
+        { int n = 121; double h = world.Half + 80; var v = new string[n * n]; for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) v[j * n + i] = ((int)Math.Round(99 * village.Here(new V2(-h + 2 * h * i / (n - 1), h - 2 * h * j / (n - 1))))).ToString(); sb.Append(",\"village\":{\"n\":" + n + ",\"half\":" + F(h) + ",\"map\":" + F(world.Half) + ",\"here\":[" + string.Join(",", v) + "],\"at\":[" + string.Join(",", world.Buildings.Select(q => P(Geo.Centroid(q.Ring)))) + "]}"); }      // Village.Here over the map, north at the top, about the map's own middle
         sb.Append(",\"yards\":[" + string.Join(",", yard) + "]"); sb.Append(",\"holdings\":[" + string.Join(",", made.Select(h => "{\"kind\":\"" + h.Kind + "\",\"note\":\"" + (h.Note ?? "") + "\",\"at\":" + P(h.At - mid) + ",\"r\":" + F(h.Radius) + ",\"dist\":" + F(h.Dist)
             + (h.Ring != null ? ",\"ring\":[" + string.Join(",", h.Ring.Select(p => P(p - mid))) + "]" : "") + ",\"pieces\":[" + string.Join(",", h.Pieces.Select(q => "[" + F(q.at.X - mid.X) + "," + F(q.at.Y - mid.Y) + "," + F(q.radius) + "]")) + "]}")) + "]}\n");
         File.WriteAllText(Path.Combine(dir, "air.json"), sb.ToString()); Console.WriteLine($"air.bin {new FileInfo(Path.Combine(dir, "air.bin")).Length / 1024} kB, {tri.Count / 3} triangles");

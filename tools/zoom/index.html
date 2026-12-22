@@ -7,4 +7,4 @@
 <!-- Pinch or scroll to come down or go up; drag to move about the chart. In the street drag to look, hold to walk (or W A S D).
      ?data=folder reads another place, ?z=0.8 opens there, ?meter shows frame times, ?play goes down and back. Serve the folder: docs/ZOOM.md -->
 <script>window.TEKTON_DATA = (new URLSearchParams(location.search).get('data') || 'data').replace(/[^\w./-]/g, '').replace(/^\/+|\/+$/g, '');
-for (const f of [TEKTON_DATA + '/land.js', TEKTON_DATA + '/chart.js', TEKTON_DATA + '/near.js', 'zoom.js', 'shaders.js', 'village.js', 'street.js', 'view.js']) document.write('<script src="' + f + '"><\/script>');</script></body></html>
+for (const f of [TEKTON_DATA + '/land.js', TEKTON_DATA + '/chart.js', TEKTON_DATA + '/near.js', TEKTON_DATA + '/air.js', 'zoom.js', 'sky.js', 'shaders.js', 'village.js', 'street.js', 'view.js']) document.write('<script src="' + f + '"><\/script>');</script></body></html>

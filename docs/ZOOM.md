@@ -115,3 +115,25 @@ use fewer ground triangles. Data is 3 MB. Growing the village takes some seconds
 ## Seen on the way
 
 - The street grid still reads as a grid from above 500 m: buildings may not move, so only planting and wear soften it.
+
+## The sky view (sky.js, village.js)
+
+- **Light.** `TEKTON_LIGHT` (sky.js) is the one light: `hour`, `sunDir` (toward the sun, or the moon at night), `sun`, `sky`,
+  `ground`, `night`, `fog`. `?hour=` opens at an hour, `TEKTON_LIGHT.set(hour)` glides there, `.jump(hour)` is there at once,
+  `?clock=600` runs the day. The sun moves freely: the two shadow maps are cast again when it has moved (at most every third
+  frame), and the hills' long shadows come from four baked horizon heights (`uS0`, `uS1`), so no light is painted into any
+  colour picture. Only the dimness close under walls and leaves is kept in the ground's mask.
+- **Houses.** `Tekton.Cli air` bakes every standing house as `House.Far` or `Civic.Far` makes it, with its doors, yards and
+  the holdings' plan; `bake_air.py` packs it as `data/air.js`. The page shades them with the street level's own scans and
+  formulas, so a roof is one roof at every height.
+
+      dotnet run -c Release --project core/Tekton.Cli -- air samples/old-town --out tools/zoom/bake
+      python3 tools/zoom/bake_air.py
+
+- **Which houses stand.** `Village.Here(place)` in the core says how much village is at a place, 0 to 1, and
+  `Village.Stands(building)` whether a mapped house stands. The outline lies long round the mountain's foot, is narrow up
+  the slope, runs out along lanes and closes before the map's own edge. So far only the air bake and the page ask it.
+- **Cloud.** Ten thin sheets one above another at 520 to 690 m, drawn last in one call; the ground reads the same drifting
+  field for the cloud's shadow.
+- **Frames.** `node tools/zoom/skyshoot.js <out> --sheet docs/zoom/sky-hours.jpg` renders five views at four hours;
+  `--views z0.56,z0.62,...` renders points of the climb. Software rendering proves nothing about speed.
