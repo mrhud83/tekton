@@ -385,3 +385,4 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - Owner's iPhone on painted light: 25 and 28 frames a second at 533x1016. Each frame is now drawn smaller and the picture gathered finer; not yet measured on the phone.
 - It must feel like the first person: your own hand and staff, weight in the step. The staff is held level to fire, "straight, not up". When the magic is let go, a wave may run out round you and the view may shake a little.
 - Trees must look grown, "not 3d objects stuffed together". Animals must look real. Lines "buttery smooth and fine". No awkward straight lines.
+- The island: the owner likes the broken crown (A) and the drowned ring (B), "go with what you think is best". Chosen: B is the home island, an old crater the sea came into by one door, a young black cone inside. A becomes a neighbouring island for later.
