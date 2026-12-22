@@ -88,6 +88,7 @@ def _mesh(lib, item, variant, lod):
     mesh = next(o.data for o in new if o.type == "MESH")
     for o in new: bpy.data.objects.remove(o)
     mesh.shade_smooth()
+    mesh.materials.clear()      # the importer adds one to show vertex colours (plants carry wind weights there)
     _mesh_cache[key] = mesh
     return mesh
 
