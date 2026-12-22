@@ -25,6 +25,19 @@ KINDS = {
 GRADE = {"rock": (172, 158, 136), "stone": (172, 158, 136), "rubble": (166, 152, 130), "grass": (186, 164, 112), "tallgrass": (190, 170, 118), "shrub": (128, 112, 88)}
 SATURATION = {"grass": 0.75, "tallgrass": 0.75, "shrub": 0.7}      # how much of the scan's own colour stays
 NEAR, MID = 14.0, 45.0
+# Largest believable dimension in metres. Some packs are authored in centimetres and nothing in the file
+# says so; a basket 41 "metres" across is 41 cm. Checked by kind, since a cliff really can be 14 m.
+LARGEST = {"pot": 2, "pitcher": 1, "basket": 1.5, "sack": 1.5, "rope": 2.5, "firewood": 2, "ladder": 6, "spear": 3.5, "tool": 2.5, "stool": 1,
+           "bench": 3, "trough": 4, "millstone": 2, "cart": 5, "rock": 6, "stone": 1, "rubble": 6, "grass": 1.5, "tallgrass": 2, "shrub": 3,
+           "statue": 5, "plinth": 3, "capital": 2.5, "stair": 6}
+
+
+def unit_scale(item, variant, kind):
+    """1, or 0.01 for a pack in centimetres. Raises if neither gives a believable size."""
+    size = max(item["variants"][variant]["size_m"]); limit = LARGEST[kind]
+    for k in (1.0, 0.01):
+        if size * k <= limit: return k
+    raise ValueError(f"{item['name']} {variant}: {size} m is not a believable {kind}")
 
 
 def lin(c):
@@ -113,7 +126,7 @@ def load(scene, slice_dir, cam_points, finish=None):
         mesh = _mesh(lib, item, variant, "lod0" if d < NEAR else "lod1" if d < MID else "lod2")
         if not mesh.materials: mesh.materials.append(_material(lib, item, inst["kind"], finish))
         o = bpy.data.objects.new(f"scan_{inst['kind']}_{n}", mesh); coll.objects.link(o)
-        o.location = at; o.scale = (inst["scale"],) * 3
+        o.location = at; o.scale = (inst["scale"] * unit_scale(item, variant, inst["kind"]),) * 3
         o.rotation_euler = Euler((inst.get("tilt", 0.0), 0.0, inst["yaw"]), "ZXY")
         count[inst["kind"]] = count.get(inst["kind"], 0) + 1
     return count
