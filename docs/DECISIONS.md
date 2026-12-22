@@ -223,3 +223,45 @@ The owner: "The streets and buildings should look humble and not repetitive."
   is a twin. The choice comes only from map ids and data, so it is the same in any build order.
 - Humble means low, small, hand-made and mended. A big mapped footprint reads as several small
   joined buildings and yards inside its outline. Lanes are worn tracks, not paved streets.
+
+## A quiet volcanic island, a farming and trading town (owner, 2026-12-22)
+
+The owner: "The reference is outdated a little now, though the quality holds. Your goal is a magical
+island, in the air, though unseen and as real as possible. An ancient humble town, down to earth.
+Farming, trading, a simple idilic" and "We are on a kind of volcanic magical island fyi".
+
+- The Market picture now sets the bar for realism and richness only, no longer the subject.
+- The magic is felt in the air and never shown. The island does not float (our reading of the words).
+- The island is an old volcano, quiet but not dead: a great worn cone or caldera on the skyline, dark
+  basalt, columnar cliffs, black sand, warm coves, rich green lower slopes with terraced fields.
+- The town lives by farming, fishing and small trade: plots, hay, nets, walls, a trading corner. Work
+  just laid down, nobody in sight.
+
+## Trees and fire must look completely real (owner, 2026-12-22)
+
+"Please make the trees look real." "Please make any fire light look completely real too."
+
+- Trees are whole real models (CC0), one shared copy per variant, on every tree the map has.
+- Firelight comes only from a fire: flames and embers with the colour of their heat. No glowing panels.
+
+## Buildings first, few trees, all of it breakable (owner, 2026-12-22)
+
+"Yes we don't need many trees. Make sure the buildings are fully real, real textured roofs, materials,
+variety." "And remember, everything can be destroyed as well as magically rebuilt."
+
+- Only trees that stand together in a copse are kept from the map, plus one great tree by the home.
+- Roofs and walls use photographed materials at true scale; at least five of each in a street.
+- A house is made of real pieces with thickness and stable ids. Breaking moves pieces; rebuilding by
+  magic brings each one back to its place, because the build itself never changes.
+
+## Every house has its own need (owner, 2026-12-22)
+
+"Different houses should have different needs in your neighborhood. Medicine, lessons, food, tools, etc"
+
+- Each house has a calling: what it gives and what it is short of (`Callings.cs`, 19 callings). The needs
+  form a web, so one errand leads to the next door. The nearest doors always hold medicine, lessons,
+  food and tools.
+- No markers over doors. The calling shows in what stands about the house.
+- The player's own house has no calling yet: finding it is theirs.
+- "You will meet and learn and be challenged by these different sources, and practice in your
+  neighborhood" (owner): each neighbour is a teacher, a practice nearby and a test. See `docs/NEIGHBOURS.md`.

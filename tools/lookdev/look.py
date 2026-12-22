@@ -381,10 +381,10 @@ def thatch(mat):
     g.link(b2, 0, g.bsdf, "Normal")
 
 def ember(mat):
-    """Firelight seen deep inside a door or window: warm and dim, a little above the level of open shade."""
-    g = G(mat); g.bsdf.inputs["Base Color"].default_value = (0.02, 0.012, 0.008, 1)
-    fl = g.world_noise(2.0, 2.0); st = g.math("MULTIPLY", (fl, "Fac"), 4.0); st2 = g.math("ADD", (st, 0), 2.0)
-    g.bsdf.inputs["Emission Color"].default_value = (1.0, 0.42, 0.12, 1); g.link(st2, 0, g.bsdf, "Emission Strength")
+    """The room behind the home's door: clay darkened by years of smoke. It gives no light; the fire does (fire.py)."""
+    g = G(mat); n = g.world_noise(1.7, 4.0); m = g.node("ShaderNodeMix", data_type="RGBA"); g.link(n, "Fac", m, "Factor")
+    m.inputs["A"].default_value = (0.10, 0.065, 0.042, 1); m.inputs["B"].default_value = (0.24, 0.165, 0.11, 1)
+    g.l.new(m.outputs["Result"], g.bsdf.inputs["Base Color"]); g.bsdf.inputs["Roughness"].default_value = 0.92
 
 def stone(mat):
     """Steps, slabs and copings: the rock scan with the ground's dust in its lower faces."""

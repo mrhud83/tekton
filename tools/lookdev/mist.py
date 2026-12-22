@@ -122,21 +122,29 @@ def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(
     base = rgb.reshape(-1, 3)
     if clouds: base = np.where(cov[:, None] < 0.999, base * cov[:, None] + heavy_sky(base, d, to_sun, edge_sun=M.get("sky_edge", (1.5, 1.0, 0.58)), disc=M.get("sky_sun", (1.0, 0.62, 0.32)), light=M.get("sky_light", 1.0)) * (1 - cov[:, None]), base)
     out = base * T + air
-    for at_, s_ in lamps:
-        if np.hypot(at_[0] - eye[0], at_[1] - eye[1]) < 140: out = _halo(out, at_, s_, eye, d, np.where(cov > 0.5, hit, 400.0), M)
+    for lamp in lamps:
+        if np.hypot(lamp["flame"][0] - eye[0], lamp["flame"][1] - eye[1]) < 140: out = _spill(out, lamp, eye, d, np.where(cov > 0.5, hit, 400.0), M)
     for i, h0 in enumerate(hearths):
         if np.hypot(h0[0] - eye[0], h0[1] - eye[1]) < 160: out = _smoke(out, h0, eye, d, np.where(cov > 0.5, hit, 1e6), to_sun, M, i, gaps, shift)
     return out.reshape(h, w, 3)
 
-def _halo(rgb, at, strength, eye, d, hit, M, soft=0.35):
-    """The glow a small fire makes in the fog around it. Light falls off with the square of distance and each
-    metre of fog scatters a share of it, so along a ray the sum has an exact answer (an arctangent): bright
-    and tight near the flame, wide and faint around it, cut off by whatever solid thing stands in the way."""
+def _spill(rgb, lamp, eye, d, hit, M, steps=22):
+    """Firelight in the fog: the light that gets out through a doorway, and only that. Each view ray is walked
+    through the space in front of the door; a point is lit if the line from the flames to it passes the opening
+    (soft-edged, because flames are not a point), and gets light by the square of its distance."""
     import numpy as np
-    q = np.asarray(at, "float32") - eye; m = d @ q; h = np.sqrt(np.maximum((q @ q) - m * m, 0) + soft * soft)
-    air = M["drift"][0] * math.exp(-max(at[2], 0) / (2.2 * M["drift"][1])) * 0.8 + M["sea"][0]
-    g = strength * 0.55 * air * (np.arctan((hit - m) / h) + np.arctan(m / h)) / h * math.exp(-float(np.linalg.norm(q)) * air * 0.6)
-    return rgb + np.maximum(g, 0)[:, None] * np.array([1.0, 0.46, 0.15], "float32")
+    f, c, n = (np.asarray(lamp[k], "float32") for k in ("flame", "door", "out")); hw, hh = lamp["half"]; side = np.array([-n[1], n[0], 0], "float32")
+    m = np.clip(d @ (c - eye), 0, None); t0, t1 = np.maximum(m - 9, 0.3), np.minimum(np.minimum(m + 9, hit), 60.0); go = np.nonzero((t1 > t0) & (np.linalg.norm(eye + d * m[:, None] - c, axis=1) < 9))[0]
+    if not len(go): return rgb
+    dg, a, b = d[go], t0[go], t1[go]; total = np.zeros(len(go), "float32"); depth = float((c - f) @ n); step = (b - a) / steps
+    air0 = M["drift"][0] * 0.45 + M["sea"][0] * 0.5
+    for k in range(steps):
+        p = eye + dg * (a + step * (k + 0.5))[:, None]; q = p - f; along = q @ n; s = depth / np.maximum(along, 1e-3); at = f + q * s[:, None] - c     # where the light crossed the plane of the door
+        soft = 0.05 + 0.10 * np.clip(along / depth - 1, 0, 3); ou, ov = np.abs(at @ side), np.abs(at[:, 2])
+        w = np.clip((hw - ou) / soft + 0.5, 0, 1) * np.clip((hh - ov) / soft + 0.5, 0, 1) * (along > depth)
+        w = np.where((along <= depth) & (along > -1.5) & (np.abs(q @ side) < 1.6), 1.0, w)       # smoke and steam in the room itself
+        total += w * step / (np.sum(q * q, axis=1) + 0.05) * np.exp(-np.maximum(p[:, 2], 0) / (2 * M["drift"][1]))
+    out = rgb.copy(); out[go] += (lamp["strength"] * 1.15 * air0 * total * np.exp(-np.linalg.norm(c - eye) * air0 * 0.5))[:, None] * np.array(lamp["color"], "float32"); return out
 
 def _smoke(rgb, at, eye, d, hit, to_sun, M, i, gaps, shift):
     """A thin thread of hearth smoke: rises, leans with a breath of wind, widens, breaks up and is gone by 14 m.

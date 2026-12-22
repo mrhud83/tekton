@@ -83,6 +83,57 @@ def meshes(names):
     return {m.name.split(".")[0]: m for m in dst.meshes}
 
 
+# what stands for each kind the generator names: (tree, its height range here in metres). Sizes given as a crown span are turned to a height by the tree's own shape.
+BROAD = [("tree_island_tree_01", 4.5, 8.0), ("tree_island_tree_02", 3.4, 6.0), ("tree_tree_small_02", 4.5, 8.5), ("tree_island_tree_03", 2.6, 4.2), ("tree_searsia_burchellii_large", 2.8, 4.4)]
+TALL = [("tree_pine_tree_01_b", 11.0, 16.0), ("tree_pine_tree_01_c", 12.0, 18.0), ("tree_pine_sapling_medium_a", 8.0, 12.5), ("tree_pine_sapling_medium_b", 6.5, 10.0), ("tree_pine_sapling_medium_c", 5.0, 8.0)]
+GIANT = [("tree_jacaranda_tree", 9.0, 15.0)]
+UNDER = ["tree_searsia_lucida_a", "tree_searsia_lucida_b", "tree_searsia_burchellii_medium"]
+SPAN = ("olive", "fig", "oak")
+
+def _u(*k):
+    v = 2166136261
+    for x in k: v = ((v ^ (int(x) & 0xffffffff)) * 16777619) & 0xffffffff; v ^= v >> 15; v = (v * 2246822519) & 0xffffffff; v ^= v >> 13
+    return v / 4294967296.0
+
+def _slow(x, y, size, seed):
+    """Smooth noise 0..1 over the ground, so neighbours belong together."""
+    x, y = x / size + 1000, y / size + 1000; i, j = math.floor(x), math.floor(y); f, g = x - i, y - j; f, g = f * f * (3 - 2 * f), g * g * (3 - 2 * g)
+    return (_u(i, j, seed) * (1 - f) + _u(i + 1, j, seed) * f) * (1 - g) + (_u(i, j + 1, seed) * (1 - f) + _u(i + 1, j + 1, seed) * f) * g
+
+def choose(t):
+    """(tree, height) for one entry of trees.json."""
+    x, y, z = t["at"]; a, b, c = (_u(round(x * 20), round(z * 20), k) for k in (1, 2, 3)); grove = _slow(x, z, 46.0, 5); wet = _slow(x, z, 90.0, 8)
+    if t["great"]: return GIANT[0][0], 14.0
+    k = t["kind"]
+    if k in ("pine", "cypress"): pool = TALL if k == "pine" else TALL[2:]
+    elif k == "oak": pool = GIANT if a < 0.35 else BROAD[:3]
+    elif k == "wood": pool = (TALL if grove > 0.52 else (GIANT if a < 0.10 else BROAD[:3])) if b > 0.12 else BROAD
+    else: pool = BROAD
+    main = int(wet * 0.999 * len(pool)); name, lo, hi = pool[main if c < 0.6 else int(a * 0.999 * len(pool))]      # one species leads a grove, others mix in
+    return name, lo + (hi - lo) * (0.25 * a + 0.75 * min(1.0, max(0.0, (t["size"] - 3.5) / 6.5))) * (0.8 + 0.4 * c)
+
+def load(scene, slice_dir, finish=None):
+    path = os.path.join(slice_dir, "trees.json")
+    if not os.path.exists(path) or not os.path.exists(BLEND): return 0
+    idx = json.load(open(INDEX)); todo = []
+    for t in json.load(open(path)):
+        name, h = choose(t); todo.append((name, h / idx[name]["height"], t))
+        x, y, z = t["at"]
+        if t["kind"] == "wood" and _u(round(x * 20), round(z * 20), 4) < 0.45:      # what grows in the half shade beneath
+            q = 6.283 * _u(round(x * 20), round(z * 20), 5); u = UNDER[int(_u(round(x * 20), round(z * 20), 6) * 0.999 * len(UNDER))]
+            todo.append((u, 0.7 + 0.6 * _u(round(x * 20), 7), {**t, "at": [x + 1.4 * math.cos(q), y, z + 1.4 * math.sin(q)], "yaw": q, "great": False}))
+    if not todo: return 0
+    ms = meshes({n for n, _, _ in todo}); coll = bpy.data.collections.new("trees"); scene.collection.children.link(coll)
+    if finish:
+        for m in {m for me in ms.values() for m in me.materials if m}: finish(m)
+    for i, (name, s, t) in enumerate(todo):
+        x, y, z = t["at"]; o = bpy.data.objects.new(f"standing_{i}", ms[name]); coll.objects.link(o); a, b = _u(i, 11) - 0.5, _u(i, 12) - 0.5
+        o.location = (x, -z, y - 0.05 * s); k = 1 + 0.16 * a; o.scale = (s * k, s * k, s); lean = 0.0 if t["great"] else 0.07
+        o.rotation_euler = Euler((lean * a, lean * b, t["yaw"]))
+    scene.cycles.transparent_max_bounces = 48
+    return len(todo)
+
+
 def sheet(out):
     """Every tree side by side at true size against a pale sky; the staff at the left is 2 m."""
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
