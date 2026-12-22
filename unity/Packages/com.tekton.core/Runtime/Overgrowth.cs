@@ -93,6 +93,18 @@ namespace Tekton
             Undergrowth(c); int t3 = mb.Triangles;
             mb.Weights = saved;
             Counts = (t1 - t0, t2 - t1, t3 - t2);
+            if (Environment.GetEnvironmentVariable("TEKTON_OG_DEBUG") != null)
+            {
+                int bad = 0, flip = 0, tris = 0;
+                foreach (var k in new[] { Trees.Needle, Trees.Broadleaf, Herb, Moss, Flower })
+                {
+                    if (!mb.Parts.TryGetValue(k, out var pt)) continue;
+                    foreach (var p in pt.P) if (double.IsNaN(p.X + p.Y + p.Z) || double.IsInfinity(p.X + p.Y + p.Z)) bad++;
+                    foreach (var p in pt.N) if (double.IsNaN(p.X + p.Y + p.Z)) bad++;
+                    for (int i = 0; i < pt.Tri.Count; i += 3) { tris++; var n = V3.Cross(pt.P[pt.Tri[i + 1]] - pt.P[pt.Tri[i]], pt.P[pt.Tri[i + 2]] - pt.P[pt.Tri[i]]); if (V3.Dot(n, pt.N[pt.Tri[i]] + pt.N[pt.Tri[i + 1]] + pt.N[pt.Tri[i + 2]]) < 0) flip++; }
+                }
+                Console.Error.WriteLine($"overgrowth: trees {t1 - t0}, climbers {t2 - t1}, undergrowth {t3 - t2}, total {t3 - t0}; planted {c.trees.Count} trees; bad {bad}, flipped {flip} of {tris}");
+            }
         }
         /// Triangles made by the last Build: trees, climbers, undergrowth.
         public static (int trees, int climbers, int under) Counts;
@@ -192,7 +204,7 @@ namespace Tekton
                 c.keepOut.Add((s.p, s.kind == TreeKind.Cypress ? 0.5 : 0.8));
             }
         }
-        static double Detail(double dist) => dist < 12 ? 0.8 : dist < 25 ? 0.5 : dist < 45 ? 0.25 : 0.11;
+        static double Detail(double dist) => dist < 12 ? 0.9 : dist < 25 ? 0.6 : dist < 45 ? 0.3 : 0.1;
 
         static void Group(Ctx c, List<(V2 p, TreeKind kind, double size, string id, V2? wall, double prio)> sites, V2 at, string id, Rng r, int count, double spread)
         {
@@ -346,7 +358,7 @@ namespace Tekton
                 }
             }
         }
-        static double LeafCount(Stem s, int i) => (s.Hang ? 5.0 : 6.5) * (0.3 + 0.7 * (1 - Clamp(s.Vig[i] * 0.8))) * (s.Kind == 2 ? 0.55 : 1) * (s.Far > 30 ? 0.5 : 1);
+        static double LeafCount(Stem s, int i) => (s.Hang ? 6.0 : 10.0) * (0.3 + 0.7 * (1 - Clamp(s.Vig[i] * 0.8))) * (s.Kind == 2 ? 0.55 : 1) * (s.Far > 30 ? 0.5 : 1);
         static V3 V3Lerp(V3 a, V3 b, double t) => a + (b - a) * t;
         static void Frame2(V3 o, out V3 along) { along = V3.Cross(Up, o).Norm; }
 
