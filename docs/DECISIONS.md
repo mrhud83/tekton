@@ -381,3 +381,7 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - For the real look: things nearer than about a metre may go softly out of focus, so the room a few metres off keeps its realism.
 - Moving the phone may turn the view, as a choice.
 - Owner's iPhone on the real hut page before the focus change: 59, 30 and 29 frames a second. The aim stays a steady 60.
+- "Ink and the real look the best", then corrected to "painted light ... looks best": painted light and the real look are the two to push. No sharp corners in the real one, "as in the stone".
+- Owner's iPhone on painted light: 25 and 28 frames a second at 533x1016. Each frame is now drawn smaller and the picture gathered finer; not yet measured on the phone.
+- It must feel like the first person: your own hand and staff, weight in the step. The staff is held level to fire, "straight, not up". When the magic is let go, a wave may run out round you and the view may shake a little.
+- Trees must look grown, "not 3d objects stuffed together". Animals must look real. Lines "buttery smooth and fine". No awkward straight lines.
