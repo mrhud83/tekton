@@ -94,10 +94,12 @@ namespace Tekton
         void GiveDoorSide(Site s, List<Building> neighbours)
         {
             Edge best = null; Street to = null; double bestScore = double.NegativeInfinity, gap = 0;
+            // open ground before the wall first; failing that, a passage a person can walk
+            for (double room = 2.5; room >= 1.5 && best == null; room -= 1)
             foreach (var e in s.Edges)
             {
                 if (e.Kind != EdgeKind.Side || e.Length < DoorWall) continue;
-                var mid = V2.Lerp(e.A, e.B, 0.5); if (!Sees(mid, mid + e.Out * 2.5, neighbours) || Geo.Inside(s.B.Ring, mid + e.Out * 2.5)) continue;
+                var mid = V2.Lerp(e.A, e.B, 0.5); if (!Sees(mid, mid + e.Out * (room + 0.5), neighbours) || Geo.Inside(s.B.Ring, mid + e.Out * room)) continue;
                 Street near = null; double d = 1e9; V2 at = mid;
                 foreach (var st in World.Streets)
                 {

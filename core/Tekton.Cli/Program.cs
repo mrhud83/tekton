@@ -1,5 +1,5 @@
 // Command line for the core, outside Unity:
-//   dotnet run --project core/Tekton.Cli -- slice <world dir> [--seed N] [--street id] [--at x,y] [--home [--home-reach m]] [--out dir] [--density x]
+//   dotnet run --project core/Tekton.Cli -- slice <world dir> [--seed N] [--street id] [--at x,y] [--home [--home-reach m]] [--radius m] [--out dir] [--density x]
 //   dotnet run --project core/Tekton.Cli -- picks <world dir> [--at x,y]     the ten best streets and why
 //   dotnet run --project core/Tekton.Cli -- scatter <world dir> [--seed N] [--street id] [--density x] [--plot file.json] [--check-scatter]
 // `scatter` places the scanned objects only (no mesh): --plot writes the plan and every instance for
@@ -24,8 +24,10 @@ if (args[0] == "picks")
 }
 // --home: the slice round the player's own building, at the world's origin. --home-reach and --at only
 // help with test worlds, whose origin is a landmark: how far to look for a house, and from where.
+// --radius: how far out buildings are built in full (70 m); beyond it they are the simple far kind. Smaller is lighter for a check render.
+double radius = double.Parse(Opt("--radius", "70"));
 bool homeMode = Array.IndexOf(args, "--home") >= 0;
-var slice = homeMode ? Slicer.Home(plan, ulong.Parse(Opt("--seed", "1")), reach: double.Parse(Opt("--home-reach", "40")), at: near) : Slice.Pick(plan, streetId: Opt("--street", null), near: near);
+var slice = homeMode ? Slicer.Home(plan, ulong.Parse(Opt("--seed", "1")), radius, double.Parse(Opt("--home-reach", "40")), at: near) : Slice.Pick(plan, radius: radius, streetId: Opt("--street", null), near: near);
 if (slice == null && homeMode) { Console.Error.WriteLine("no home found: no house-sized building within reach of the world's origin, or no street on the map"); return 1; }
 if (slice == null) { Console.Error.WriteLine(world.Buildings.Count == 0 ? "no slice found: the map has no buildings here" : "no slice found: no street of 44 m or more has a building facing it"); return 1; }
 Console.WriteLine(homeMode ? $"home {slice.HomeId}, front {slice.HomeFront} facing {slice.HomeOut}" : $"why: {slice.Parts}");

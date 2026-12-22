@@ -1,11 +1,52 @@
 # Reproducibility: does it hold anywhere?
 
-The bar is that the result can be "reproduced anywhere, with variations for building size and type". This page records what was run to check that (2026-12-21), what held, what broke, and what was added. Everything here was measured by `core/Tekton.Probe` and `core/Tekton.Core.Tests`; nothing is from memory.
+The bar is that the result can be "reproduced anywhere, with variations for building size and type". The first part of this page is the state on 2026-12-22; the survey of 2026-12-21, which found faults B1-B12, is kept below it for the record. Numbers come from `core/Tekton.Probe`; nothing is from memory.
 
-## How to repeat it
+## State on 2026-12-22
+
+Eight public places, two seeds each (1 and 7), on the merged code. No crash, exception or NaN in any of the 16 slices, no wall beside no footprint, and every building with a free wall long enough for a door has one.
+
+| Place | Street picked | Built width | Wall closeness 0-1 | Fronting (houses) | Buildings | Doors over 0.9 m up / worst | No door | Walls buried > 3 m | Street > 1 m inside a footprint | Triangles (seeds 1, 7) | Build time, busy machine |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Old Town (sample) | road | 6.5 m | 0.74 | 6 (6) | 29 | 0 / 0.6 m | 0 | 0 | 0 | 4.0, 4.0 M | 7-8 s |
+| Castle Combe | road | 3.6 m | 1.00 | 7 (7) | 28 | 0 / 0.6 m | 0 | 0 | 0 | 5.3, 5.2 M | 5-6 s |
+| Levittown | residential road | 6.5 m | 0.25 | 4 (4) | 19 | 0 / 0.3 m | 0 | 0 | 0 | 4.4, 5.0 M | 15-18 s |
+| Chicago Loop | main street | 10 m | 0.67 | 5 (3) | 13 | 0 / 0.6 m | 0 | 0 | 3 | 2.3, 2.3 M | 9-11 s |
+| Oia | road | 3.8 m | 0.81 | 5 (4) | 18 | 1-2 / 1.3 m | 0 | 0 | 0 | 4.3, 4.0 M | 24 s |
+| Siena | pedestrian lane | 2.8 m | 1.00 | 7 (6) | 41 | 10 / 4.5 m | 6 | 4 | 2 | 2.9, 2.9 M | 15-17 s |
+| Alfama, Lisbon | road | 4.4 m | 1.00 | 8 (8) | 86 | 47 / 5.3 m | 1 | 10 | 1 | 4.3, 4.4 M | 19 s |
+| Positano | road | 3.5 m | 1.00 | 7 (7) | 63 | 99-101 / 6.5 m | 1 | 46 | 0 | 7.0, 6.7 M | 38-40 s |
+
+Doors are measured as built, against the finished ground 1 m in front of the sill. Build times were taken while other work shared the machine, so read them as upper bounds. The buildings still without a door (Siena 6, Alfama 1, Positano 1) have no free wall of 2.5 m: neighbours stand against every side.
+
+### What changed
+
+- **The picker looks for a village lane** (`Slice.cs`). It measures how close the walls stand on each side every 3 m along the stretch, counts houses, joined houses, trees and open ground, and marks down main roads, service alleys, big blocks, steep ground, stretches under buildings and the edge of the map. Pavements, aisles, drives, steps and field paths are never picked; pedestrian lanes can be. `picks <world>` prints the ten best streets and the reasons. B5 is fixed and B6 is a penalty.
+- **A house faces its road, not the pavement before it** (`Plan.cs`), and never through another building. Without this, any suburb with mapped pavements had few or no fronts.
+- **Every building gets a way in**: where no street reaches it, the free wall that best faces the nearest street becomes its door side (`Edge.DoorSide`). B8 is fixed as far as free walls allow.
+- **A street is no wider than the gap between its walls.** The map gives a class width (6.5 m for a road); `Plan` narrows it to the tightest tenth of the street and never widens it. Streets inside footprints (B7) fell from 9 to 0 in Positano and from 7 to 1 in Alfama, though the last also has a new stretch.
+- **Home mode**: `slice <world> --home` builds round the player's own building, the one at the world's origin or the nearest house-sized one within 40 m. `Views.cs` finds the cameras (`home`, `door`, `out`, `yard`, `above`) by trying standing places, so none stands in a wall, trunk or prop.
+- `--radius` and `--density` make a lighter slice for a check render on a small machine.
+
+**The default Old Town stretch has moved** to another street, because houses there now face their road. For frames that must match earlier ones, use `--street sr152uxy7`, which still gives the same 36 m.
+
+### Still open
+
+| | Fault | Repro | Suggested change | File |
+|---|---|---|---|---|
+| B2b | On a steep hillside house doors hang over the lane | skipped test `On_a_steep_hillside...`; Positano `bwtq3kx`: relief 8.5 m, sill 6.5 m up | `House.Massing` sets `Floor0 = max(front, hi - 0.9) + 0.15`. With a front, use `front + 0.15` whatever `hi` is, treat the back as cut into the hill, and raise the eave to at least `hi + 2.2` | House.cs |
+| B2c | Large buildings have the same fault | skipped test `On_a_slope_a_large_building...`: gate 4.3 m up on a 20% slope; Siena `bd0quog`: 4.5 m | take the floor from the ground at the gate, or terrace the wings; add a flight of steps at the gate | Civic.cs |
+| B3 | Far land faces down, so Unity would not draw it | skipped test `The_land_beyond_the_map_faces_up` | swap two indices in the `land` loop | Landscape.cs |
+| B7 | A lane that passes under a building still cuts through it | Siena 2, Chicago 3 | build a passage, or stop the ground cut at the wall | Ground.cs, Town.cs |
+| B11 | 2.3-7.0 M triangles and up to 2 GB of memory for one slice; two builds were killed for want of memory while other work ran | `survey` on Positano or Castle Combe | far land takes about 0.9 M, and grass up to 4 M at Castle Combe on the older stretch: thin both by distance | Landscape.cs, Growth.cs |
+
+<!-- frames -->
+## Survey of 2026-12-21
+
+### How to repeat it
 
 ```bash
-dotnet test core/Tekton.Core.Tests                       # 75 pass, 5 skipped (the known faults B1-B5 below)
+dotnet test core/Tekton.Core.Tests
 cd tools/world && node cli.mjs --at <lat>,<lng> --name <place> --out <a folder outside the repo>
 dotnet run --project core/Tekton.Probe -c Release -- survey <world> --seed 1 --svg plot.svg --json out.jsonl
 dotnet run --project core/Tekton.Probe -c Release -- house-sweep <world>    # House on every footprint, alone
@@ -84,7 +125,7 @@ Every wall found outside its footprint belongs to a concave footprint.
 
 ## What broke: faults in priority order
 
-B1-B5 each have a skipped test in `core/Tekton.Core.Tests/KnownBugs.cs` that fails today on a minimal input; remove the `Skip` to check a fix. These files are owned by other work in progress, so they are described here, not edited.
+B1-B5 each had a skipped test in `core/Tekton.Core.Tests/KnownBugs.cs`. As of 2026-12-22 the tests for B1, B2, B4 and B5 are active and pass; B3 is still skipped.
 
 **B1. A concave footprint gets walls and a roof across its notch.** `House.cs`, `Split` and `ClipBand` (used by `Build` and `Far`). `ClipBand` clips the ring between two lines across the long axis with Sutherland-Hodgman, which is only right for convex rings. When a band holds two separate pieces of the footprint (the two arms of a U, an L cut the wrong way) the clipper joins them with edges along the cut lines. Those edges match no site edge, so they stay `Party`, and `Facade` builds a full wall on them and `RoofOf` roofs the notch. Input: ring `(0,0) (16,0) (16,30) (11,30) (11,6) (5,6) (5,30) (0,30)`: a wall 3.0 m outside the footprint. Real case: Levittown `b1tk5zos`, 516 m2, 8 corners: 2.7 m at seed 1, 5.3 m at seed 7 (the cut position is seeded, so the fault comes and goes with the seed). Worst seen 11.8 m (Chicago `b1xdtulh`). This is a building where the map has none. Fix: split only where each band is one piece (test by counting crossings of the cut line: more than two means do not cut there), or clip with a polygon clipper that returns separate rings and make one volume per ring; and never build a facade on a cut edge.
 
@@ -147,6 +188,6 @@ Open points for whoever wires it in:
 
 ## Tests
 
-`core/Tekton.Core.Tests` (xunit, net8.0): 75 pass, 5 skipped. Groups: determinism (bytes, picker, seeds, `Rng` pins), plan invariants, map truth on the Old Town slice (geometry for every footprint, walls within 0.35 m, parts within 2.3 m, roofs, no wall beside no footprint, an empty plot stays empty, mesh soundness, doors face the street), the picker (success, and null for no buildings, no street, an unknown id, a short street, trails, aisles and drives), civic types, and the five known faults.
+`core/Tekton.Core.Tests` (xunit, net8.0). Groups: determinism (bytes, picker, seeds, `Rng` pins), plan invariants, map truth on the Old Town slice (geometry for every footprint, walls within 0.35 m, parts within 2.3 m, roofs, no wall beside no footprint, an empty plot stays empty, mesh soundness, doors face the street), the picker (success, and null for no buildings, no street, an unknown id, a short street, trails, aisles and drives), civic types, and the five known faults.
 
 The allowances the tests use: a wall may be 0.35 m outside its footprint (rubble footing 0.12 m, lumps 0.035 m, measured maximum 0.23 m); eaves, door steps and a gallery 2.3 m (measured maximum 1.9 m). If the look work changes footings, eaves or galleries, change `MapTruthTests.WallAllowance` and `PartsAllowance` with it.
