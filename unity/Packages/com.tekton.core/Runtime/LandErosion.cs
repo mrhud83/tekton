@@ -121,10 +121,11 @@ namespace Tekton
             {
                 Route();
                 // lowest first: each cell is drawn down toward the cell it drains to, the more water the more
+                // (a cell that gathers no water but its own is all but spared, so crests keep their height and stay sharp)
                 for (int t = nn - 1; t >= 0; t--)
                 {
                     int q = idx[t], r = rec[q]; if (r < 0) continue;
-                    float f = (float)(cut * hard[q] * Math.Pow(area[q], 0.46) / rd[q]);
+                    float f = (float)(cut * hard[q] * Math.Pow(Math.Max(0.06, area[q] - 0.92), 0.5) / rd[q]);
                     h[q] = (h[q] + f * h[r]) / (1 + f);
                 }
                 // slopes steeper than rock will stand shed their load to the cell below
@@ -348,7 +349,7 @@ namespace Tekton
             // island: from out over the sea beyond the town, low enough that the volcano stands against the sky
             // and the mist lies below it on the water and the low ground
             var isleAt = c - rangeDir * 3600 + rangeDir.Perp * 1500;
-            cams.Add(new Camera { Name = "island", At = new V3(isleAt.X, g0 + 1300, isleAt.Y), Look = V3.Plan(rangeAt - rangeDir.Perp * 600, g0 + coneH * 0.3), Fov = 60 });
+            cams.Add(new Camera { Name = "island", At = new V3(isleAt.X, g0 + 620, isleAt.Y), Look = V3.Plan(rangeAt - rangeDir.Perp * 600, g0 + coneH * 0.42), Fov = 58 });
             cams.Add(new Camera { Name = "inland", At = V3.Plan(inlandAt, Height(inlandAt) + 1.75), Look = V3.Plan(rangeAt, g0 + coneH * 0.42), Fov = 52 });
             if (HarbourOn)
             {
@@ -357,7 +358,7 @@ namespace Tekton
                 var look = stacks.Count > 1 ? V2.Lerp(stacks[0].At, stacks[1].At, 0.35) : stacks.Count > 0 ? stacks[0].At : HarbourAt + HarbourOut * 600;
                 var alongShore = HarbourOut.Perp * (V2.Dot(HarbourOut.Perp, look - HarbourAt) > 0 ? 1 : -1);
                 // on the wet black sand at the water's edge
-                var stand = HarbourAt + alongShore * 42 - HarbourOut * 70; for (int k = 0; k < 400 && Height(stand) > Sea + 0.4; k++) stand = stand + HarbourOut * 0.4;
+                var stand = HarbourAt + alongShore * 105 - HarbourOut * 70; for (int k = 0; k < 400 && Height(stand) > Sea + 0.4; k++) stand = stand + HarbourOut * 0.4;
                 stand = stand - HarbourOut * 1.5;
                 cams.Add(new Camera { Name = "shore", At = V3.Plan(stand, Height(stand) + 1.6), Look = V3.Plan(look, Sea + (stacks.Count > 0 ? stacks[0].H * 0.42 : 20)), Fov = 64 });
                 // coast: above the last roofs, the sea filling the frame beyond them

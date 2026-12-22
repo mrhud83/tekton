@@ -287,7 +287,7 @@ namespace Tekton
             var r = Rng.For("inland", seed, Purpose.Structure);
             double mid = (CitadelBearing + 5 * Deg + 220 * Deg) / 2 + r.Range(-0.12, 0.12);
             rangeDir = Dir(mid); rangeAt = c + rangeDir * r.Range(6000, 6600);
-            coneR = r.Range(5000, 5600); coneH = r.Range(1450, 1700); calR = r.Range(560, 760); calDeep = r.Range(190, 280); breach = r.Range(0, 2 * Math.PI);
+            coneR = r.Range(5000, 5600); coneH = r.Range(1750, 2050); calR = r.Range(560, 760); calDeep = r.Range(190, 280); breach = r.Range(0, 2 * Math.PI);
             for (int k = 0; k < 2; k++) { double a = r.Range(0, 2 * Math.PI), d = coneR * r.Range(0.4, 0.62); sideCones.Add((rangeAt + new V2(Math.Cos(a), Math.Sin(a)) * d, r.Range(520, 820), r.Range(170, 300))); }
             lakeAt = rangeAt; lakeR = 0; inlandOn = true;
             // the crater lake: still water lying on the caldera's floor
@@ -308,7 +308,7 @@ namespace Tekton
             if (t < 1)
             {
                 land = Lerp(land, g0 + 55, 0.7 * w * S(1.0, 0.5, t));   // the cone's own flows have buried the older hills
-                const double k = 2.7; double cone = coneH * (Math.Exp(-k * t) - Math.Exp(-k)) / (1 - Math.Exp(-k));
+                const double k = 3.3; double cone = coneH * (Math.Exp(-k * t) - Math.Exp(-k)) / (1 - Math.Exp(-k));
                 // old flows: broad low ribs down the flanks, each its own length
                 cone *= 1 + 0.16 * (Ridged(wx + 300, wy - 8000, 1900, 3) - 0.45) * S(0.03, 0.3, t);
                 double rimR = calR * (1 + 0.35 * (nz.At(81 + 1.7 * ca, 1.7 * sa) - 0.5));
