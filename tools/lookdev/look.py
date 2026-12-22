@@ -617,9 +617,12 @@ def land(mat):
     rm = g.math("MULTIPLY", (fine, "Fac"), 0.5); rm2 = g.math("ADD", (w, "Red"), (rm, 0)); rm3 = g.math("SUBTRACT", (rm2, 0), 0.62); rmask = g.math("MULTIPLY", (rm3, 0), 4.0, clamp=True)
     c2 = g.mix((rmask, 0), (c1, "Result"), (rockc, 0))
     # maquis: dusty grey-greens, a tone to each bush, darker in its own hollows
-    bushc = g.mix((w, "Blue"), (lin(78), lin(88), lin(60), 1), (lin(138), lin(138), lin(102), 1))
+    # three tones by the bush's own weight: deep lentisk green, grey sage, sun-dried broom
+    b01 = g.math("MULTIPLY", (w, "Blue"), 1.7, clamp=True); b12 = g.math("SUBTRACT", (w, "Blue"), 0.68); b12b = g.math("MULTIPLY", (b12, 0), 3.2, clamp=True)
+    bush0 = g.mix((b01, 0), (lin(98), lin(108), lin(80), 1), (lin(148), lin(154), lin(128), 1))
+    bushc = g.mix((b12b, 0), (bush0, "Result"), (lin(176), lin(166), lin(124), 1))
     leafn = g.world_noise(1.6, 2.0); leaff = g.world_noise(11.0, 3.0); lf = g.math("ADD", (leafn, "Fac"), (leaff, "Fac"))
-    lk = g.math("MULTIPLY", (lf, 0), 0.42); lk2 = g.math("ADD", (lk, 0), 0.58)
+    lk = g.math("MULTIPLY", (lf, 0), 0.30); lk2 = g.math("ADD", (lk, 0), 0.72)
     bushv = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(bushc, "Result", bushv, 0); g.link(lk2, 0, bushv, "Scale")
     bm = g.math("GREATER_THAN", (w, "Green"), 0.5)
     c3 = g.mix((bm, 0), (c2, "Result"), (bushv, 0))
@@ -706,6 +709,7 @@ def apply(objs, far, paint=0.0):
         "ashlar": lambda m: ashlar(m),
         "land": lambda m: land(m),
         "sea": lambda m: sea(m),
+        "cloud": lambda m: flat(m, (236, 238, 242), 1.0),   # cloud banks on the far peak
     }
     for o in objs:
         key = o.name.split(".")[0]
