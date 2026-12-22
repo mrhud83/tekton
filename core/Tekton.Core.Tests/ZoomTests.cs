@@ -148,6 +148,31 @@ namespace Tekton.Tests
             }
         }
 
+        static Walker Someone => new Walker { Eye = V3.Plan(Pt(Json.Get(follow, "look")) + new V2(3, -2), Num(follow, "ground") + 1.6), Heading = 70, Tilt = -4, Fov = 58 };
+
+        [Theory] [InlineData(Tall)] [InlineData(Wide)]
+        public void ComesDownToTheStreetWithoutAJolt(double aspect)
+        {
+            var z = Make(aspect); var who = Someone; var end = z.At(Zoom.Street, default, who); Assert.True((end.Eye - who.Eye).Len < 1e-9); Assert.Equal(1, end.Afoot, 9); Assert.Equal(-4, end.Tilt, 9); Assert.Equal(58, end.Fov, 9);
+            Assert.Equal(Zoom.Street, z.Pinch(0.01, 1e9, Zoom.Street)); Assert.Equal(0, z.At(0, default, who).Afoot);
+            double[] Row(ZoomView v) => new[] { v.Eye.X / 8, v.Eye.Y / 8, v.Eye.Z / 8, v.Tilt / 30, v.Forward.X, v.Forward.Z, v.Fov / 24, v.Afoot }; const int n = 8000; double[] a = Row(z.At(0.1, default, who)), va = null;
+            for (int i = 1; i <= n; i++)
+            {
+                var v = z.At(0.1 - 0.3 * i / n, default, who); Assert.True(v.Eye.Y > Num(follow, "ground") + 1.5, "never under the ground"); var b = Row(v); var vb = b.Select((q, k) => (q - a[k]) * n / 0.3).ToArray();
+                if (va != null) for (int k = 0; k < b.Length; k++) Assert.True(Math.Abs(vb[k] - va[k]) < 0.4, $"value {k} has a corner at {v.Z}: {va[k]} then {vb[k]}"); a = b; va = vb;
+            }
+        }
+
+        [Fact]
+        public void TheBrowserLandsTheSame()
+        {
+            foreach (var row in Json.Arr(Json.Parse(File.ReadAllText(Path.Combine(Fix.Repo, "tools", "zoom", "data", "landing.json")))))
+            {
+                var r = Json.Arr(row).Select(q => Json.Num(q)).ToArray(); var v = Make(r[0]).At(r[1], default, Someone); var mine = new[] { v.Across, v.Tilt, v.Heading, v.Fov, v.Afoot, v.Eye.X, v.Eye.Y, v.Eye.Z, v.Focus.X, v.Focus.Y, v.Focus.Z };
+                for (int k = 0; k < mine.Length; k++) Assert.True(Math.Abs(mine[k] - r[k + 2]) <= 1e-7 * Math.Max(1, Math.Abs(mine[k])), $"at {r[1]}, value {k}: {mine[k]} here, {r[k + 2]} there");
+            }
+        }
+
         [Fact]
         public void TheBrowserHasTheSameMaths()
         {

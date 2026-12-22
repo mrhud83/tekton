@@ -14,3 +14,10 @@ for (const aspect of [9 / 19.5, 1.5]) {
   for (let i = 0; i <= 20; i++) { const h = z.homeward(1, pan, i / 20), v = z.at(h.z, h.pan); drift.push([aspect, 1, i / 20, h.z, ...h.pan, z.adrift([v.focus[0], v.focus[2]])]); }
 }
 fs.writeFileSync(path.join(dir, 'drift.json'), '[' + drift.map(r => JSON.stringify(r)).join(',\n') + ']\n');
+// and data/landing.json: down from the outdoor camera to a pair of eyes in the street
+const down = [], who = { eye: [f.look[0] + 3, f.ground + 1.6, f.look[1] - 2], heading: 70, tilt: -4, fov: 58 };
+for (const aspect of [9 / 19.5, 1.5]) {
+  const z = new Zoom([f.eye[0], f.ground + f.up, f.eye[1]], [f.look[0], f.ground + f.lookUp, f.look[1]], f.fov, c, aspect);
+  for (let i = 0; i <= 20; i++) { const v = z.at(Zoom.Street * i / 20, [0, 0], who); down.push([aspect, v.z, v.across, v.tilt, v.heading, v.fov, v.afoot, ...v.eye, ...v.focus]); }
+}
+fs.writeFileSync(path.join(dir, 'landing.json'), '[' + down.map(r => JSON.stringify(r)).join(',\n') + ']\n');

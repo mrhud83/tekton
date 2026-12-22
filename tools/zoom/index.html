@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Zoom</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#d9c99f}canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
-#s{position:fixed;left:12px;bottom:10px;font:12px/1.5 ui-monospace,monospace;color:#fff;background:#0008;padding:6px 9px;white-space:pre;display:none}</style></head>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#d9c99f;overscroll-behavior:none}canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#s{position:fixed;left:12px;bottom:10px;font:12px/1.5 ui-monospace,monospace;color:#fff;background:#0008;padding:6px 9px;white-space:pre;display:none;pointer-events:none}</style></head>
 <body><canvas id="c"></canvas><div id="s"></div>
-<!-- Scroll or pinch to zoom, drag to move about the chart. ?z=0.8 opens there, ?stats shows numbers, ?play runs out and back. docs/ZOOM.md -->
-<script src="data/land.js"></script><script src="data/chart.js"></script><script src="zoom.js"></script><script src="shaders.js"></script><script src="village.js"></script><script src="view.js"></script></body></html>
+<!-- Pinch or scroll to come down or go up; drag to move about the chart. In the street drag to look, hold to walk (or W A S D).
+     ?data=folder reads another place, ?z=0.8 opens there, ?meter shows frame times, ?play goes down and back. Serve the folder: docs/ZOOM.md -->
+<script>window.TEKTON_DATA = (new URLSearchParams(location.search).get('data') || 'data').replace(/[^\w./-]/g, '').replace(/^\/+|\/+$/g, '');
+for (const f of [TEKTON_DATA + '/land.js', TEKTON_DATA + '/chart.js', TEKTON_DATA + '/near.js', 'zoom.js', 'shaders.js', 'village.js', 'street.js', 'view.js']) document.write('<script src="' + f + '"><\/script>');</script></body></html>
