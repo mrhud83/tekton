@@ -1,7 +1,7 @@
 // Where a person would stand. The views of a player's own home, and a check that no eye-level view
 // stands inside a building, a trunk, a stall or a boulder. Views are found by trying standing places on
 // the finished ground and scoring them, so they hold on a 3 m lane and on a wide suburban road alike.
-// Views never change what is built.
+// Views never change what is built; only listed trees (MeshBuilder.Standing) give way to them.
 using System;
 using System.Collections.Generic;
 
@@ -88,6 +88,38 @@ namespace Tekton
                 list.Add(new Camera { Name = "above", At = V3.Plan(p, y + 45), Look = V3.Plan(c, y + 1), Fov = 50 });
             }
             res.Cameras.InsertRange(0, list);
+        }
+
+        /// Sets the listed trees round the home's views, as someone laying out a garden would: nothing stands between
+        /// the eye and the door, nothing crowds the doorstep, and the great tree is a frame at the side of both views,
+        /// its crown over the roof. Call it after Clear.
+        public static void Trees(TownResult res, Slice slice)
+        {
+            var trees = res.Mesh.Standing; if (trees == null || slice.HomeId == null) return;
+            var home = res.Cameras.Find(c => c.Name == "home"); var outV = res.Cameras.Find(c => c.Name == "out"); if (home == null || outV == null) return;
+            V2 P(V3 v) => new V2(v.X, v.Z); double Off(V2 eye, V2 way, V2 p) { var q = p - eye; return Math.Atan2(V2.Cross(way, q), V2.Dot(way, q)) * 180 / Math.PI; }
+            V2 he = P(home.At), front = slice.HomeFront, hw = (front - he).Norm, oe = P(outV.At), ow = (P(outV.Look) - oe).Norm; var g = new Ground(res, slice);
+            trees.RemoveAll(t =>
+            {
+                if (t.Great) return false; var p = P(t.At); double crown = Math.Min(t.Size * 0.45, 3.5);
+                if (Geo.SegDist(p, he, front, out _) < crown + 1.2) return true;                                   // before the house
+                double d = (p - he).Len; if (d < 14 && Math.Abs(Off(he, hw, p)) < 32) return true;                 // across the near foreground
+                foreach (var c in res.Cameras) if (c.At.Y - res.Ground(P(c.At)) < 3 && (p - P(c.At)).Len < crown + 3) return true;
+                return (p - oe).Len < 24 && Math.Abs(Off(oe, ow, p)) < 13;                                         // down the middle of the way out
+            });
+            var great = trees.Find(t => t.Great); if (great == null) return;
+            double best = double.NegativeInfinity; V2 at = P(great.At);
+            for (double a = 0; a < 360; a += 6)
+                for (double d = 5; d <= 22; d += 0.75)
+                {
+                    var p = front + Turn(slice.HomeOut, a) * d; if (!g.Free(p, 1.6)) continue;
+                    if (Geo.SegDist(p, he, front, out _) < 4.5 || (p - he).Len < 7 || (p - oe).Len < 6) continue;
+                    double h = Math.Abs(Off(he, hw, p)), w = Math.Abs(Off(oe, ow, p)); if (w < 20 && (p - oe).Len < 30) continue;
+                    // a third of the way in from the edge of the home view, at the edge of the view out, near enough to roof the house
+                    double s = -Math.Abs(h - 21) / 7 - Math.Abs(Math.Min(w, 60) - 34) / 22 - Math.Max(0, (p - front).Len - 9) * 0.12 - Math.Max(0, 13 - (p - he).Len) * 0.15;
+                    if (s > best + 1e-9) { best = s; at = p; }
+                }
+            great.At = V3.Plan(at, res.Ground(at));
         }
 
         /// Moves every eye-level view that stands in a wall, a trunk, a prop or a tree's crown, or looks straight into

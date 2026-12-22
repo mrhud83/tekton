@@ -54,7 +54,7 @@ WEATHER = {
     "hush": {
         "sun_strength": 2.3, "sun_color": (1.0, 0.93, 0.82), "sun_angle": 4.0, "sun_elevation": 15.0, "sun_ahead": 34.0,
         "sky_horizon": tuple(srgb8(c) for c in (186, 196, 198)), "sky_zenith": tuple(srgb8(c) for c in (112, 134, 148)),
-        "ambient_tint": (0.88, 0.98, 1.02), "haze": tuple(srgb8(c) for c in (164, 176, 178)), "exposure": 1.0, "knee": 0.75,
+        "ambient_tint": (0.88, 0.98, 1.02), "haze": tuple(srgb8(c) for c in (164, 176, 178)), "exposure": 1.22, "knee": 0.75,
         "cloud": 0.45, "mist": {
             "color": (0.315, 0.365, 0.38), "glow": (0.98, 0.90, 0.76), "glow_power": 4.0, "glow_amount": 0.75, "glow_base": 0.40,
             "air": 1 / 2600.0, "sea": (1 / 95.0, 22.0, 150.0), "drift": (1 / 13.0, 7.0, 30.0), "clear": 5.0,

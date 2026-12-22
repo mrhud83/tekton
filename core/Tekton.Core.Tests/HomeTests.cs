@@ -70,5 +70,18 @@ namespace Tekton.Tests
             Assert.InRange((Cam("door").At - Cam("door").Look).Len, 1.8, 4.8);
             Assert.InRange(Cam("above").At.Y - town.Ground(s.HomeFront), 40, 50);
         }
+
+        [Fact]
+        public void No_listed_tree_stands_before_the_home_or_down_the_way_out()
+        {
+            var plan = Fix.OldTownPlan; var s = Slicer.Home(plan, 1); TownResult town;
+            Town.ListTrees = true; try { town = Town.BuildSlice(plan, s, 1); } finally { Town.ListTrees = false; }
+            Views.Home(town, plan, s); Views.Clear(town, s); Views.Trees(town, s);
+            var h = town.Cameras.Find(c => c.Name == "home"); var o = town.Cameras.Find(c => c.Name == "out"); V2 P(V3 v) => new V2(v.X, v.Z); Assert.NotEmpty(town.Trees);
+            foreach (var t in town.Trees)
+            {
+                Assert.True(Geo.SegDist(P(t.At), P(h.At), s.HomeFront, out _) > 1.2, "a tree stands before the home"); Assert.True((P(t.At) - P(o.At)).Len > 3, "a tree crowds the doorstep");
+            }
+        }
     }
 }

@@ -45,7 +45,7 @@ namespace Tekton
     public static class Town
     {
         /// List whole trees for the engine to stand from shared models, rather than modelling each one here.
-        public static bool ListTrees;
+        [ThreadStatic] public static bool ListTrees;
         public static TownResult BuildSlice(Plan plan, Slice slice, ulong seed, double groundRadius = 70, double density = 1)
         {
             var res = new TownResult(); var mb = res.Mesh; var hf = plan.World.Height;
