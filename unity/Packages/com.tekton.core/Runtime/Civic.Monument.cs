@@ -255,51 +255,14 @@ namespace Tekton
                 Wall(cx, q[k], q[(k + 1) % 4], cx.Base, fl, ye, ops, r, false);
                 if (L > 2 && r.Chance(0.2 + 0.5 * cx.Ruin)) Ivy(cx, q[k], q[(k + 1) % 4], fl, ye, 0.02, 1.2);
             }
-            foreach (var sg in new[] { -1.0, 1.0 })
-            {
-                V3 a = P(sg * b.Hs, -b.Hf, ye), c = P(sg * b.Hs, b.Hf, ye), top = P(sg * b.Hs, 0, yr - 0.04);
-                if (V3.Dot(V3.Cross(c - a, top - a), S3 * sg) >= 0) mb.Tri(Mat.Wall, a, c, top); else mb.Tri(Mat.Wall, a, top, c);
-            }
             mb.Weights = w0;
-            double S2 = b.Hs + ov, F2 = b.Hf + ov, y0 = ye - ov * sl;
-            // old thatch or turf: thick, sagging along the ridge, laid in courses with ragged eaves
-            double sagAmt = Math.Min(0.05 * b.Hs, 0.1 + 0.25 * H01(b.C.X, 3, b.C.Y, cx.Hk));
-            double Sag(double s) => -sagAmt * (1 - (s / S2) * (s / S2));
-            int ns = cx.Far ? Math.Max(1, (int)Math.Ceiling(2 * S2 / 4)) : Math.Max(2, (int)Math.Ceiling(2 * S2 / 0.8)), nf = cx.Far ? 1 : 4;
-            foreach (var fs in new[] { -1.0, 1.0 })
-            {
-                V3 n = (F3 * (fs * rise) + Up * b.Hf).Norm;
-                V3 Pt(int i, int j, double lift)
-                {
-                    double s = -S2 + 2 * S2 * i / ns, v = (double)j / nf, rag = j == 0 && !cx.Far ? 0.15 * H01(b.C.X + s * 1.7, fs, b.C.Y, cx.Hk + 3) : 0, fa = (F2 - rag) * (1 - v);
-                    double y = y0 + t + (yr - y0) * (1 - fa / F2) + Sag(s) * (0.35 + 0.65 * v) + (cx.Far ? 0 : 0.05 * (Noise(b.C.X + s * 0.9, j * 1.3 + fs, b.C.Y, cx.Hk + 4) - 0.5)) + lift;
-                    return P(s, fs * fa, y);
-                }
-                for (int jn = 0; jn < nf; jn++) for (int i = 0; i < ns; i++)
-                    {
-                        double lip = cx.Far || jn == 0 ? 0 : 0.07;
-                        QuadOut(mb, roof, Pt(i, jn, lip), Pt(i + 1, jn, lip), Pt(i + 1, jn + 1, 0), Pt(i, jn + 1, 0), n);
-                        if (lip > 0) QuadOut(mb, roof, Pt(i, jn, 0), Pt(i + 1, jn, 0), Pt(i + 1, jn, lip), Pt(i, jn, lip), F3 * fs);
-                        if (jn == 0) QuadOut(mb, roof, Pt(i, 0, -t), Pt(i + 1, 0, -t), Pt(i + 1, 0, 0), Pt(i, 0, 0), F3 * fs);
-                    }
-                for (int jn = 0; jn < nf; jn++) foreach (var i in new[] { 0, ns }) QuadOut(mb, roof, Pt(i, jn, -t), Pt(i, jn + 1, -t), Pt(i, jn + 1, 0), Pt(i, jn, 0), S3 * (i == 0 ? -1 : 1));
-                QuadOut(mb, Mat.Timber, P(-S2, fs * F2, y0), P(S2, fs * F2, y0), P(S2, 0, yr), P(-S2, 0, yr), n * -1);
-                // ropes over the ridge, each weighted with a stone at the eave
-                if (!cx.Far) for (double s = -S2 + 0.7 + H01(b.C.X, fs, b.C.Y, cx.Hk + 5); s < S2 - 0.6; s += 1.5 + 0.9 * H01(b.C.X + s, fs, b.C.Y, cx.Hk + 6))
-                    {
-                        V3 a = P(s, fs * (F2 - 0.22), y0 + t + (yr - y0) * (0.22 / F2) + Sag(s) * 0.4) + n * 0.05, c = P(s, 0, yr + t + Sag(s)) + n * 0.03, dir = (c - a).Norm;
-                        mb.Box(Mat.Timber, (a + c) * 0.5, S3, n, dir, 0.022, 0.018, (c - a).Len / 2);
-                        mb.Box(Mat.Stone, a + n * 0.07, S3, n, dir, 0.1 + 0.06 * H01(s, fs, b.C.Y, cx.Hk + 7), 0.08, 0.1 + 0.05 * H01(s, fs, b.C.X, cx.Hk + 8));
-                    }
-            }
-            // the ridge roll in bundles of unequal length: the same pieces near and far, so the skyline matches
-            for (double s = -S2 + 0.05; s < S2 - 0.05 - 1e-6;)
-            {
-                double e = Math.Min(S2 - 0.05, s + 1.3 + 0.9 * H01(b.C.X + s, 1, b.C.Y, cx.Hk)); if (S2 - 0.05 - e < 0.6) e = S2 - 0.05;
-                double sg = Sag((s + e) / 2);
-                Block(mb, roof, b.Sub(s + 0.005, e - 0.005, -0.24, 0.24), yr + t - 0.12 + sg, yr + t + 0.09 + 0.04 * H01(b.C.X + s, 2, b.C.Y, cx.Hk) + sg);
-                s = e;
-            }
+            // the roof: old thatch or turf, thick and sagging, its ridge along the longer side (Thatching.cs)
+            var rr = Rng.For(cx.Site.B.Id, cx.Seed, Purpose.Structure, 7000 + (int)(Rng.Hash($"{b.C.X:0.0}|{b.C.Y:0.0}") % 900));
+            int pick = rr.Int(10);
+            var sp = new RoofSpec { Stuff = roof != Thatch ? RoofStuff.Turf : pick < 5 ? RoofStuff.OldThatch : pick < 7 ? RoofStuff.FreshThatch : pick < 9 ? RoofStuff.Shingle : RoofStuff.Fallen,
+                Ridge = pick % 3 == 0 ? RidgeKind.HalfHipped : pick % 3 == 1 ? RidgeKind.Gabled : RidgeKind.Hipped, Pitch = Math.Max(0.6, sl * 1.15), WallTop = ye, Level = cx.Far ? 0 : 1, MaxRise = rise * 1.25 + 0.3, WallWeight = new V3(1, 0.25, 0.35) };
+            Thatching.Build(mb, b.Corners(), sp, rr);
+            mb.Weights = w0;
         }
 
         /// A walled yard: beaten earth, a low broken wall of field stone with a gap, a lean-to along one side.
