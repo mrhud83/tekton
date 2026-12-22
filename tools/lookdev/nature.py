@@ -30,21 +30,26 @@ LIB = os.path.join(CACHE, "polyhaven"); MANIFEST = os.path.join(CACHE, "nature",
 # Poly Haven id -> kinds it can play. All CC0 (https://polyhaven.com/license); rows in ASSETS.md.
 ITEMS = {
     "stone_01": ["stone"], "rock_07": ["stone", "rock"], "rock_09": ["stone", "rock"], "namaqualand_stones_01": ["stone", "rubble"],
-    "boulder_01": ["rock"], "rock_moss_set_01": ["rock", "stone"], "rock_moss_set_02": ["rock", "rubble"], "rock_face_01": ["rock"], "rock_face_02": ["rock"],
-    "namaqualand_rocks_01": ["rubble"],
+    "boulder_01": ["rock"], "rock_moss_set_01": ["rock", "stone"], "rock_moss_set_02": ["rock", "rubble", "stone"], "rock_face_01": ["rock"], "rock_face_02": ["rock"],
+    "namaqualand_rocks_01": ["rubble", "stone"],
     "shrub_02": ["shrub"], "shrub_03": ["shrub"], "shrub_04": ["shrub"], "wild_rooibos_bush": ["shrub"],
     "weed_plant_02": ["tallgrass"], "nettle_plant": ["tallgrass", "fern"], "fern_02": ["fern"],
     "dandelion_01": ["flower"], "periwinkle_plant": ["flower"], "flower_ursinia": ["flower"], "shrub_sorrel_01": ["flower"],
     "tree_stump_01": ["stump"], "tree_stump_02": ["stump"], "pine_roots": ["stump"], "root_cluster_01": ["stump"],
     "dead_tree_trunk": ["driftwood"], "dead_quiver_trunk": ["driftwood"], "single_root": ["driftwood"], "dry_branches_medium_01": ["driftwood", "firewood"],
 }
-# dropped after the contact sheet (see DROPPED in the report); kept here so nobody fetches them again
-DROPPED = {}
+# dropped on review, with the reason; kept here so nobody wires them back in
+DROPPED = {"periwinkle_plant": "a hot-pink tropical garden flower: reads as a modern flowerbed, not this island"}
 # believable largest dimension by kind, metres (lo, hi): a scan outside it is brought inside, seeded
 RANGE = {"stone": (0.12, 0.55), "rock": (0.7, 2.6), "rubble": (0.5, 2.2), "shrub": (0.5, 1.6), "tallgrass": (0.35, 1.1), "firewood": (0.4, 1.2),
          "driftwood": (0.9, 3.2), "stump": (0.45, 1.3), "fern": (0.3, 0.9), "flower": (0.12, 0.45)}
 # stone is brought toward the palette's stone anchor so quarries sit together; (sRGB anchor, how much of the scan's own colour stays)
 GRADE = {"stone": ((150, 142, 128), 0.45), "rock": ((146, 140, 128), 0.5), "rubble": ((148, 138, 122), 0.4), "driftwood": ((150, 146, 138), 0.3), "stump": ((96, 86, 74), 0.6)}
+# CC0 surfaces fetched with the models (Poly Haven ids, 2k, diff/nor_gl/rough/disp), for the material owners to
+# blend in by name through look.tex_path(id, "diff"): none is wired into a material here.
+SURFACES = {"moss": "mossy_rock", "moss_pitted": "rock_pitted_mossy", "wet_mud": "brown_mud_03", "mud_leaves": "brown_mud_leaves_01", "wet_pebbles": "ganges_river_pebbles",
+            "lichen_rock": "lichen_rock", "cliff_strata": "cliff_side", "old_bark": "bark_platanus", "reed_thatch": "reed_roof_03", "silver_timber": "weathered_planks",
+            "damp_plaster": "worn_mossy_plasterwall", "leaf_litter": "forest_leaves_02"}
 SIGHT = 14.0        # no variant twice within this distance
 FAR = 70.0          # ferns and flowers are not drawn beyond this
 NEW = ("fern", "flower", "stump", "driftwood")
@@ -209,11 +214,13 @@ def load(scene, slice_dir, cam_points, finish=None, fab_pools=None):
         # the seeded choice, stepped on until nothing like it stands within sight
         start = h(inst["pick"], 9) % len(pool); cell = (int(at.x // SIGHT), int(at.y // SIGHT))
         near = [q for dx in (-1, 0, 1) for dy in (-1, 0, 1) for q in seen.get((cell[0] + dx, cell[1] + dy), ())]
+        best = -1.0
         for step in range(len(pool)):
-            item, variant = pool[(start + step) % len(pool)]
-            if kind == "flower" and step == 0: item, variant = pool[inst["pick"] % len(pool)]   # a drift keeps its species
-            if kind == "flower" or not any(k == (item["name"], variant) and (p - at).length < SIGHT for k, p in near): break
-        seen.setdefault(cell, []).append(((item["name"], variant), at))
+            cand = pool[inst["pick"] % len(pool)] if kind == "flower" else pool[(start + step) % len(pool)]   # a drift keeps its species
+            gap = min(((p - at).length for k, p in near if k == (kind, cand[0]["name"], cand[1])), default=SIGHT)
+            if gap > best: best = gap; item, variant = cand      # where stones lie thicker than there are scans, the one whose twin is farthest
+            if kind == "flower" or gap >= SIGHT: break
+        seen.setdefault(cell, []).append(((kind, item["name"], variant), at))
         o = bpy.data.objects.new(f"nature_{kind}_{n}", _mesh(item, variant, kind, finish)); coll.objects.link(o)
         s = inst.get("scale", 1.0) if kind in NEW or kind not in ("stone", "rock", "rubble") else 0.75 + 0.5 * u(inst["pick"], 6)
         o.scale = (s * fit(item, variant, kind, inst["pick"]),) * 3
@@ -262,5 +269,7 @@ def sheet(out, kinds=None, width=1800):
 if __name__ == "__main__":
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
     if a and a[0] == "prepare": prepare()
-    elif a and a[0] == "sheet": sheet(a[1], a[2].split(",") if len(a) > 2 else None)
+    elif a and a[0] == "sheet":      # sheet out.png [kinds,kinds ...]: one image per group of kinds, out-<first kind>.png
+        if len(a) < 3: sheet(a[1])
+        for g in a[2:]: sheet(a[1].replace(".png", f"-{g.split(',')[0]}.png"), g.split(","))
     else: print(__doc__)
