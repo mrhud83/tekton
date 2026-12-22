@@ -22,6 +22,8 @@ namespace Tekton
         public MeshBuilder Mesh = new MeshBuilder();
         public List<Camera> Cameras = new List<Camera>();
         public V3 Origin; public V2 SunPlanDir; public int Houses; public double SeaLevel;
+        /// The height of the finished ground (lane, ruts, verges), not the raw terrain under it.
+        public Func<V2, double> Ground;
         /// Every threshold in the slice: where, facing which way, how wide, whose.
         public List<(V3 at, V3 outward, double width, string id)> Doors = new List<(V3, V3, double, string)>();
     }
@@ -43,6 +45,7 @@ namespace Tekton
             foreach (var b in slice.Fronting)
                 foreach (var e in plan.Site(b).Edges)
                     if (e.Kind == EdgeKind.Front && e.Street == st && e.Length >= 4.6) { var d = (V2.Lerp(e.A, e.B, 0.5) - target).Len; if (d < bd) { bd = d; galleryHouse = b; } }
+            V2? galleryAt = null;
             var doors = new List<(V3 at, V3 outward, double width, Building b)>();
             foreach (var b in slice.Around)
             {
@@ -50,12 +53,14 @@ namespace Tekton
                 var civic = Civic.Make(mb, plan, plan.Site(b), seed);
                 if (civic != null)
                 {
+                    res.Houses++;
                     foreach (var d in civic.Doors) { doors.Add((d.at, d.outward, d.width, b)); res.Doors.Add((d.at, d.outward, d.width, b.Id)); }
                     continue;
                 }
                 bool gal = b == galleryHouse || Rng.For(b.Id, seed, Purpose.Structure, 77).Chance(0.15);
                 var r = House.Build(mb, plan, plan.Site(b), seed, gallery: gal);
                 foreach (var d in r.Doors) { doors.Add((d.at, d.outward, d.width, b)); res.Doors.Add((d.at, d.outward, d.width, b.Id)); }
+                if (b == galleryHouse) galleryAt = r.Gallery;
                 res.Houses++;
             }
             mb.Weights = p => new V3(0, 0, 0);
@@ -68,7 +73,7 @@ namespace Tekton
             var land = new Landscape(plan, slice, seed, groundRadius, sideSign);
             res.SeaLevel = land.Sea;
             var gf = new GroundField(plan, slice, seed, groundRadius, land);
-            gf.Build(mb);
+            gf.Build(mb); res.Ground = gf.Height;
             land.Build(mb);
             land.Citadel(mb);
             double hw = w / 2;
@@ -174,15 +179,13 @@ namespace Tekton
             // composed like the concept: close under the gallery house, the open side and the stall opposite
             {
                 double gs = slice.S0 + 10, face = sideSign * w / 2;
-                if (galleryHouse != null)
-                    foreach (var e in plan.Site(galleryHouse).Edges)
-                        if (e.Kind == EdgeKind.Front && e.Street == st)
-                        {
-                            var m = V2.Lerp(e.A, e.B, 0.5); double dist = Geo.LineDist(m, st.Line, out int sg, out double tt);
-                            double s0 = 0; for (int i = 0; i < sg; i++) s0 += (st.Line[i + 1] - st.Line[i]).Len;
-                            gs = s0 + tt * (st.Line[sg + 1] - st.Line[sg]).Len; face = sideSign * dist;
-                        }
-                res.Cameras.Add(new Camera { Name = "market", At = Cam(gs - 7.5, face - sideSign * 3.6, eye), Look = Cam(gs + 40, face - sideSign * 7.5, 3.2), Fov = 58 });
+                if (galleryAt is V2 m)
+                {
+                    double dist = Geo.LineDist(m, st.Line, out int sg, out double tt), s0 = 0;
+                    for (int i = 0; i < sg; i++) s0 += (st.Line[i + 1] - st.Line[i]).Len;
+                    gs = s0 + tt * (st.Line[sg + 1] - st.Line[sg]).Len; face = sideSign * dist;
+                }
+                res.Cameras.Add(new Camera { Name = "market", At = Cam(gs - 6.5, face - sideSign * 3.2, eye), Look = Cam(gs + 40, face - sideSign * 9, 4.0), Fov = 58 });
             }
             // close frames for the surfaces: the lane underfoot, the stall, the jar by the nearest door
             res.Cameras.Add(new Camera { Name = "ground", At = Cam(slice.S0 + 3, sideSign * w * 0.05, eye), Look = Cam(slice.S0 + 9, -sideSign * w * 0.1, 0), Fov = 50 });
@@ -317,7 +320,8 @@ namespace Tekton
                     double ra = (a - c).Len, rb = (b - c).Len;
                     if (Math.Min(ra, rb) < r0 || Math.Max(ra, rb) > r1) continue;
                     var pa = da.Perp * hw; var pb = db.Perp * hw;
-                    V3 H(V2 p) => new V3(p.X, hf.At(p) + 0.12, p.Y);
+                    // the ribbon rises out of the detailed ground, so its end is no visible step
+                    V3 H(V2 p) => new V3(p.X, hf.At(p) - 0.06 + 0.18 * Clamp01(((p - c).Len - r0) / 14), p.Y);
                     mb.Quad(Mat.Ground, H(a - pa), H(a + pa), H(b + pb), H(b - pb));
                 }
             }

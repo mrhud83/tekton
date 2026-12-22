@@ -501,7 +501,7 @@ def leaf(mat):
     lo = g.mix((w, "Red"), (lin(164), lin(172), lin(150), 1), (lin(192), lin(196), lin(172), 1))
     col = g.mix((geo, "Backfacing"), (up2, "Result"), (lo, "Result"))
     g.link(col, "Result", g.bsdf, "Base Color")
-    rough = g.mix((geo, "Backfacing"), (0.36, 0.36, 0.36, 1), (0.7, 0.7, 0.7, 1)); g.link(rough, "Result", g.bsdf, "Roughness")
+    rough = g.mix((geo, "Backfacing"), (0.52, 0.52, 0.52, 1), (0.75, 0.75, 0.75, 1)); g.link(rough, "Result", g.bsdf, "Roughness")
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.5
     _translucent(g, (lin(140), lin(154), lin(100), 1), 0.26)
 

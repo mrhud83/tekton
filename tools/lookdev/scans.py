@@ -23,7 +23,7 @@ KINDS = {
 }
 # kinds whose base colour is brought to an anchor (sRGB), so quarries and fields match the palette
 GRADE = {"rock": (172, 158, 136), "stone": (172, 158, 136), "rubble": (166, 152, 130), "grass": (186, 164, 112), "tallgrass": (190, 170, 118), "shrub": (128, 112, 88)}
-SATURATION = {"grass": 0.75, "tallgrass": 0.75, "shrub": 0.7}      # how much of the scan's own colour stays
+SATURATION = {"grass": 0.5, "tallgrass": 0.3, "shrub": 0.5, "rock": 0.25, "stone": 0.15, "rubble": 0.2}      # how much of the scan's own colour stays
 NEAR, MID = 14.0, 45.0
 # Largest believable dimension in metres. Some packs are authored in centimetres and nothing in the file
 # says so; a basket 41 "metres" across is 41 cm. Checked by kind, since a cliff really can be 14 m.
@@ -73,7 +73,7 @@ def _material(lib, item, kind, finish):
             out = [o for o in g.outputs if o.type == "RGBA"][0]
         nt.links.new(out, bsdf.inputs["Base Color"])
     rough = tex("roughness", True) or tex("rough", True)
-    if rough: nt.links.new(rough.outputs["Color"], bsdf.inputs["Roughness"])
+    if rough and not item.get("files", {}).get("opacity"): nt.links.new(rough.outputs["Color"], bsdf.inputs["Roughness"])
     else: bsdf.inputs["Roughness"].default_value = 0.85
     plant = bool(item.get("files", {}).get("opacity"))
     nor = None if plant else tex("normal", True)      # thin blades have no usable tangent frame

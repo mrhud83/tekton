@@ -42,6 +42,8 @@ namespace Tekton
     {
         public List<(V3 at, V3 outward, double width)> Doors = new List<(V3, V3, double)>();
         public double Eave, Floor; public int Floors;
+        /// The middle of the wall that carries the gallery, if the house has one.
+        public V2? Gallery;
     }
 
     sealed class Volume { public double Floor0, BaseY; public List<V2> Ring; public List<Edge> Edges = new List<Edge>(); public int Floors; public double Eave, Parapet; public bool Front, Pergola, Open; }
@@ -133,7 +135,7 @@ namespace Tekton
                     Facade(mb, face, v.BaseY, v.Floor0, top, v.Open ? v.BaseY : v.Eave, ops, hp, r, res, hf, e.Kind == EdgeKind.Party ? null : rubble, dirt, tone);
                     if (eave) Eave(mb, e, v.Eave, r);
                     else if (e.Kind != EdgeKind.Party) Coping(mb, e, top, hp.ParapetThick, r);
-                    if (e == galleryEdge) Gallery(mb, e, v.Floor0 + floorH, v.Eave, ops, r);
+                    if (e == galleryEdge) { Gallery(mb, e, v.Floor0 + floorH, v.Eave, ops, r); res.Gallery = V2.Lerp(e.A, e.B, 0.5); }
                 }
                 if (!v.Open) mb.Floor(Mat.Roof, Inset(v.Ring, 0.1), v.Eave);
                 if (v.Pergola) Pergola(mb, v, Rng.For(b.Id, seed, Purpose.Structure, 900 + vols.IndexOf(v)));

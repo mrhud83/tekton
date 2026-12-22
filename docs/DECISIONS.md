@@ -21,3 +21,14 @@ be historically perfect".
   agora, palace, citadel. Houses and lanes stay rubble, lime, timber and earth as in the references.
 - The test is whether it feels Homeric and sits with the concept frames, not strict archaeology.
   Plainly modern things stay out.
+
+## Palaces and temples on the big footprints (owner, 2026-12-22)
+
+The owner: "perhaps there are palaces scattered about too where big buildings are. palaces and
+temples. make sure to design them epically".
+
+- The map's largest footprints become palaces and temples on an epic scale: colonnades, painted
+  columns, great stairs, courts, terraces and upper storeys, statues and carved stone.
+- They stand only where the map has a building, inside its real outline. Ordinary streets keep their
+  humble houses, which is what makes the grand buildings read as grand.
+- `Civic.cs` decides the kind by role, size and shape, and must do so anywhere on the map.

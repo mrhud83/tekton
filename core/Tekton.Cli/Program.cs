@@ -31,6 +31,7 @@ if (outDir != null)
     File.WriteAllText(Path.Combine(outDir, "frames.json"), $"{{\n \"note\": \"file axes: x east, y up, z south (OBJ). sun: plan direction light travels, elevation 46 deg\",\n \"seed\": {seed},\n \"street\": \"{slice.Street.Id}\",\n \"sunDir\": {sun},\n \"sunElevation\": 46,\n \"cameras\": [\n  {cams}\n ]\n}}\n");
     // where the scanned objects go (the renderer supplies their meshes from the private library)
     var placed = Scatter.Build(plan, slice, seed, town.Doors);
+    foreach (var q in placed) { var at = new V2(q.At.X, q.At.Z); q.At = new V3(q.At.X, q.At.Y - plan.World.Height.At(at) + town.Ground(at), q.At.Z); }   // from raw terrain to the finished ground
     File.WriteAllText(Path.Combine(outDir, "instances.json"), Scatter.ToJson(placed, town.Origin));
     Console.WriteLine($"placed {placed.Count} scanned objects");
     Console.WriteLine($"slice: {town.Houses} buildings, {town.Mesh.Triangles} triangles, materials {string.Join(",", town.Mesh.Parts.Keys)} ({(DateTime.Now - t0).TotalMilliseconds:0} ms) -> {outDir}");
