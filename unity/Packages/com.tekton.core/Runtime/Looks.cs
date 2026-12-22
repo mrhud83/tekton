@@ -55,7 +55,7 @@ namespace Tekton
             int i = cls * Block + (start + rank) % Block, r30 = i % 30, q = i / 30;
             var r = Rng.For(b.Id, seed, Purpose.Structure, 77);
             var look = new HouseLook { Roof = (RoofStuff)(r30 % 6), Ridge = (RidgeKind)(r30 % 5), Wall = (WallStuff)((q + 2 * r30) % 5) };
-            if (home) { look.Roof = RoofStuff.HomeThatch; if (look.Ridge == RidgeKind.LeanTo) look.Ridge = RidgeKind.HalfHipped; look.Wall = WallStuff.Boulder; }
+            if (home) { look.Roof = RoofStuff.HomeThatch; look.Ridge = r.Chance(0.5) ? RidgeKind.Hipped : RidgeKind.HalfHipped; look.Wall = WallStuff.Boulder; }
             // a lean-to roof only suits a small or narrow footprint
             double area = Math.Abs(Geo.Area(b.Ring));
             look.Pitch = look.Roof == RoofStuff.Slab ? r.Range(0.5, 0.68) : look.Roof == RoofStuff.Shingle ? r.Range(0.62, 0.85) : look.Roof == RoofStuff.Turf ? r.Range(0.7, 0.95) : r.Range(0.98, 1.32);

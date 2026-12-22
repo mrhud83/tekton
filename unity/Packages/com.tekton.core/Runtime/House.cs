@@ -209,6 +209,29 @@ namespace Tekton
                             ub += rk.Range(0.5, 1.1) * (rk.Chance(0.5) ? 1 : -1);
                         }
                     }
+                    if (!home && e.Kind != EdgeKind.Party && !v.Open && e.Length > 3)
+                    {
+                        // signs of the household's work, fixed to the wall: a shutter folded down as a trading counter, or a row of net pegs
+                        var rt = Rng.For(b.Id, seed, Purpose.Props, 70 + e.Index + vols.IndexOf(v) * 101); int trade = rt.Int(e.Kind == EdgeKind.Front ? 4 : 7);
+                        var o3 = V3.Plan(e.Out, 0); var d3 = V3.Plan(e.Dir, 0);
+                        V3 Wp(double u, double y, double off) => V3.Plan(e.A + e.Dir * u + e.Out * off, y);
+                        if (trade == 0) foreach (var op in ops) if (!op.Door && op.V0 > 0.7 && op.V0 < 1.5)
+                                {
+                                    double y = v.Floor0 + op.V0 - 0.05;
+                                    Beam(mb, Mat.Timber, Wp(op.U0 - 0.18, y, 0.27), Wp(op.U1 + 0.18, y + rt.Range(-0.02, 0.02), 0.27), o3, 0.25, 0.022, rt, 0.008);
+                                    foreach (var u in new[] { op.U0 - 0.08, op.U1 + 0.08 }) Props.Bar(mb, Mat.Timber, Wp(u, y - 0.03, 0.46), Wp(u, y - 0.6, 0.04), 0.022);
+                                    break;
+                                }
+                        if (trade == 1)
+                        {
+                            double u0 = rt.Range(0.6, Math.Max(0.7, e.Length - 2.6)), y = v.Floor0 + rt.Range(1.55, 1.8); int np = 4 + rt.Int(4);
+                            for (int k = 0; k < np; k++)
+                            {
+                                double u = u0 + k * 0.3 + rt.Range(-0.04, 0.04); bool clash = u > e.Length - 0.5; foreach (var op in ops) if (u > op.U0 - 0.5 && u < op.U1 + 0.5) clash = true;
+                                if (!clash) Props.Bar(mb, Mat.Timber, Wp(u, y + rt.Range(-0.03, 0.03), -0.03), Wp(u, y + 0.05, 0.14), 0.016);
+                            }
+                        }
+                    }
                     if (e.Kind == EdgeKind.Front && e != galleryEdge && e.Length > 4.5 && Rng.For(b.Id, seed, Purpose.Props, 60 + e.Index).Chance(0.22))
                         DryingLine(mb, e, v.Floor0, ops, Rng.For(b.Id, seed, Purpose.Props, 61 + e.Index));
                     if (eave) Eave(mb, e, v.Eave, r);
@@ -925,11 +948,11 @@ namespace Tekton
 
             void One(double u0, double y, double w, double hc, Rng jr, double proud = 0)
             {
-                double gap = jr.Range(0.008, 0.03), hgt = jr.Range(0.035, 0.085) * (0.5 + 0.5 * hp.StoneScale) + proud, tint = jr.Next();
+                double gap = jr.Range(0.002, 0.012), hgt = jr.Range(0.035, 0.085) * (0.5 + 0.5 * hp.StoneScale) + proud, tint = jr.Next();
                 double a1 = jr.Range(0.16, 0.32), a2 = jr.Range(0.16, 0.32), b1 = jr.Range(0.18, 0.34), b2 = jr.Range(0.18, 0.34);
                 double tu = jr.Range(-0.018, 0.018), tv = jr.Range(-0.014, 0.014), rot = jr.Range(-0.32, 0.32), cr = Math.Cos(rot), sr = Math.Sin(rot);
                 // each stone overruns its place a little and sits askew, so pillows meet along broken lines
-                double gu = w * jr.Range(0.0, 0.3), gv = hc * jr.Range(0.0, 0.55); u0 -= gu * jr.Next(); w += gu; y -= gv * jr.Next(); hc += gv;
+                double gu = w * jr.Range(0.1, 0.38), gv = hc * jr.Range(0.1, 0.6); u0 -= gu * jr.Next(); w += gu; y -= gv * jr.Next(); hc += gv;
                 // at the wall's ends a stone stays square and inside, so nothing folds over the corner
                 if (u0 < 0) { w += u0; u0 = 0; } if (u0 + w > L) w = L - u0; if (u0 < 0.12 || u0 + w > L - 0.12) { rot = 0; cr = 1; sr = 0; }
                 if (w < 0.06) return;
@@ -951,7 +974,7 @@ namespace Tekton
                         pv += (nz.At(pu * 1.3, course * 7.31) - 0.5) * 0.08 + (nz.At(pu * 0.35 + 9, 0.5) - 0.5) * 0.16;
                         double off = rim ? bed : bed + hgt * jr.Range(0.7, 1.15) + tu * (s - 0.5) * 2 + tv * (t - 0.5) * 2;
                         var p = f.Pt(Math.Max(0, Math.Min(L, pu)), pv, off);
-                        part.P.Add(p); part.N.Add(V3.Plan(f.E.Out, 0)); part.UV.Add(new V2(f.UvU + pu + tint * 3.1, pv + tint * 1.7)); part.W.Add(new V3(rim ? 0.5 : washed, dirt(p), tint));
+                        part.P.Add(p); part.N.Add(V3.Plan(f.E.Out, 0)); part.UV.Add(new V2(f.UvU + pu + tint * 3.1, pv + tint * 1.7)); part.W.Add(new V3(rim ? 0.8 : washed, dirt(p), tint));
                     }
                     void Q(int a, int b, int c, int d) { part.Tri.Add(i0 + a); part.Tri.Add(i0 + c); part.Tri.Add(i0 + b); part.Tri.Add(i0 + a); part.Tri.Add(i0 + d); part.Tri.Add(i0 + c); }
                     Q(4, 5, 6, 7); for (int k = 0; k < 4; k++) { int n2 = (k + 1) & 3; Q(k, n2, 4 + n2, 4 + k); }
@@ -969,7 +992,7 @@ namespace Tekton
                         pv += (nz.At(pu * 1.3, course * 7.31) - 0.5) * 0.08 + (nz.At(pu * 0.35 + 9, 0.5) - 0.5) * 0.16;
                         double off = rim ? bed : bed + hgt * jr.Range(0.7, 1.15) + tu * (s - 0.5) * 2 + tv * (t - 0.5) * 2;
                         var p = f.Pt(Math.Max(0, Math.Min(L, pu)), pv, off);
-                        part.P.Add(p); part.N.Add(V3.Plan(f.E.Out, 0)); part.UV.Add(new V2(f.UvU + pu + tint * 3.1, pv + tint * 1.7)); part.W.Add(new V3(rim ? 0.5 : washed, dirt(p), tint));   // the rim is mortar, so every stone gets a dark joint
+                        part.P.Add(p); part.N.Add(V3.Plan(f.E.Out, 0)); part.UV.Add(new V2(f.UvU + pu + tint * 3.1, pv + tint * 1.7)); part.W.Add(new V3(rim ? 0.8 : washed, dirt(p), tint));   // the rim is mortar, so every stone gets a dark joint
                     }
                 for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++)
                     {
@@ -1303,7 +1326,7 @@ namespace Tekton
         /// The roof of one volume: the house's own stuff and ridge on its main part; lesser parts differ again.
         static RoofSpec RoofFor(HouseLook look, Volume v, int vi, bool home, int level, bool stoneGable)
         {
-            var sp = new RoofSpec { Stuff = look.Roof, Ridge = look.Ridge, Pitch = look.Pitch, WallTop = v.Eave + v.Parapet, Level = level, Smoke = vi == 0 && (home || look.Roof != RoofStuff.Fallen && ((int)look.Wall + (int)look.Ridge) % 2 == 0), WallWeight = new V3(stoneGable ? 0.9 : 0, 0.2, 0.4) };
+            var sp = new RoofSpec { Stuff = look.Roof, Ridge = look.Ridge, Pitch = look.Pitch, WallTop = v.Eave + v.Parapet, Level = level, Smoke = vi == 0 && (home || look.Roof != RoofStuff.Fallen && ((int)look.Wall + (int)look.Ridge) % 2 == 0), WallWeight = new V3(stoneGable ? 1 : 0, 0.25, stoneGable ? 0.35 : 0.4) };
             if (vi > 0)
             {
                 sp.Ridge = home ? RidgeKind.LeanTo : (RidgeKind)(((int)look.Ridge + vi) % 5); sp.Pitch = look.Pitch * (vi % 2 == 1 ? 0.82 : 1.1);

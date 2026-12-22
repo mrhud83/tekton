@@ -118,12 +118,12 @@ def _pieces(g, sep, ws, width):
     return fx, ps
 
 
-def _laid(mat, key, width, uscale, vspan, joint, tint_lo, tint_hi, rough, normal, lichen):
+def _laid(mat, key, width, uscale, vspan, joint, tint_lo, tint_hi, rough, normal, lichen, swap=False):
     g = look.G(mat); w = look._weights(g); sep, k, f, wn, ws = _courses(g)
     fx, ps = _pieces(g, sep, ws, width)
     u = g.math("ADD", g_(g.math("MULTIPLY", (sep, "X"), uscale)), g_(g.math("MULTIPLY", (ps, "Red"), 9.0)))
     v = g.math("ADD", g_(g.math("MULTIPLY", (f, 0), vspan)), g_(g.math("MULTIPLY", (ps, "Green"), 5.0)))
-    uv = g.node("ShaderNodeCombineXYZ"); g.link(u, 0, uv, "X"); g.link(v, 0, uv, "Y")
+    uv = g.node("ShaderNodeCombineXYZ"); g.link(u, 0, uv, "Y" if swap else "X"); g.link(v, 0, uv, "X" if swap else "Y")   # swap: the scan's grain runs along its x
     t, col = g.graded(key, uv)
     c = g.mix((ps, "Blue"), tint_lo, tint_hi); c = g.mix(1.0, (col, 0), (c, "Result"), blend="MULTIPLY")
     gap = g.math("MAXIMUM", (look._ramp(g, (fx, 0), joint, 0.0), "Result"), (look._ramp(g, (fx, 0), 1 - joint, 1.0), "Result"))
@@ -146,10 +146,11 @@ def _laid(mat, key, width, uscale, vspan, joint, tint_lo, tint_hi, rough, normal
 
 def shingle(mat):
     """Driftwood boards laid down the slope: silvered, split, each its own grey."""
-    look._key("timber_sea", "wood_trunk_wall", (128, 116, 100))
-    return _laid(mat, "timber_sea", 0.19, 0.5, 0.45, 0.07, (0.62, 0.6, 0.58, 1), (1.25, 1.22, 1.16, 1), 0.85, 1.6, 0.35)
+    look._key("shingle", "weathered_planks", (126, 118, 106))
+    return _laid(mat, "shingle", 0.19, 0.5, 0.45, 0.07, (0.62, 0.6, 0.58, 1), (1.25, 1.22, 1.16, 1), 0.85, 1.6, 0.35, swap=True)
 
 
 def slab(mat):
     """Heavy split-stone slabs, lapped like scales, lichened."""
-    return _laid(mat, "stone", 0.5, 0.45, 0.3, 0.035, (0.6, 0.6, 0.6, 1), (1.12, 1.08, 1.0, 1), 0.88, 1.4, 0.8)
+    look._key("slab", "lichen_rock", (96, 94, 88))
+    return _laid(mat, "slab", 0.5, 0.45, 0.3, 0.035, (0.6, 0.6, 0.62, 1), (1.2, 1.15, 1.08, 1), 0.88, 1.4, 0.3)   # dark basalt flags

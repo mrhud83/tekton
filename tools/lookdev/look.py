@@ -163,7 +163,7 @@ def wall(mat):
     """Lime render over rubble. The generator carries the form (render standing proud, real stones on
     a mortar bed); here each of the three surfaces gets its own colour and relief, chosen by the vertex
     weight R (0 lime, 0.5 mortar, 1 stone). G is the ground stain, B the house tone or the stone tint."""
-    _key("masonry", "rock_boulder_dry", (158, 143, 120))
+    _key("masonry", "rock_boulder_dry", (98, 91, 84))   # the island is volcanic: dark weathered basalt, grey-brown to charcoal
     g = G(mat); w = _weights(g)
     stone_m = g.math("GREATER_THAN", (w, "Red"), 0.75); bed_m = g.math("GREATER_THAN", (w, "Red"), 0.25)
     uv_lime = g.uv(3.0); uv_fine = g.uv(1.1, 0.6, (0.37, 0.11)); uv_st = g.uv(0.9)
@@ -226,22 +226,30 @@ def wall(mat):
 
     # ---- mortar bed: earthy lime mud, pitted
     grit = g.world_noise(23.0, 4.0)
-    bed = g.mix((grit, "Fac"), (lin(118), lin(102), lin(82), 1), (lin(160), lin(142), lin(116), 1))
+    bed = g.mix((grit, "Fac"), (lin(46), lin(40), lin(34), 1), (lin(86), lin(74), lin(60), 1))   # dark earth packed between the stones
 
     # ---- stones: one rock scan, each stone with its own value and warmth
     _, rock = g.graded("masonry", uv_st)
-    val = g.math("MULTIPLY", (w, "Blue"), 0.5); val2 = g.math("ADD", (val, 0), 0.72)
+    val = g.math("MULTIPLY", (w, "Blue"), 0.75); val2 = g.math("ADD", (val, 0), 0.58)
     rock_v = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(rock, 0, rock_v, 0); g.link(val2, 0, rock_v, "Scale")
     warm = g.math("FRACT", g_out(g.math("MULTIPLY", (w, "Blue"), 7.31)))
     rock_c = g.mix((warm, 0), (1.08, 1.0, 0.88, 1), (0.94, 0.97, 1.0, 1))
     rock2 = g.mix(1.0, (rock_v, 0), (rock_c, "Result"), blend="MULTIPLY")
+    # now and then a red-brown block of cinder among the basalt
+    redm = g.math("GREATER_THAN", g_out(g.math("FRACT", g_out(g.math("MULTIPLY", (w, "Blue"), 13.7)))), 0.92)
+    rock2 = g.mix((redm, 0), (rock2, "Result"), (1.5, 0.92, 0.7, 1), blend="MULTIPLY")
+    # lichen: pale grey-green and ochre crusts over about a quarter of the stone
+    li_n = g.world_noise(4.2, 5.0); li_f = g.world_noise(46.0, 3.0)
+    li = g.math("MULTIPLY", (_ramp(g, (li_n, "Fac"), 0.54, 0.6), "Result"), (_ramp(g, (li_f, "Fac"), 0.36, 0.56), "Result"))
+    _key("lichenrock", "lichen_rock", (150, 148, 122)); _, li_c = g.graded("lichenrock", g.uv(0.7, 0.4, (0.21, 0.63)))
+    rock2 = g.mix((g.math("MULTIPLY", (li, 0), 0.8), 0), (rock2, "Result"), (li_c, 0))
 
     # remains of the render cling to the masonry: thick near the broken edge (R just under 1), thin elsewhere
     near = _ramp(g, (w, "Red"), 0.99, 0.88); rem_n = g.world_noise(9.0, 5.0)
     thr = g.math("MULTIPLY", (near, "Result"), -0.3); thr2 = g.math("ADD", (thr, 0), 0.66)
     rem = g.math("GREATER_THAN", (rem_n, "Fac"), (thr2, 0)); rem2 = g.math("MULTIPLY", (rem, 0), 0.85)
     rock3 = g.mix((rem2, 0), (rock2, "Result"), (lime, "Result"))
-    bed_w = g.mix((g.math("MULTIPLY", (rem, 0), 0.5), 0), (bed, "Result"), (lime, "Result"))
+    bed_w = g.mix((g.math("MULTIPLY", (rem, 0), 0.12), 0), (bed, "Result"), (lime, "Result"))
     base = g.mix((bed_m, 0), (lime, "Result"), (bed_w, "Result"))
     base = g.mix((stone_m, 0), (base, "Result"), (rock3, "Result"))
 
@@ -250,11 +258,11 @@ def wall(mat):
     gg = g.math("POWER", (w, "Green"), 1.7); och = g.math("MULTIPLY", (gg, 0), (cl, 0)); och2 = _ramp(g, (och, 0), 0.12, 0.95)
     less = g.math("MULTIPLY", (bed_m, 0), -0.55); less2 = g.math("ADD", (less, 0), 0.8)
     och3 = g.math("MULTIPLY", (och2, 0), (less2, 0))
-    stained = g.mix((och3, 0), (base, "Result"), (lin(184), lin(140), lin(90), 1))
+    stained = g.mix((och3, 0), (base, "Result"), (lin(120), lin(100), lin(76), 1))   # the island's soil is dark
     # the deepest of it in the last metre above the ground
     low = g.math("POWER", (w, "Green"), 5.0); low2 = g.math("MULTIPLY", (low, 0), (cl, 0)); low3 = _ramp(g, (low2, 0), 0.05, 0.6)
     low4 = g.math("MULTIPLY", (low3, 0), (less2, 0)); low5 = g.math("MULTIPLY", (low4, 0), 0.45)
-    stained = g.mix((low5, 0), (stained, "Result"), (lin(180), lin(132), lin(84), 1))
+    stained = g.mix((low5, 0), (stained, "Result"), (lin(88), lin(76), lin(60), 1))
     foot = _ramp(g, (w, "Green"), 0.8, 1.0); foot2 = g.math("MULTIPLY", (foot, 0), 0.3)
     stained = g.mix((foot2, 0), (stained, "Result"), (0.74, 0.66, 0.56, 1), blend="MULTIPLY")
     mossy = _apply_moss(g, stained.outputs["Result"], w)
