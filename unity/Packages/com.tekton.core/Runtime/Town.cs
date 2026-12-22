@@ -219,7 +219,8 @@ namespace Tekton
                 foreach (var q in pools) res.KeepOut.Add((q.at, Math.Max(0.5, q.radius * 0.7)));
                 LaneStone(mb, slice, seed, gf, flags);
                 // worked land by the doors (Plots.cs); grass, bracken, trees and stones keep out of it
-                var plots = Plots.Build(mb, seed, gf, turfAt[1], 46, 8, res.Doors, p => { if (!Free(slice, p, 0.5) || gf.At(p).Track > 0.04 || DoorWay(p, 7.0, 0.9)) return false; foreach (var q in pools) if ((q.at - p).Len < q.radius + 0.4) return false; return true; });
+                var called = Callings.For(plan.World, slice.HomeId);
+                var plots = Plots.Build(mb, seed, gf, turfAt[1], 46, 8, res.Doors, p => { if (!Free(slice, p, 0.5) || gf.At(p).Track > 0.04 || DoorWay(p, 7.0, 0.9)) return false; foreach (var q in pools) if ((q.at - p).Len < q.radius + 0.4) return false; return true; }, id => id == slice.HomeId ? "" : (called.TryGetValue(id, out var nb) ? nb.Calling.Name : "none"));
                 foreach (var q in plots) { pools.Add((q.at, q.radius / 0.75)); res.KeepOut.Add(q); }
                 Meadow(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 0.8));
                 Bracken(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 1.2));
