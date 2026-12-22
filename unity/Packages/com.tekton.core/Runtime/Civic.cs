@@ -35,7 +35,9 @@ namespace Tekton
         public string Variant;
         /// Authored places for scanned pieces, never modelled here: kind "statue" (its feet, on a
         /// pedestal that is modelled), "plinth" (on the paving; a statue anchor floats 1 m x scale above
-        /// it for the piece on top) and "capital" (the head of a porch column, top of the abacus).
+        /// it for the piece on top), "capital" (the head of a porch column, top of the abacus), and at
+        /// most one quiet thing per building: "lamp" (a niche lamp on the wall by a door) or "stone"
+        /// (an old uncarved standing stone on the paving).
         /// yaw is the facing in radians, counter-clockwise from east seen from above; scale 1 is
         /// life size (a capital: a 0.3 m shaft radius).
         public List<(string kind, V3 at, double yaw, double scale)> Anchors = new List<(string, V3, double, double)>();
