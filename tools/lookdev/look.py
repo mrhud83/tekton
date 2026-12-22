@@ -188,10 +188,10 @@ def wall(mat):
     lime = g.mix((chalk2, 0), (lime, "Result"), (lin(226), lin(217), lin(202), 1))
 
     # over its whole height the wall is blotched from cream to ochre: old washes, damp, earth blown at it
-    och_n = g.world_noise(0.7, 6.0, ); ob = _ramp(g, (och_n, "Fac"), 0.4, 0.75); ob2 = g.math("MULTIPLY", (ob, 0), 0.42)
+    och_n = g.world_noise(0.7, 6.0, ); ob = _ramp(g, (och_n, "Fac"), 0.4, 0.75); ob2 = g.math("MULTIPLY", (ob, 0), 0.3)
     lime = g.mix((ob2, 0), (lime, "Result"), (lin(210), lin(184), lin(146), 1))
     # rust-coloured earth staining: runs below the top and around scars
-    rust_n = _obj_noise(g, 2.2, 5.0, (1, 1, 0.22), 0.65); ru = _ramp(g, (rust_n, "Fac"), 0.62, 0.8); ru2 = g.math("MULTIPLY", (ru, 0), 0.32)
+    rust_n = _obj_noise(g, 2.2, 5.0, (1, 1, 0.22), 0.65); ru = _ramp(g, (rust_n, "Fac"), 0.62, 0.8); ru2 = g.math("MULTIPLY", (ru, 0), 0.22)
     lime = g.mix((ru2, 0), (lime, "Result"), (lin(170), lin(118), lin(78), 1))
     # flaking at a smaller size: chips of the wash gone, paler chalk beneath
     fl_n = g.world_noise(6.5, 5.0); flake = _ramp(g, (fl_n, "Fac"), 0.6, 0.62)
@@ -214,12 +214,12 @@ def wall(mat):
     lime = g.mix((ck, 0), (lime, "Result"), (0.45, 0.4, 0.34, 1), blend="MULTIPLY")
 
     # round every loss the render is thin: discoloured, flaking to its undercoat in a feathered zone
-    halo = _ramp(g, (w, "Red"), 0.03, 0.2)
-    hd = g.math("MULTIPLY", (halo, "Result"), 0.4)
+    halo = _ramp(g, (w, "Red"), 0.09, 0.2)
+    hd = g.math("MULTIPLY", (halo, "Result"), 0.25)
     lime = g.mix((hd, 0), (lime, "Result"), (0.84, 0.74, 0.6, 1), blend="MULTIPLY")
     hf_n = g.world_noise(11.0, 6.0); hthr = g.math("MULTIPLY", (halo, "Result"), -0.34); hthr2 = g.math("ADD", (hthr, 0), 0.82)
-    hflake = g.math("GREATER_THAN", (hf_n, "Fac"), (hthr2, 0)); hfl2 = g.math("MULTIPLY", (hflake, 0), 0.75)
-    lime = g.mix((hfl2, 0), (lime, "Result"), (lin(170), lin(146), lin(112), 1))
+    hflake = g.math("GREATER_THAN", (hf_n, "Fac"), (hthr2, 0)); hfl2 = g.math("MULTIPLY", (hflake, 0), 0.6)
+    lime = g.mix((hfl2, 0), (lime, "Result"), (lin(184), lin(164), lin(134), 1))
 
     # ---- mortar bed: earthy lime mud, pitted
     grit = g.world_noise(23.0, 4.0)
@@ -254,7 +254,9 @@ def wall(mat):
     stained = g.mix((low5, 0), (stained, "Result"), (lin(180), lin(132), lin(84), 1))
     foot = _ramp(g, (w, "Green"), 0.8, 1.0); foot2 = g.math("MULTIPLY", (foot, 0), 0.3)
     stained = g.mix((foot2, 0), (stained, "Result"), (0.74, 0.66, 0.56, 1), blend="MULTIPLY")
-    col = macro(g, (stained, "Result"), 0.05)
+    mossy = _apply_moss(g, stained.outputs["Result"], w)
+    mnode = g.node("ShaderNodeMix", data_type="RGBA"); mnode.inputs["Factor"].default_value = 0.0; g.l.new(mossy, mnode.inputs["A"])
+    col = macro(g, (mnode, "Result"), 0.05)
     g.link(col, 0, g.bsdf, "Base Color")
     rough = g.mix((stone_m, 0), (0.93, 0.93, 0.93, 1), (0.84, 0.84, 0.84, 1))
     g.link(rough, "Result", g.bsdf, "Roughness")
@@ -296,14 +298,14 @@ def timber(mat, key="timber", scale=1.5):
     checked end grain where the generator marks it (weight B = 1), dust low down."""
     g = G(mat); w = _weights(g); uv = g.uv(scale, 1.5708)
     _, col = g.graded(key, uv)
-    silver = g.world_noise(1.7, 3.0); sv = _ramp(g, (silver, "Fac"), 0.35, 0.8); sv2 = g.math("MULTIPLY", (sv, 0), 0.6)
+    silver = g.world_noise(1.7, 3.0); sv = _ramp(g, (silver, "Fac"), 0.35, 0.8); sv2 = g.math("MULTIPLY", (sv, 0), 0.72)
     c = g.mix((sv2, 0), (col, 0), (lin(118), lin(106), lin(94), 1))
     grain = _obj_noise(g, 30.0, 5.0, (1, 1, 1), 0.7)
     end = g.math("GREATER_THAN", (w, "Blue"), 0.9)
     rings = g.world_noise(38.0, 2.0); rg = g.mix((rings, "Fac"), (0.30, 0.27, 0.24, 1), (0.62, 0.56, 0.5, 1))
     endc = g.mix(1.0, (c, "Result"), (rg, "Result"), blend="MULTIPLY")
     c2 = g.mix((end, 0), (c, "Result"), (endc, "Result"))
-    checks = _ramp(g, (grain, "Fac"), 0.5, 0.62); ck = g.math("MULTIPLY", (checks, 0), 0.5)
+    checks = _ramp(g, (grain, "Fac"), 0.5, 0.62); ck = g.math("MULTIPLY", (checks, 0), 0.3)
     c2 = g.mix((ck, 0), (c2, "Result"), (0.5, 0.46, 0.42, 1), blend="MULTIPLY")
     dust = g.math("MULTIPLY", (w, "Green"), 0.3)
     c3 = g.mix((dust, 0), (c2, "Result"), (lin(170), lin(150), lin(124), 1))
@@ -313,6 +315,23 @@ def timber(mat, key="timber", scale=1.5):
     n = g.image(SRC[key], "nor_gl", uv, data=True); nm = g.normal_map(n, 1.6)
     b = g.node("ShaderNodeBump", in_Strength=0.6, in_Distance=0.012); g.link(grain, "Fac", b, "Height"); g.link(nm, 0, b, "Normal")
     g.link(b, 0, g.bsdf, "Normal")
+
+def _moss(g, w, strength=1.0):
+    """Moss and lichen mask for shaded (north-facing) surfaces low on a wall, and the two colours."""
+    geo = g.node("ShaderNodeNewGeometry"); sep = g.node("ShaderNodeSeparateXYZ"); g.link(geo, "Normal", sep, "Vector")
+    north = _ramp(g, (sep, "Y"), 0.2, 0.8); low = _ramp(g, (w, "Green"), 0.3, 0.85)
+    n1 = g.world_noise(3.5, 5.0); n2 = g.world_noise(14.0, 4.0)
+    a = g.math("MULTIPLY", (north, "Result"), (low, "Result")); thr = g.math("MULTIPLY", (a, 0), -0.45); thr2 = g.math("ADD", (thr, 0), 0.9)
+    moss = g.math("GREATER_THAN", (n1, "Fac"), (thr2, 0)); moss2 = g.math("MULTIPLY", (moss, 0), 0.5 * strength)
+    lthr = g.math("MULTIPLY", (north, "Result"), -0.16); lthr2 = g.math("ADD", (lthr, 0), 0.74)
+    lich = g.math("GREATER_THAN", (n2, "Fac"), (lthr2, 0)); lich2 = g.math("MULTIPLY", (lich, 0), 0.55 * strength)
+    return moss2, lich2
+
+def _apply_moss(g, src, w, strength=1.0):
+    moss, lich = _moss(g, w, strength)
+    m1 = g.node("ShaderNodeMix", data_type="RGBA"); g.link(lich, 0, m1, "Factor"); g.l.new(src, m1.inputs["A"]); m1.inputs["B"].default_value = (lin(172), lin(166), lin(128), 1)
+    m2 = g.node("ShaderNodeMix", data_type="RGBA"); g.link(moss, 0, m2, "Factor"); g.link(m1, "Result", m2, "A"); m2.inputs["B"].default_value = (lin(96), lin(96), lin(62), 1)
+    return m2.outputs["Result"]
 
 def roof(mat):
     """Packed-earth roof: the cracked mud scan, re-laid in patches of newer and older mud (weight R),
@@ -329,7 +348,15 @@ def roof(mat):
     old = _ramp(g, (pa, 0), 0.42, 0.39); over((g.math("MULTIPLY", (old, "Result"), 0.35), 0), (0.78, 0.7, 0.6, 1), "MULTIPLY")
     damp = g.math("MULTIPLY", (w, "Green"), (edge_n, "Fac")); over((_ramp(g, (damp, 0), 0.15, 0.6), "Result"), (0.74, 0.68, 0.6, 1), "MULTIPLY")
     st = g.world_noise(0.9, 5.0); over((g.math("MULTIPLY", (_ramp(g, (st, "Fac"), 0.55, 0.75), "Result"), 0.4), 0), (0.7, 0.62, 0.52, 1), "MULTIPLY")
+    # a few old roofs have gone to turf: dry summer grass and thyme over the mud (weight B = 1)
+    turf = g.math("GREATER_THAN", (w, "Blue"), 0.9); tn = g.world_noise(1.8, 5.0); tf = _ramp(g, (tn, "Fac"), 0.3, 0.5)
+    tfac = g.math("MULTIPLY", (turf, 0), (tf, "Result")); fine = g.world_noise(60.0, 3.0)
+    tc = g.mix((fine, "Fac"), (lin(120), lin(118), lin(66), 1), (lin(190), lin(170), lin(110), 1))
+    m = g.node("ShaderNodeMix", data_type="RGBA"); g.link(tfac, 0, m, "Factor"); g.l.new(src, m.inputs["A"]); g.link(tc, "Result", m, "B"); src = m.outputs["Result"]
     g.l.new(src, g.bsdf.inputs["Base Color"])
+    nsrc = g.bsdf.inputs["Normal"].links[0].from_socket
+    th = g.math("MULTIPLY", (fine, "Fac"), (tfac, 0)); b = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.05); g.link(th, 0, b, "Height"); g.l.new(nsrc, b.inputs["Normal"])
+    g.link(b, 0, g.bsdf, "Normal")
 
 def stone(mat):
     """Steps, slabs and copings: the rock scan with the ground's dust in its lower faces."""
@@ -338,7 +365,7 @@ def stone(mat):
     src = g.bsdf.inputs["Base Color"].links[0].from_socket; w = _weights(g)
     dust = g.math("MULTIPLY", (w, "Green"), 0.45)
     m = g.node("ShaderNodeMix", data_type="RGBA"); g.link(dust, 0, m, "Factor"); g.l.new(src, m.inputs["A"]); m.inputs["B"].default_value = (lin(186), lin(164), lin(134), 1)
-    g.link(m, "Result", g.bsdf, "Base Color")
+    g.l.new(_apply_moss(g, m.outputs["Result"], w, 0.8), g.bsdf.inputs["Base Color"])
 
 def simple_scan(mat, key, scale, rough=0.85, normal=0.8, rot=0.0, macro_amt=0.05):
     g = G(mat); uv = g.uv(scale, rot)

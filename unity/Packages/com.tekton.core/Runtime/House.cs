@@ -132,10 +132,17 @@ namespace Tekton
                     var ops = new List<Opening>();
                     bool eave = e.Kind == EdgeKind.Front && r.Chance(hp.EaveChance) && !v.Open;
                     if (e.Kind == EdgeKind.Front) ops = FrontOpenings(e, v.Floors, floorH, hp, r, e == galleryEdge, hf.At(e.B) - hf.At(e.A));
-                    else if (e.Kind == EdgeKind.Side && e.Length > 3.6 && r.Chance(0.4) && !v.Open)
+                    else if (e.Kind == EdgeKind.Side && e.Length > 3.6 && !v.Open)
                     {
-                        double w = 0.45, u = r.Range(1.0, e.Length - 1.0 - w), vv = v.Floors == 2 && r.Chance(0.6) ? floorH + 1.1 : 1.3;
-                        ops.Add(new Opening { U0 = u, U1 = u + w, V0 = vv, V1 = vv + 0.55, Open = r.Chance(0.5) });
+                        // a long blank side is broken by a few small, unevenly set openings
+                        int nw = e.Length > 7 ? 1 + (int)(e.Length / 5.5) : 1; double bay = (e.Length - 2.0) / nw;
+                        for (int k = 0; k < nw; k++)
+                        {
+                            if (!r.Chance(nw > 1 ? 0.65 : 0.4)) continue;
+                            double w = r.Range(0.4, 0.55), u = 1.0 + bay * k + r.Range(0.1, 0.9) * Math.Max(0.1, bay - w - 0.3), vv = v.Floors == 2 && r.Chance(0.6) ? floorH + r.Range(0.9, 1.3) : r.Range(1.2, 1.5);
+                            if (u + w > e.Length - 0.8) continue;
+                            ops.Add(new Opening { U0 = u, U1 = u + w, V0 = vv, V1 = vv + r.Range(0.45, 0.6), Open = r.Chance(0.5) });
+                        }
                     }
                     double top = v.Eave + (eave ? 0.12 : e.Kind == EdgeKind.Party ? 0.1 : v.Parapet);
                     var face = new Face { E = e, L = e.Length, UvU = e.A.X * 0.37 + e.A.Y * 0.61 };
@@ -145,17 +152,33 @@ namespace Tekton
                         face.CB = CornerOf(e, v.Edges[(ei + 1) % ne], cornerR);
                     }
                     Facade(mb, face, v.BaseY, v.Floor0, top, v.Open ? v.BaseY : v.Eave, ops, hp, r, res, hf, e.Kind == EdgeKind.Party ? null : rubble, dirt, tone, halo);
+                    if (e.Kind != EdgeKind.Party && e.Length > 2.5)
+                    {
+                        // the house grows out of the ground: living rock and boulders built into the wall's foot
+                        var rk = Rng.For(b.Id, seed, Purpose.Props, 40 + e.Index * 7 + vols.IndexOf(v) * 101);
+                        int nb = rk.Chance(0.6) ? 1 + rk.Int(3) : 0; double ub = rk.Range(0.3, e.Length - 0.3);
+                        for (int k = 0; k < nb; k++)
+                        {
+                            double size = rk.Range(0.28, 0.7) * (k == 0 ? 1 : 0.7); bool clash = false;
+                            foreach (var op in ops) if (op.Door && ub > op.U0 - 1.4 - size && ub < op.U1 + 1.4 + size) clash = true;
+                            var at2 = e.A + e.Dir * ub + e.Out * rk.Range(-0.12, 0.05);
+                            if (!clash && ub > 0.3 && ub < e.Length - 0.3) Props.Rock(mb, V3.Plan(at2, hf.At(at2)), size, rk, 14, 8, 0.3, rk.Range(0.7, 1.1));
+                            ub += rk.Range(0.5, 1.1) * (rk.Chance(0.5) ? 1 : -1);
+                        }
+                    }
+                    if (e.Kind == EdgeKind.Front && e != galleryEdge && e.Length > 4.5 && Rng.For(b.Id, seed, Purpose.Props, 60 + e.Index).Chance(0.22))
+                        DryingLine(mb, e, v.Floor0, ops, Rng.For(b.Id, seed, Purpose.Props, 61 + e.Index));
                     if (eave) Eave(mb, e, v.Eave, r);
                     else if (e.Kind != EdgeKind.Party) Coping(mb, e, top, hp.ParapetThick, r);
                     if (e == galleryEdge) { Gallery(mb, e, v.Floor0 + floorH, v.Eave, ops, r); res.Gallery = V2.Lerp(e.A, e.B, 0.5); res.GalleryOut = e.Out; }
                 }
-                if (!v.Open) RoofDeck(mb, v, noise, tone, Rng.For(b.Id, seed, Purpose.Props, 500 + vols.IndexOf(v)));
+                if (!v.Open) RoofDeck(mb, v, noise, Rng.For(b.Id, seed, Purpose.Wear, 700 + vols.IndexOf(v)).Chance(v.Floors == 1 ? 0.3 : 0.1) ? 1 : tone * 0.8, Rng.For(b.Id, seed, Purpose.Props, 500 + vols.IndexOf(v)));
                 if (v.Pergola) Pergola(mb, v, Rng.For(b.Id, seed, Purpose.Structure, 900 + vols.IndexOf(v)));
             }
 
             // one displacement field for the whole building: a lean towards the centre, a bulge at the foot,
             // soft lumps at two sizes, and a top line that sags and rises along the wall
-            var c = Geo.Centroid(b.Ring);
+            var c = Geo.Centroid(b.Ring); double leanK = rw.Range(0.7, 1.8), swellK = rw.Range(0.9, 1.7);
             var party = new List<Edge>(); foreach (var e in site.Edges) if (e.Kind == EdgeKind.Party && e.Length > 0.05) party.Add(e);
             var shared = new ValueNoise(seed ^ 0x9A77UL);   // the same for every house, so neighbours move together at their joint
             Displace(mb, start, p =>
@@ -164,11 +187,11 @@ namespace Tekton
                 double free = Clamp01(pd / 0.8); free = free * free * (3 - 2 * free);
                 double above = p.Y - hf.At(new V2(p.X, p.Z));
                 var h = new V2(c.X - p.X, c.Y - p.Z); var inward = h.Len > 0.5 ? h.Norm : new V2(0, 0);
-                double bat = hp.Batter * Math.Max(-0.4, above) - hp.Bulge * Math.Pow(Clamp01(1 - above / (footH + 0.5)), 1.5);
+                double bat = hp.Batter * leanK * Math.Max(-0.4, above) - hp.Bulge * swellK * Math.Pow(Clamp01(1 - above / (footH + 0.5)), 1.5);
                 double lx = (noise.At3(p.X * 0.5, p.Y * 0.5, p.Z * 0.5) - 0.5) * 2, ly = (noise.At3(p.X * 0.5 + 31, p.Y * 0.5, p.Z * 0.5) - 0.5) * 2, lz = (noise.At3(p.X * 0.5, p.Y * 0.5 + 57, p.Z * 0.5) - 0.5) * 2;
                 double mx = (noise.At3(p.X * 1.3 + 7, p.Y * 1.3, p.Z * 1.3) - 0.5) * 2, mz = (noise.At3(p.X * 1.3, p.Y * 1.3 + 23, p.Z * 1.3) - 0.5) * 2;
                 double sag = ((noise.At(p.X * 0.45 + 5, p.Z * 0.45) - 0.5) * 2 * hp.Sag + (noise.At(p.X * 1.6 + 9, p.Z * 1.6) - 0.5) * 0.08) * Clamp01((above - 1.0) / 1.6);
-                double m = hp.Lumps * 0.8;
+                double m = hp.Lumps * 0.8 * swellK;
                 // at a joint both houses follow one shared wander, so the line between them is closed and never straight
                 double jx = (shared.At3(p.X * 0.7, p.Y * 0.9, p.Z * 0.7) - 0.5) * 0.09 * (1 - free), jz = (shared.At3(p.X * 0.7 + 40, p.Y * 0.9, p.Z * 0.7) - 0.5) * 0.09 * (1 - free);
                 return new V3((inward.X * bat + lx * hp.Lumps + mx * m) * free + jx, ly * hp.Lumps * 0.6 + sag, (inward.Y * bat + lz * hp.Lumps + mz * m) * free + jz);
@@ -255,6 +278,37 @@ namespace Tekton
             mb.Weights = saved;
         }
 
+        /// A cord between two pegs in the wall with a few cloths left to dry, clear of the door.
+        static void DryingLine(MeshBuilder mb, Edge e, double floor0, List<Opening> ops, Rng r)
+        {
+            var up = new V3(0, 1, 0); var outward = V3.Plan(e.Out, 0); var along = V3.Plan(e.Dir, 0);
+            double a = 0.5, b = e.Length - 0.5;
+            foreach (var op in ops) if (op.Door) { if (op.U0 - a > b - op.U1) b = op.U0 - 0.5; else a = op.U1 + 0.5; }
+            if (b - a < 2.2) return; if (b - a > 4.2) { double mid = (a + b) / 2, half = r.Range(1.5, 2.1); a = mid - half; b = mid + half; }
+            double h0 = floor0 + r.Range(2.0, 2.3), h1 = floor0 + r.Range(2.0, 2.3), sag = r.Range(0.1, 0.2), off = 0.16;
+            V3 On(double t) => V3.Plan(e.A + e.Dir * (a + (b - a) * t) + e.Out * (off + 0.12 * Math.Sin(Math.PI * t)), h0 + (h1 - h0) * t - sag * 4 * t * (1 - t));
+            var saved = mb.Weights; mb.Weights = p => new V3(0, 0, 0);
+            foreach (var t in new[] { 0.0, 1.0 }) Beam(mb, Mat.Timber, On(t) - outward * 0.3, On(t) + outward * 0.05 + up * 0.03, up, 0.02, 0.02, r, 0.003);
+            int n = 10; for (int k = 0; k < n; k++) Props.Bar(mb, Mat.Reed, On((double)k / n), On((double)(k + 1) / n), 0.006);
+            int cloths = 2 + r.Int(3); double t0 = r.Range(0.08, 0.2);
+            for (int c = 0; c < cloths && t0 < 0.85; c++)
+            {
+                double wt = r.Range(0.1, 0.2), drop = r.Range(0.45, 0.9), sway = r.Range(-0.05, 0.05); int nu = 3, nv = 4; var g = new V3[nu + 1, nv + 1];
+                for (int i = 0; i <= nu; i++) for (int j = 0; j <= nv; j++)
+                    {
+                        double fv = (double)j / nv; var top = On(t0 + wt * i / nu);
+                        g[i, j] = top - up * (drop * fv * (1 + 0.06 * Math.Sin(i * 2.1 + c))) + outward * (sway * fv * fv + 0.015 * Math.Sin(i * 1.9 + j * 1.3 + c) * fv) + along * (0.02 * (i - nu / 2.0) * -fv);
+                    }
+                for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++)
+                    {
+                        QuadT(mb, Mat.Linen, g[i, j], g[i + 1, j], g[i + 1, j + 1], g[i, j + 1], outward);
+                        QuadT(mb, Mat.Linen, g[i, j] - outward * 0.004, g[i + 1, j] - outward * 0.004, g[i + 1, j + 1] - outward * 0.004, g[i, j + 1] - outward * 0.004, outward * -1);
+                    }
+                t0 += wt + r.Range(0.03, 0.15);
+            }
+            mb.Weights = saved;
+        }
+
         static double Wide(Edge e) => e.Street != null ? e.Street.Width : 0;
 
         /// The rounding at the corner where edge `a` ends and edge `b` begins, or null where the corner is
@@ -333,7 +387,7 @@ namespace Tekton
                     if (big && !court && !v.Front && rs.Chance(0.3)) v.Open = true;
                 }
                 v.Parapet = rs.Range(hp.ParapetMin, hp.ParapetMax);
-                v.Eave = v.Floor0 + v.Floors * floorH + 0.25 + (v.Front ? rs.Range(-0.1, 0.5) : rs.Range(-0.4, 0.8)) - (hut ? 0.2 : 0);
+                v.Eave = v.Floor0 + v.Floors * floorH + 0.25 + (v.Front ? rs.Range(-0.3, 0.7) : rs.Range(-0.5, 0.9)) - (hut ? 0.2 : 0);
                 if (v.Open) { v.Floors = 1; v.Eave = v.Floor0 + rs.Range(1.7, 2.2); v.Parapet = 0.1; }
             }
             return vols;
@@ -807,8 +861,8 @@ namespace Tekton
                 {
                     int j = (i + 1) % 8; double ua = uo + L * k / n, ub = uo + L * (k + 1) / n;
                     var q = new[] { rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i] };
-                    // the look's timber scan has its grain along v
-                    var uv = new[] { new V2(vo + vp[i], ua), new V2(vo + vp[i + 1], ua), new V2(vo + vp[i + 1], ub), new V2(vo + vp[i], ub) };
+                    // the look's timber scan, as look.py turns it, has its grain along u
+                    var uv = new[] { new V2(ua, vo + vp[i]), new V2(ua, vo + vp[i + 1]), new V2(ub, vo + vp[i + 1]), new V2(ub, vo + vp[i]) };
                     var nrm = V3.Cross(q[1] - q[0], q[3] - q[0]); bool flip = V3.Dot(nrm, (q[0] + q[1]) * 0.5 - mids[k]) < 0;
                     int i0 = part.P.Count;
                     for (int t = 0; t < 4; t++) { part.P.Add(q[t]); part.N.Add(flip ? nrm.Norm * -1 : nrm.Norm); part.UV.Add(uv[t]); var w = saved(q[t]); part.W.Add(new V3(0, w.Y, 0)); }
@@ -892,7 +946,14 @@ namespace Tekton
             for (int k = 0; k < n; k++)
                 mb.Box(Mat.Door, at + along * (pw * (k + 0.5)) + up * (h / 2) + outward * (0.02 + r.Range(-0.008, 0.012)), along, up, outward, pw / 2 - 0.006, h / 2 - 0.01, 0.022);
             mb.Box(Mat.Dark, at + along * (w / 2) + up * (h / 2) + outward * -0.01, along, up, outward, w / 2, h / 2, 0.01);
-            foreach (var t in new[] { 0.18, 0.82 }) mb.Box(Mat.Door, at + along * (w / 2) + up * (h * t) + outward * 0.05, along, up, outward, w / 2 - 0.04, 0.05, 0.014);
+            foreach (var t in new[] { 0.18, 0.82 }) mb.Box(Mat.Door, at + along * (w / 2) + up * (h * t + r.Range(-0.03, 0.03)), along, up, outward, w / 2 - 0.04, r.Range(0.04, 0.06), 0.014);
+            if (door && r.Chance(0.45))
+            {
+                // an old repair: a short board nailed across, not quite level, or a patch low down where the rot was
+                bool lowPatch = r.Chance(0.5); double py = lowPatch ? r.Range(0.12, 0.3) : r.Range(0.4, 0.65), patchW = lowPatch ? r.Range(0.25, 0.4) : w * r.Range(0.55, 0.8), tilt = r.Range(-0.12, 0.12);
+                var al = (along * Math.Cos(tilt) + up * Math.Sin(tilt)).Norm; var u2 = (up * Math.Cos(tilt) - along * Math.Sin(tilt)).Norm;
+                mb.Box(Mat.Door, at + along * (lowPatch ? r.Range(0.25, w - 0.25) : w / 2) + up * (h * py) + outward * 0.056, al, u2, outward, patchW / 2, lowPatch ? r.Range(0.1, 0.16) : r.Range(0.045, 0.07), 0.012);
+            }
         }
 
         /// A projecting eave: heavy rafters with dark end grain, and two overlapping rows of thin slabs
@@ -953,7 +1014,8 @@ namespace Tekton
             {
                 double u = u0 + len * k / (nj - 1) + r.Range(-0.04, 0.04), over = r.Range(0.1, 0.28);
                 Beam(mb, Mat.Timber, P(u, deckY - 0.16, -0.35), P(u + r.Range(-0.03, 0.03), deckY - 0.17 - r.Range(0, 0.025), proj + over), up, 0.145, 0.125, r, 0.016);
-                if (k % 2 == 0) Beam(mb, Mat.Timber, P(u, deckY - 1.2, 0.04), P(u, deckY - 0.3, proj * 0.72), along, 0.075, 0.075, r, 0.01);
+                bool overDoor = false; foreach (var op in ops) if (!op.Gallery && u > op.U0 - 0.45 && u < op.U1 + 0.45 && op.V1 > 1.2) overDoor = true;   // no brace across an opening or its lintel
+                if (k % 2 == 0 && !overDoor) Beam(mb, Mat.Timber, P(u, deckY - 1.2, 0.04), P(u, deckY - 0.3, proj * 0.72), along, 0.075, 0.075, r, 0.01);
             }
             // the bearer along the front, under the joist ends
             Beam(mb, Mat.Timber, P(u0 - 0.35, deckY - 0.44, proj - 0.05), P(u0 + len + 0.35, deckY - 0.44, proj - 0.05), outward, 0.125, 0.135, r, 0.016);
@@ -978,11 +1040,17 @@ namespace Tekton
                 double u = u0 + len * k / (nposts - 1);
                 Beam(mb, Mat.Timber, P(u, hiY, -0.05), P(u, loY - 0.05, proj + 0.3), along, 0.06, 0.06, r, 0.008);
             }
-            int nplank = (int)((proj + 0.3) / 0.22);
-            for (int k = 0; k <= nplank; k++)
+            // the shade roof: split boards of every width laid down the slope on two purlins, lapping and slipping
+            double run = proj + 0.35;
+            V3 OnRoof(double u, double t, double lift) => P(u, hiY + (loY - 0.05 - hiY) * t + 0.07 + lift, -0.05 + run * t);
+            foreach (var t in new[] { 0.3, 0.72 }) Beam(mb, Mat.Timber, OnRoof(u0 - 0.3, t, 0), OnRoof(u0 + len + 0.3, t, 0), outward, 0.04, 0.045, r, 0.008);
+            double ub = u0 - 0.32; int bi = 0;
+            while (ub < u0 + len + 0.3)
             {
-                double t = (double)k / nplank, out_ = -0.05 + (proj + 0.3) * t, y = hiY + (loY - 0.05 - hiY) * t + 0.08;
-                mb.Box(Mat.Timber, P(u0 + len / 2 + r.Range(-0.04, 0.04), y, out_), along, up, outward, len / 2 + 0.3, 0.02, 0.11);
+                double w = r.Range(0.11, 0.3), lift = (bi++ & 1) == 1 ? 0.075 : 0.05, t0 = r.Range(-0.03, 0.05), t1 = 1 + r.Range(-0.12, 0.1);
+                if (!r.Chance(0.05))   // now and then a board is gone
+                    Beam(mb, Mat.Timber, OnRoof(ub + w / 2 + r.Range(-0.02, 0.02), t0, lift), OnRoof(ub + w / 2 + r.Range(-0.04, 0.04), t1, lift + r.Range(-0.01, 0.02)), along, w / 2 + (lift > 0.06 ? 0.02 : -0.008), 0.014, r, 0.005);
+                ub += w;
             }
         }
 
