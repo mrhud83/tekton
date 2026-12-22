@@ -28,10 +28,11 @@ INK = {
     "dab_bend": 1.5, "dab_edge": (0.5, 0.2), "dab_keep": (0.3, 0.6),      # bend of the grid in dabs; width of a dab's soft edge in light / in shade
     "grain": 0.05, "grain_size": 0.012,            # pigment per dab, grain depth, grain size in metres at 1 m
     "lift": (0.012, 0.009, 0.006),                                   # the darkest paint is never black
-    "line": (0.16, 0.085, 0.045), "line_amount": 0.62, "line_px": 1.15,   # linear colour, opacity, mean half-width at 960 px wide
+    "line": (0.125, 0.072, 0.042), "line_amount": 0.7, "line_px": 1.15,   # linear colour, opacity, mean half-width at 960 px wide
     "swell": 0.55, "swell_size": 0.7, "wobble_px": 1.2, "wobble_size": 1.1,
     "step": 0.045, "crease": 0.42, "material": 0.55,                 # how far a step must be (of distance), crease angle, weight of material edges
-    "sun_break": (0.22, 0.75), "fade": 55.0, "mist_power": 2.2,      # luminance where lines start to break / are mostly gone, metres, power of the mist's transmittance
+    "sun_break": (0.3, 1.0), "fade": 60.0, "mist_power": 1.5,      # luminance where lines start to break / are mostly gone, metres, power of the mist's transmittance
+    "rough": (), "rough_crease": 0.3,                                # ids of bark and rubble: their many small folds are drawn faintly
     "soft": (),                                                      # ids of leaves, grass, reeds: no lines inside them, a faint outline only
     "hatch": 0.32, "hatch_shade": 0.035, "hatch_gap": 0.035, "hatch_far": 14.0,
 }
@@ -82,10 +83,11 @@ def lines(pos, nrm, ident, cover, eye, lum, T=None, K=INK, seed=3):
         cre = np.maximum(cre, _smooth(1 - np.einsum("ijk,ijk->ij", nc, nn), K["crease"] * 0.6, K["crease"]) * same)
         mat = np.maximum(mat, ((i_n != ic) & hn & (i_n < ic) & firm).astype("float32"))
     soft = np.isin(ic, K["soft"])
-    edge = np.where(soft, 0.0, np.maximum(np.maximum(sil, cre * 0.8), mat * K["material"])) * hc
+    cre = cre * np.where(np.isin(ic, K["rough"]), K["rough_crease"], 0.8)
+    edge = np.where(soft, 0.0, np.maximum(np.maximum(sil, cre), mat * K["material"])) * hc
     # broken where the light is strong: the bright side keeps only the heavy parts of the line
-    sun = _smooth(lum, *K["sun_break"]); keep = _smooth(weight, 0.45 + 0.9 * sun, 0.75 + 0.9 * sun)
-    edge *= (1 - 0.45 * sun) * np.maximum(keep, 0.0) * np.clip(weight, 0.5, 1.25)
+    sun = _smooth(lum, *K["sun_break"]); keep = _smooth(weight, 0.3 + 0.8 * sun, 0.7 + 0.8 * sun)
+    edge *= (1 - 0.35 * sun) * np.maximum(keep, 0.0) * np.clip(weight, 0.5, 1.25)
     edge *= np.exp(-dc / K["fade"])
     if T is not None: edge *= np.clip(T, 0, 1) ** K["mist_power"]
     return edge.astype("float32")
@@ -165,5 +167,5 @@ def apply(rgb, pos, nrm, ident, cover, eye, fov, T=None, strength=1.0, K=INK, se
         if T is not None: hatch = hatch * np.clip(T, 0, 1) ** K["mist_power"]
         a = np.clip(np.maximum(a * K["line_amount"], hatch) * strength, 0, 0.9)[..., None]
         line = np.array(K["line"], "float32")
-        out = out * (1 - a) + (line * (0.45 + 0.9 * np.sqrt(np.maximum(out, 0)))) * a      # a stain: the ground shows through, never black
+        out = out * (1 - a) + (line * (0.4 + 0.6 * np.sqrt(np.maximum(out, 0)))) * a      # a stain: the ground shows through, never black
     return out
