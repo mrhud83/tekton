@@ -154,8 +154,8 @@ class Chart:
         hw = (0.5 * w * tap * nib * press)[:, None]
         poly = np.vstack([q + nr * hw, (q - nr * hw)[::-1]])
         self.items.append(('poly', poly, ink, float(min(1, a))))
-        if w >= 1.2 and L > 7 and rng.rand() < 0.3:          # ink pools where the pen stops
-            e = q[-1] if rng.rand() < 0.75 else q[0]; r = w * (0.38 + 0.3 * rng.rand())
+        if w >= 1.2 and L > 7 and rng.rand() < 0.22:          # ink pools where the pen stops
+            e = q[-1] if rng.rand() < 0.75 else q[0]; r = min(1.15, w * (0.36 + 0.26 * rng.rand()))
             th = np.linspace(0, 2 * math.pi, 7)[:-1] + rng.rand() * 6; rr = r * (0.7 + 0.6 * rng.rand(6))
             self.items.append(('poly', np.stack([e[0] + rr * np.cos(th), e[1] + rr * np.sin(th)], 1), ink, float(min(1, a))))
 
@@ -508,8 +508,9 @@ class Chart:
         psi = fbm(rng, (gh, gw), 260, 2) * 3.0 + land * 1.6 + np.linspace(0, 1.6, gh, dtype=np.float32)[:, None]
         py, px = np.gradient(psi)
         made = 0
+        keep = [(g['x'] * W, g['y'] * H, 150 if g.get('kind') == 'region' else 62) for g in (self.places or {}).get('places', [])] + [(self.home[0], self.home[1], 80)]
         for _ in range(400):
-            if made >= 22: break
+            if made >= 16: break
             x, y = 60 + rng.rand() * (W - 120), 60 + rng.rand() * (H - 120)
             if made % 4 and made: x, y = last[0] + rng.randn() * 16, last[1] + rng.randn() * 16   # streams run in company
             if samp(self.height, x, y) > -0.25 or self.fade_at(x, y) < 0.7: continue
@@ -520,6 +521,7 @@ class Chart:
                 x += vx / vl * 5; y += vy / vl * 5
                 if not (30 < x < W - 30 and 30 < y < H - 30) or samp(self.height, x, y) > -0.2: break
                 if (abs(x - W * 0.37) < 420 and y < H * 0.16) or math.hypot(x - W * 0.865, y - H * 0.885) < 175 or samp(self.mist, x, y) > 0.3: break
+                if any(abs(x - kx) < kr and abs(y - ky) < 40 for kx, ky, kr in keep): break       # names are lettered on clear water
                 pts.append((x, y))
             if len(pts) < 24: continue
             p = np.array(pts, np.float32); ch = p[-1] - p[0]; cl = np.hypot(*ch) + 1e-6
@@ -700,7 +702,7 @@ class Chart:
         wx, wy = W * 0.865, H * 0.885
         self.boxes.append((wx - 140, wy - 155, wx + 140, wy + 90))
         self.boxes.append((self.home[0] - 44, self.home[1] - 42, self.home[0] + 44, self.home[1] + 42))
-        self.boxes.append((W * 0.895 - 170, H * 0.44 - 18, W, H * 0.44 + 28))
+        self.boxes.append((W * 0.862 - 170, H * 0.44 - 18, W, H * 0.44 + 28))
         # the marks
         for x, y, n, sub in self.marks:
             self.label(n[0], x, y, 12, sub or n[1], tries=[(0, 1), (1, 0), (-1, 0), (0, -1), (1, 1), (-1, 1)], rng=rng, force=True)
@@ -799,7 +801,7 @@ class Chart:
             self.boxes.append(box); self.text(s, x, y, 8.5, 'rust', 0.3, rot=rng.randn() * 0.05, rng=rng)
             put += 1
         # the edge: where the chart stops
-        ex, ey = W * 0.895, H * 0.44
+        ex, ey = W * 0.862, H * 0.44
         self.text('here I turned back', ex, ey, 12, 'rust', 0.4, rot=-0.06, rng=rng);
         self.text('none who went on have told of it', ex, ey + 19, 9, 'rust', 0.3, rot=-0.06, rng=rng)
         # a track sailed, in short dashes, out from the home waters and back short of the edge
