@@ -35,7 +35,7 @@ namespace Tekton
     public sealed class Plan
     {
         public World World;
-        public readonly Dictionary<string, Site> Sites = new Dictionary<string, Site>();
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<string, Site> Sites = new System.Collections.Concurrent.ConcurrentDictionary<string, Site>();
         readonly Dictionary<long, List<Building>> grid = new Dictionary<long, List<Building>>();
         const double Cell = 40;
         /// The shortest wall that takes a door with its jambs (House.FrontOpenings needs this much).
@@ -169,7 +169,7 @@ namespace Tekton
                 s.Edges.Add(e);
             }
             if (!s.Edges.Exists(e => e.Kind == EdgeKind.Front && e.Length >= DoorWall)) GiveDoorSide(s, neighbours);
-            Sites[b.Id] = s;
+            s = Sites.GetOrAdd(b.Id, s);      // two threads may both make it; all keep the first
             return s;
         }
     }

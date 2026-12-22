@@ -414,6 +414,7 @@ namespace Tekton
                     {   // a field may take under half of what is left; about 340 triangles to the square metre at full detail
                         double fair = (s.Budget - res.Triangles) * 0.45 / Math.Max(1, sp.Area * FieldCost); if (fair < 1) detail = Math.Min(detail, Math.Max(0.02, Math.Pow(Math.Max(0, fair), 0.8)));
                     }
+                    else detail = Math.Min(detail, Math.Max(0.02, (s.Budget - res.Triangles) * 0.5 / (sp.Kind == "market" ? 75000 : 30000)));      // a small purse makes these plainer too; what they cost at their finest
                     if (res.Triangles > s.Budget * 0.9) detail = 0.02;
                     var ctx = new Ctx { Mb = mb, S = s, G = s.Ground, R = r, Detail = detail, Res = res, H = h, L = l };
                     switch (sp.Kind)

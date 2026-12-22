@@ -374,3 +374,10 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - How: the chart starts with the home isle and a few neighbours, and "all the way out" shows the whole of what is known, with the title. New isles are inked in when you sail to them or hear of them from a teacher or traveller; the sheet then reaches further. What is unknown is bare paper, never fog or a lock.
 
 - On the island from above: "does not look good or stylized or detailed or mysterious", "looks incredibly generic". It gets a design of its own, chosen from three studies: a silhouette one could draw from memory, land that tells what happened, painted light between photograph and map plate.
+
+## 2026-12-22: styles and closeness (owner)
+- Of the drawn styles the owner likes ink, gouache and woodblock, not charcoal. Ink must have sharp lines, like a graphic novel.
+- "Realism breaks down up close." A new style, painted light, works out every surface live, so it stays sharp at the wall. The owner's word on it so far: "Great", and keep pushing until there is no pixelation.
+- For the real look: things nearer than about a metre may go softly out of focus, so the room a few metres off keeps its realism.
+- Moving the phone may turn the view, as a choice.
+- Owner's iPhone on the real hut page before the focus change: 59, 30 and 29 frames a second. The aim stays a steady 60.
