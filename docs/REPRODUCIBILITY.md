@@ -17,7 +17,7 @@ Eight public places, two seeds each (1 and 7), on the merged code. No crash, exc
 | Alfama, Lisbon | road | 4.4 m | 1.00 | 8 (8) | 86 | 47 / 5.3 m | 1 | 10 | 1 | 4.3, 4.4 M | 19 s |
 | Positano | road | 3.5 m | 1.00 | 7 (7) | 63 | 99-101 / 6.5 m | 1 | 46 | 0 | 7.0, 6.7 M | 38-40 s |
 
-Doors are measured as built, against the finished ground 1 m in front of the sill. Build times were taken while other work shared the machine, so read them as upper bounds. The buildings still without a door in Siena and Positano have no free wall of 2.5 m: neighbours stand against nearly every side. The one in Alfama (`bgg8jjd`) has since been given a door onto the passage beside it; the slice was not surveyed again after that.
+Doors are measured as built, against the finished ground 1 m in front of the sill. Build times were taken while other work shared the machine, so read them as upper bounds. The buildings still without a door in Siena and Positano have no free wall of 2.5 m: neighbours stand against nearly every side. The one in Alfama (`bgg8jjd`) has since been given a door onto the passage beside it (seed 1 surveyed again: none without a door).
 
 ### What changed
 
@@ -37,12 +37,14 @@ Doors are measured as built, against the finished ground 1 m in front of the sil
 | B2b | On a steep hillside house doors hang over the lane | skipped test `On_a_steep_hillside...`; Positano `bwtq3kx`: relief 8.5 m, sill 6.5 m up | `House.Massing` sets `Floor0 = max(front, hi - 0.9) + 0.15`. With a front, use `front + 0.15` whatever `hi` is, treat the back as cut into the hill, and raise the eave to at least `hi + 2.2` | House.cs |
 | B2c | Large buildings have the same fault | skipped test `On_a_slope_a_large_building...`: gate 4.3 m up on a 20% slope; Siena `bd0quog`: 4.5 m | take the floor from the ground at the gate, or terrace the wings; add a flight of steps at the gate | Civic.cs |
 | B3 | Far land faces down, so Unity would not draw it | skipped test `The_land_beyond_the_map_faces_up` | swap two indices in the `land` loop | Landscape.cs |
+| B13 | A house front cut into two or three volumes gets a door in each, so a small house shows two to four front doors; a gallery can also sit at roof level on a one-storey house | `slice <levittown> --home --at 149.6,-240`; `--at -217,120` for the gallery | one front door for a footprint under about 200 m2, on the volume nearest the middle of the front; ask for a gallery only where `Floors` is 2 | House.cs |
 | B7 | A lane that passes under a building still cuts through it | Siena 2, Chicago 3 | build a passage, or stop the ground cut at the wall | Ground.cs, Town.cs |
+| B14 | The lane's own olive can stand in the `market` view: in the new default Old Town stretch it fills half the frame (`Views.Clear` moves the camera out of the crown, but the tree still blocks the lane) | `slice samples/old-town` | plant it at least 1.5 m to the side of the line from the market camera to its target | Town.cs |
 | B11 | 2.3-7.0 M triangles and up to 2 GB of memory for one slice; two builds were killed for want of memory while other work ran | `survey` on Positano or Castle Combe | far land takes about 0.9 M, and grass up to 4 M at Castle Combe on the older stretch: thin both by distance | Landscape.cs, Growth.cs |
 
 ### Does each place hold up as the village?
 
-Judged on flat-shaded previews drawn straight from the mesh (no materials, light or mist pass), so this covers massing, framing and layout only. The full look renders were still queued when this was written: **materials, light and mist have not been checked for these places.**
+Judged on flat-shaded previews drawn straight from the mesh (no materials, light or mist pass), so this covers massing, framing and layout only. Home mode was looked at the same way for five Levittown houses, one in Old Town and one in Siena; in all seven the views stand on open ground and show the home. The full look renders were still queued when this was written: **materials, light and mist have not been checked for these places.**
 
 - **An old lane (Siena): yes, for shape.** Walls close on both sides, doors, galleries and jars in reach, a bend at the end. The best of the four.
 - **A steep hillside town (Positano): not yet.** The lane itself is good, but on the uphill side the doors hang metres up behind tall plain blocks of steps (B2b). It is the first thing the eye meets.
