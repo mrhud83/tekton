@@ -216,12 +216,13 @@ namespace Tekton
             if (slice.HomeId != null && turfAt.Count > 1)
             {   // the lane given back to the land (Lanes.cs): standing water in the hollows, stone in the stony stretches, deep grass off the track
                 bool DoorWay(V2 p, double reach, double pad) { foreach (var d in doors) { var a = new V2(d.at.X, d.at.Z); if (Geo.SegDist(p, a, a + new V2(d.outward.X, d.outward.Z) * reach, out _) < d.width / 2 + pad) return true; } return false; }
-                var pools = gf.Pools(mb, turfAt[1], 48, 18, p => Free(slice, p, 1.0) && !DoorWay(p, 3.0, 1.6));
+                var stallEye = stallAt + slice.Dir.Perp * (sideSign * 4.6) - slice.Dir * 3.2;      // where the stall is looked at from: kept free to stand on
+                var pools = gf.Pools(mb, turfAt[1], 48, 18, p => Free(slice, p, 1.0) && !DoorWay(p, 3.0, 1.6) && (p - stallEye).Len > 4.5);
                 foreach (var q in pools) res.KeepOut.Add((q.at, Math.Max(0.5, q.radius * 0.7)));
                 LaneStone(mb, slice, seed, gf, flags);
                 // worked land by the doors (Plots.cs); grass, bracken, trees and stones keep out of it
                 var called = Callings.For(plan.World, slice.HomeId);
-                var plots = Plots.Build(mb, seed, gf, turfAt[1], 46, 8, res.Doors, p => { if (!Free(slice, p, 0.5) || gf.At(p).Track > 0.04 || DoorWay(p, 7.0, 0.9)) return false; foreach (var q in pools) if ((q.at - p).Len < q.radius + 0.4) return false; return true; }, id => id == slice.HomeId ? "" : (called.TryGetValue(id, out var nb) ? nb.Calling.Name : "none"));
+                var plots = Plots.Build(mb, seed, gf, turfAt[1], 46, 8, res.Doors, p => { if (!Free(slice, p, 0.5) || gf.At(p).Track > 0.04 || DoorWay(p, 7.0, 0.9) || (p - stallEye).Len < 5) return false; foreach (var q in pools) if ((q.at - p).Len < q.radius + 0.4) return false; return true; }, id => id == slice.HomeId ? "" : (called.TryGetValue(id, out var nb) ? nb.Calling.Name : "none"));
                 foreach (var q in plots) { pools.Add((q.at, q.radius / 0.75)); res.KeepOut.Add(q); }
                 Meadow(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 0.8));
                 Bracken(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 1.2));
