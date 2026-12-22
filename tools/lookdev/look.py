@@ -172,8 +172,8 @@ def wall(mat):
     _, lime_a = g.graded("lime", uv_lime); _, lime_b = g.graded("lime", uv_fine)
     big = g.world_noise(0.45, 3.0); mid = g.world_noise(1.2, 6.0)
     lime = g.mix((big, "Fac"), (lime_a, 0), (lime_b, 0))
-    aged = g.math("MULTIPLY", (w, "Blue"), 0.35)
-    lime = g.mix((aged, 0), (lime, "Result"), (0.92, 0.87, 0.79, 1), blend="MULTIPLY")
+    aged = g.math("MULTIPLY", (w, "Blue"), 1.0)
+    lime = g.mix((aged, 0), (lime, "Result"), (0.84, 0.8, 0.73, 1), blend="MULTIPLY")   # house to house, about 12% in value
     blotch = _ramp(g, (mid, "Fac"), 0.38, 0.8); blotch2 = g.math("MULTIPLY", (blotch, 0), 0.3)
     lime = g.mix((blotch2, 0), (lime, "Result"), (0.80, 0.76, 0.70, 1), blend="MULTIPLY")
     streak = _obj_noise(g, 5.0, 3.0, (1, 1, 0.07)); st = _ramp(g, (streak, "Fac"), 0.5, 0.8); st2 = g.math("MULTIPLY", (st, 0), 0.4)
@@ -293,13 +293,14 @@ def _weights(g):
     a = g.node("ShaderNodeAttribute", attribute_name="Color"); gm = g.node("ShaderNodeGamma"); gm.inputs["Gamma"].default_value = 1 / 2.2
     g.link(a, "Color", gm, "Color"); sep = g.node("ShaderNodeSeparateColor"); g.link(gm, "Color", sep, "Color"); return sep
 
-def timber(mat, key="timber", scale=1.5):
+def timber(mat, key="timber_sea", scale=1.5):
     """Weathered structural timber: the scan along the grain, silvered where the sun has had it, dark
     checked end grain where the generator marks it (weight B = 1), dust low down."""
+    _key("timber_sea", "wood_trunk_wall", (128, 116, 100))   # sea-worn and salt-silvered, never near-black
     g = G(mat); w = _weights(g); uv = g.uv(scale, 1.5708)
     _, col = g.graded(key, uv)
     silver = g.world_noise(1.7, 3.0); sv = _ramp(g, (silver, "Fac"), 0.35, 0.8); sv2 = g.math("MULTIPLY", (sv, 0), 0.72)
-    c = g.mix((sv2, 0), (col, 0), (lin(118), lin(106), lin(94), 1))
+    c = g.mix((sv2, 0), (col, 0), (lin(156), lin(148), lin(134), 1))
     grain = _obj_noise(g, 30.0, 5.0, (1, 1, 1), 0.7)
     end = g.math("GREATER_THAN", (w, "Blue"), 0.9)
     rings = g.world_noise(38.0, 2.0); rg = g.mix((rings, "Fac"), (0.30, 0.27, 0.24, 1), (0.62, 0.56, 0.5, 1))
