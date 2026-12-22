@@ -18,9 +18,13 @@ namespace Tekton
 {
     public sealed class Camera { public string Name; public V3 At, Look; public double Fov; }
 
+    /// A fire on a hearth: the floor under it, and the opening its light leaves by (middle, way out, half width, half height).
+    public sealed class Fire { public V3 At, Door, Out; public double HalfWidth, HalfHeight, Strength = 1, Size = 1; }
+
     public sealed class TownResult
     {
         public MeshBuilder Mesh = new MeshBuilder();
+        public List<StandingTree> Trees => Mesh.Standing ?? new List<StandingTree>();
         public List<Camera> Cameras = new List<Camera>();
         public V3 Origin; public V2 SunPlanDir; public int Houses; public double SeaLevel;
         /// Scanned objects to place, on the finished ground.
@@ -30,7 +34,7 @@ namespace Tekton
         /// The height of the finished ground (lane, ruts, verges), not the raw terrain under it.
         public Func<V2, double> Ground;
         /// Fires and lamps: where, how bright (1 = a small hearth seen through a door).
-        public List<(V3 at, double strength)> Lamps = new List<(V3, double)>();
+        public List<Fire> Lamps = new List<Fire>();
         /// Where hearth smoke leaves a roof.
         public List<V3> Hearths = new List<V3>();
         public List<Wonder> Wonders = new List<Wonder>();
@@ -40,6 +44,8 @@ namespace Tekton
 
     public static class Town
     {
+        /// List whole trees for the engine to stand from shared models, rather than modelling each one here.
+        public static bool ListTrees;
         public static TownResult BuildSlice(Plan plan, Slice slice, ulong seed, double groundRadius = 70, double density = 1)
         {
             var res = new TownResult(); var mb = res.Mesh; var hf = plan.World.Height;
@@ -88,6 +94,7 @@ namespace Tekton
             var land = new Landscape(plan, slice, seed, groundRadius, sideSign);
             res.SeaLevel = land.Sea;
             var gf = new GroundField(plan, slice, seed, groundRadius, land);
+            if (ListTrees) mb.Standing = new List<StandingTree>();
             gf.Build(mb); res.Ground = gf.Height;
             land.Build(mb);
             land.Citadel(mb);
@@ -173,11 +180,25 @@ namespace Tekton
                 }
                 Props.Tube(mb, Mat.Bark, pts, rads, 7);
             }
+            // few trees, and those together: of the trees the map has, only the ones in a copse stand
+            var groves = new ValueNoise(Rng.For("copses", seed, Purpose.Vegetation).NextU());
+            bool copse(V2 p) => groves.At(p.X / 38, p.Y / 38) > 0.66 && Rng.For(FormattableString.Invariant($"copse:{p.X:0.0},{p.Y:0.0}"), seed, Purpose.Vegetation).Chance(0.55);
             foreach (var tr in slice.Trees)
             {
+                if (mb.Standing != null && !copse(tr.At)) continue;
                 if ((tr.At - olive).Len < 5 || !Free(slice, tr.At, 1.5) || Geo.LineDist(tr.At, st.Line, out _, out _) < hw + 0.5) continue;
                 var rt = Rng.For(tr.Id ?? $"{tr.At.X:0.0},{tr.At.Y:0.0}", seed, Purpose.Vegetation);
                 Plants.Olive(mb, new V3(tr.At.X, gf.Height(tr.At), tr.At.Y), Math.Max(3.5, Math.Min(6.5, tr.Size * 0.75)), rt, (tr.At - olive).Len < 25 ? 0.6 : 0.25);
+            }
+            if (mb.Standing != null)   // listed trees cost next to nothing, so every tree on the map stands, not only those near the lane
+            {
+                var near = new HashSet<Tree>(slice.Trees);
+                foreach (var tr in plan.World.Trees)
+                {
+                    if (near.Contains(tr) || (tr.At - slice.Centre).Len > 700 || !copse(tr.At)) continue;
+                    bool bad = false; foreach (var b in plan.World.Buildings) { if ((b.Ring[0] - tr.At).Len > 60) continue; if (Geo.Inside(b.Ring, tr.At)) { bad = true; break; } for (int i = 0; i < b.Ring.Count && !bad; i++) bad = Geo.SegDist(tr.At, b.Ring[i], b.Ring[(i + 1) % b.Ring.Count], out _) < 1.2; if (bad) break; }
+                    if (!bad) mb.Stand(tr.Kind == 0 ? "wood" : "field", new V3(tr.At.X, gf.Height(tr.At), tr.At.Y), tr.Size);
+                }
             }
             // the stall stands beyond the olive, wholly off the carriageway, facing the lane
             Geo.LineDist(olive, st.Line, out int oseg, out double ot);

@@ -49,7 +49,7 @@ namespace Tekton
                         double s = -Math.Abs(d - 4) * 1.5 - Math.Abs(Math.Abs(a) - 18) / 20 - Math.Max(0, 0.8 - room) - 6 * g.Blocked(p, d2, 0.25) - g.Leaves(p, d2);
                         if (s > best + 1e-9) { best = s; at = p; }
                     }
-                if (res.Lamps.Count == 0) res.Lamps.Add((new V3(dAt.X - o.X * 0.55, dAt.Y + 0.75, dAt.Z - o.Y * 0.55), 1));   // the hearth, seen through the open door
+                if (res.Lamps.Count == 0) res.Lamps.Add(new Fire { At = new V3(dAt.X - o.X * 1.35, dAt.Y, dAt.Z - o.Y * 1.35), Door = new V3(dAt.X, dAt.Y + 0.95, dAt.Z), Out = new V3(o.X, 0, o.Y), HalfWidth = 0.42, HalfHeight = 0.95, Size = 0.8 });   // the hearth, seen through the open door
                 list.Add(new Camera { Name = "door", At = g.Stand(at), Look = new V3(dAt.X, dAt.Y + 1.15, dAt.Z), Fov = 55 });
 
                 // out: on the doorstep, looking where the view runs longest, along the lane rather than square across it
