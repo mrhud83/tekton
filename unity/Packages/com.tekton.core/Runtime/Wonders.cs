@@ -100,7 +100,7 @@ namespace Tekton
             }
 
             // the order of kinds changes with the seed, so no slice always gets the same ones first
-            var kinds = new List<string> { "miststone", "salt", "hush", "shadow", "brimwater", "seam" };
+            var kinds = new List<string> { "miststone", "salt", "hush", "shadow", "brimwater" };   // "seam" is built (Seam) but not placed until its cut reads in a frame
             var ro = Rng.For(slice.Street.Id, seed, Purpose, 0);
             for (int i = kinds.Count - 1; i > 0; i--) { int j = ro.Int(i + 1); var tmp = kinds[i]; kinds[i] = kinds[j]; kinds[j] = tmp; }
 
