@@ -102,6 +102,13 @@ namespace Tekton
                 }
                 return best;
             }
+            /// Where walls already stand, so that two never run side by side (lots that share an edge share its wall).
+            public readonly List<V2> WallAt = new List<V2>();
+            public bool Walled(V2 p, double within, int upTo)
+            {
+                for (int i = 0; i < upTo; i++) if ((WallAt[i] - p).Len < within) return true;
+                return false;
+            }
             public bool Kept(V2 p, double pad)
             {
                 foreach (var k in Keep) if ((p - k.at).Len < k.radius + pad) return true;
@@ -162,7 +169,7 @@ namespace Tekton
             var r = Rng.For("wall:" + id, x.Seed, Purpose.Structure); var rv = Rng.For("wall:" + id, x.Seed, Purpose.Vegetation);
             double key = Rng.Hash(id) % 4096 * 0.61; var c = x.Slice.Centre; const double ds = 0.42;
             // first where it may stand: runs between gaps, and no run too short to be a wall
-            var S = new List<(double s, V2 q, V2 dir, double far)>(); var solid = new List<bool>();
+            var S = new List<(double s, V2 q, V2 dir, double far)>(); var solid = new List<bool>(); int others = x.WallAt.Count;
             for (double s = r.Range(0, ds); s < len; s += ds * r.Range(0.9, 1.12))
             {
                 var (p0, dir) = path(s); double far = (p0 - c).Len;
@@ -172,7 +179,7 @@ namespace Tekton
                 var q = p0 + dir.Perp * (drift + (x.N.At(s * 0.11, key + 3) - 0.5) * 0.8 + (x.N.At(s * 0.5, key + 31) - 0.5) * 0.12);
                 // whole stretches are gone, robbed for other walls long ago; a road wall gives way to a lot's own wall
                 bool gone = x.N.At(s * 0.022, key + 101) < 0.3 || (own != null && x.LotEdge(q, 3) < 2.6);
-                bool open = gone || far > x.Reach || x.BuildingDist(q, 3) < clear || x.OnStreet(q, own, own != null ? 0.7 : 0.15) || x.DoorWay(q, 0.9) || x.Kept(q, 0.5)
+                bool open = gone || far > x.Reach || x.Walled(q, 2.2, others) || x.BuildingDist(q, 3) < clear || x.OnStreet(q, own, own != null ? 0.7 : 0.15) || x.DoorWay(q, 0.9) || x.Kept(q, 0.5)
                     || (own != null && Geo.LineDist(q, own.Line, out _, out _) < own.Width / 2 + 0.2);
                 S.Add((s, q, dir, far)); solid.Add(!open);
             }
@@ -186,7 +193,7 @@ namespace Tekton
             {
                 if (!solid[i]) continue;
                 if (x.Spent) return;
-                var (s, q, dir, far) = S[i]; var perp = dir.Perp;
+                var (s, q, dir, far) = S[i]; var perp = dir.Perp; x.WallAt.Add(q);
                 bool first = i == 0 || !solid[i - 1], last = i == S.Count - 1 || !solid[i + 1];
                 bool near = far < 32; int nu = near ? 7 : 6, nv = near ? 4 : 3;
                 double fall = Sm((x.N.At(s * 0.045, key + 9.1) - 0.2) / 0.16);                  // 0: fallen, 1: standing
