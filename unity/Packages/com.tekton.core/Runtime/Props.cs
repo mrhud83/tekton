@@ -31,29 +31,32 @@ namespace Tekton
         {
             if (double.IsNaN(rise)) rise = r.Range(0.004, 0.035);
             var part = mb.Of(Mat.Ground); var perp = along.Perp;
-            int n = 11 + r.Int(5);
+            rise = Math.Min(rise, 0.04);
+            // an organic outline: a rounded block whose radius swells and pinches in a few slow waves,
+            // with enough points that no straight cut edge shows
+            int n = 22 + r.Int(8);
             double h0 = gf.Height(at);
             double gx = (gf.Height(at + along * 0.3) - gf.Height(at - along * 0.3)) / 0.6 + r.Range(-0.012, 0.012);
             double gy = (gf.Height(at + perp * 0.3) - gf.Height(at - perp * 0.3)) / 0.6 + r.Range(-0.012, 0.012);
-            int chip = r.Int(n), chip2 = r.Int(n);
+            double q1 = r.Range(0, 6.28), q2 = r.Range(0, 6.28), q3 = r.Range(0, 6.28), a2 = r.Range(0.05, 0.14), a3 = r.Range(0.04, 0.1), a5 = r.Range(0.02, 0.06);
             var ca = new double[n]; var sa = new double[n]; var rad = new double[n];
             for (int i = 0; i < n; i++)
             {
-                double a = 2 * Math.PI * (i + r.Range(-0.32, 0.32)) / n; ca[i] = Math.Cos(a); sa[i] = Math.Sin(a);
-                double box = Math.Pow(Math.Pow(Math.Abs(ca[i]), 3) + Math.Pow(Math.Abs(sa[i]), 3), -1 / 3.0);
-                rad[i] = box * r.Range(0.68, 1.0) * (i == chip || i == chip2 ? 0.72 : 1);
+                double a = 2 * Math.PI * (i + r.Range(-0.2, 0.2)) / n; ca[i] = Math.Cos(a); sa[i] = Math.Sin(a);
+                double box = Math.Pow(Math.Pow(Math.Abs(ca[i]), 2.6) + Math.Pow(Math.Abs(sa[i]), 2.6), -1 / 2.6);
+                rad[i] = box * (0.86 + a2 * Math.Sin(2 * a + q1) + a3 * Math.Sin(3 * a + q2) + a5 * Math.Sin(5 * a + q3) + r.Range(-0.02, 0.02));
             }
             double Top(double u, double v) => h0 + rise + gx * u + gy * v;
             // a low hump: highest in the middle, its rim going under the dirt; the dust weight grows outward
             int centre = Vtx(part, new V3(at.X, Top(0, 0) + 0.012, at.Y), Up, new V3(0, 0, r.Range(0, 0.2)));
-            var fr = new[] { 0.45, 0.78, 0.96, 1.07 }; const int NR = 4; var ring = new int[NR, n];
+            var fr = new[] { 0.42, 0.72, 0.97, 1.08 }; const int NR = 4; var ring = new int[NR, n];
             for (int k = 0; k < NR; k++) for (int i = 0; i < n; i++)
                 {
                     double u = ca[i] * len / 2 * rad[i] * fr[k], v = sa[i] * wid / 2 * rad[i] * fr[k];
                     var p = at + along * u + perp * v; double y; V3 w; V3 nn = Up;
                     if (k == 0) { y = Top(u, v) + r.Range(-0.004, 0.014); w = new V3(0, 0, r.Range(0, 0.35)); }
                     else if (k == 1) { y = Top(u, v) + r.Range(-0.012, 0.006); w = new V3(0, 0, r.Range(0.1, 0.6)); }
-                    else if (k == 2) { y = Top(u, v) - r.Range(0.008, 0.022); w = new V3(0, 0, r.Range(0.45, 1.0)); }
+                    else if (k == 2) { var g = gf.At(p); y = Math.Min(Top(u, v) - r.Range(0.008, 0.022), g.H - r.Range(0.002, 0.012)); w = new V3(0, 0, r.Range(0.6, 1.0)); }   // the rim always goes under the dirt
                     else { var g = gf.At(p); y = Math.Min(Top(u, v), g.H) - 0.035; w = g.W; nn = (V3.Plan(along * ca[i] + perp * sa[i], 0.6)).Norm; }
                     ring[k, i] = Vtx(part, new V3(p.X, y, p.Y), nn, w);
                 }

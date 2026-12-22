@@ -321,7 +321,7 @@ def ground(mat):
     rotations and offsets mixed by a world noise, all relief comes from the blended heights (so a
     rotated sample still lights correctly), and value and warmth drift at 3, 14 and 40 m.
     """
-    ANCHOR.setdefault("slab", (188, 169, 142)); SRC.setdefault("slab", "rock_boulder_dry")
+    ANCHOR.setdefault("slab", (180, 160, 133)); SRC.setdefault("slab", "rock_boulder_dry")
     ANCHOR.setdefault("earth", (160, 138, 112)); SRC.setdefault("earth", "baseball_playground")
     ANCHOR.setdefault("verge2", (150, 132, 110)); SRC.setdefault("verge2", "rocks_ground_06")
     ANCHOR.setdefault("gravel", (174, 152, 128)); SRC.setdefault("gravel", "rocky_trail")
@@ -345,23 +345,25 @@ def ground(mat):
         for x in xs[1:]: r = (g.math("ADD", r, x), 0)
         return r
     def mul(a, b): return (g.math("MULTIPLY", a, b), 0)
-    def layer(key, scale, depth, k, desat=0.0):
+    def layer(key, scale, depth, k, desat=0.0, flatten=0.0):
         """Colour and height (metres) of one scan, two samples mixed in 5-10 m patches."""
         uv1 = g.uv(scale, 0.35 * k, (0.13 * k, 0.29 * k)); uv2 = g.uv(scale * 1.37, 2.2 + 0.5 * k, (0.37, 0.61 + 0.2 * k))
-        m = sm(nz(0.13 + 0.02 * k, 3.0, k + 1.0), 0.42, 0.58)
+        m = sm(nz(0.13 + 0.02 * k, 3.0, k + 1.0), 0.3, 0.7)
         _, c1 = g.graded(key, uv1); _, c2 = g.graded(key, uv2)
         col = g.mix(m, (c1, 0), (c2, 0))
         if desat:
             bw = g.node("ShaderNodeRGBToBW"); g.link(col, "Result", bw, "Color"); gk = g.gain_tint(key, bw)
             col = g.mix(desat, (col, "Result"), (gk, 0))
+        if flatten:   # pull the scan's extremes toward its mean, so pale stone does not read as paint
+            col = g.mix(flatten, (col, "Result"), tuple(lin(c) for c in ANCHOR[key]) + (1,))
         h1 = g.image(SRC[key], "disp", uv1, data=True); h2 = g.image(SRC[key], "disp", uv2, data=True)
         h = fmix(m, (h1, "Color"), (h2, "Color"))
         return (col, "Result"), h, mul((g.math("SUBTRACT", h, 0.5), 0), depth)
     dust, dust_h, dust_m = layer("lane", 3.2, 0.02, 0)
     agg, agg_h, agg_m = layer("gravel", 2.6, 0.04, 1, desat=0.35)
-    verge, verge_h, verge_m = layer("verge2", 3.0, 0.05, 2)
+    verge, verge_h, verge_m = layer("verge2", 3.0, 0.05, 2, flatten=0.35)
     scree, scree_h, scree_m = layer("earth", 4.1, 0.015, 3)
-    slab, slab_h, slab_m = layer("slab", 2.2, 0.06, 4)
+    slab, slab_h, slab_m = layer("slab", 2.2, 0.06, 4, flatten=0.2)
 
     # the lane: packed dust, stones showing on the crown and the track's edges, paler wheel paths
     crown = mul(R, (g.math("SUBTRACT", 1.0, mul(B, 0.85)), 0))
@@ -373,9 +375,9 @@ def ground(mat):
     road = g.mix(paths, (road, "Result"), (lin(206), lin(186), lin(158), 1))
     # the verges: stony dry ground in two kinds, coming in over the lane's edge by height
     cam = g.node("ShaderNodeCameraData"); dist = (cam, "View Distance")
-    vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", nz(0.045, 2.0, 14.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.52, 0.66)
+    vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", nz(0.045, 2.0, 14.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.4, 0.72)
     # from far off the stony patches thin out to plain earth: their stones are too small to carry there
-    vkind = (g.math("SUBTRACT", 1.0, mul((g.math("SUBTRACT", 1.0, vkind), 0), (g.math("SUBTRACT", 1.0, mul(sm(dist, 40.0, 100.0), 0.85)), 0))), 0)
+    vkind = (g.math("SUBTRACT", 1.0, mul((g.math("SUBTRACT", 1.0, vkind), 0), (g.math("SUBTRACT", 1.0, mul(sm(dist, 22.0, 65.0), 0.96)), 0))), 0)
     vcol = g.mix(vkind, verge, scree); v_m = fmix(vkind, verge_m, scree_m); v_h = fmix(vkind, verge_h, scree_h)
     vmask = sm(add(Gn, mul((g.math("SUBTRACT", nz(0.9, 4.0, 7.0), 0.5), 0), 1.3)), 0.22, 0.82)
     base = g.mix(vmask, (road, "Result"), (vcol, "Result")); base_m = fmix(vmask, road_m, v_m)

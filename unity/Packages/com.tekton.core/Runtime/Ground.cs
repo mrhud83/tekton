@@ -93,7 +93,8 @@ namespace Tekton
                 if (d > hw + 4) continue;
                 double k = key[i];
                 double x = lat - (nz.At(s * 0.045, k) - 0.5) * 2 * Math.Min(1.0, Math.Max(0, hw - tw - 0.2)), ax = Math.Abs(x);
-                double wob = (nz.At(p.X * 0.21, p.Y * 0.21) - 0.5) * 0.9 + (nz.At(p.X * 0.9 + 9, p.Y * 0.9) - 0.5) * 0.35;
+                // the track's edge frays and wanders at three scales
+                double wob = (nz.At(p.X * 0.21, p.Y * 0.21) - 0.5) * 1.4 + (nz.At(p.X * 0.9 + 9, p.Y * 0.9) - 0.5) * 0.7 + (nz.At(p.X * 2.7, p.Y * 2.7 + 4) - 0.5) * 0.3;
                 double tr = Sm((tw + 0.7 + wob - ax) / 1.7);
                 double g = Math.Min(0.62, tw * 0.5); int sideK = x > 0 ? 1 : 2;
                 double rut = Math.Exp(-Sq((ax - g) / 0.17));
