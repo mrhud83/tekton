@@ -468,13 +468,14 @@ def ground(mat):
     # and turf creeps in along the lane's edges, where feet do not kill it
     edge = mul(mul(Gn, (g.math("SUBTRACT", 1.0, Gn), 0)), 2.6)
     damp = (g.math("MAXIMUM", damp, mul(edge, sm(nz(0.35, 3.0, 24.0), 0.38, 0.6))), 0)
-    turf = sm(add(damp, mul((g.math("SUBTRACT", nz(1.4, 4.0, 18.0), 0.5), 0), 0.5)), 0.3, 0.6)
-    tcol = g.mix(nz(3.0, 3.0, 19.0), (lin(132), lin(130), lin(88), 1), (lin(112), lin(116), lin(76), 1))
+    turf = sm(add(damp, mul((g.math("SUBTRACT", nz(1.4, 4.0, 18.0), 0.5), 0), 0.8), mul((g.math("SUBTRACT", nz(6.0, 3.0, 33.0), 0.5), 0), 0.4)), 0.3, 0.7)
+    tcol = g.mix(sm(nz(7.0, 3.0, 19.0), 0.35, 0.65), (lin(98), lin(108), lin(62), 1), (lin(124), lin(130), lin(98), 1))
+    tcol = g.mix(sm(nz(16.0, 3.0, 34.0), 0.55, 0.7), (tcol, "Result"), (lin(176), lin(160), lin(110), 1))
     moss = sm(add(damp, mul((g.math("SUBTRACT", nz(5.0, 4.0, 20.0), 0.5), 0), 0.6)), 0.72, 0.9)
     tcol = g.mix(mul(moss, 0.6), (tcol, "Result"), (lin(96), lin(100), lin(62), 1))
     # broken: earth shows through in flecks and bare scuffs, and the sward has its own fine grain
     broken = mul(sm(add(nz(9.0, 3.0, 30.0), mul(nz(40.0, 2.0, 31.0), 0.5), mul(turf, 0.35)), 0.62, 0.86), turf)
-    tgrain = (g.math("ADD", mul(nz(120.0, 2.0, 32.0), 0.5), 0.75), 0)
+    tgrain = (g.math("ADD", mul(nz(120.0, 2.0, 32.0), 0.9), 0.55), 0)
     tsc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(tcol, "Result", tsc, 0); g.link(tgrain[0], tgrain[1], tsc, "Scale")
     base = g.mix(mul(broken, 0.9), (base, "Result"), (tsc, 0))
     base_m = add(base_m, mul(mul(broken, nz(120.0, 2.0, 32.0)), 0.02))
@@ -601,6 +602,23 @@ def _translucent(g, color, amount):
     else: g.link(color[0], color[1], tr, "Color")
     mx = g.node("ShaderNodeMixShader"); mx.inputs[0].default_value = amount
     g.link(g.bsdf, 0, mx, 1); g.link(tr, 0, mx, 2); g.link(mx, 0, g.out, 0)
+
+def turf(mat):
+    """Short living turf (Town.Turf): olive through grey-green to straw by weight R, dead stems and
+    fallen leaves brown (G), low leaves a deeper green (B); darker at the foot; light comes through."""
+    g = G(mat); w = g.attr(); tc = g.node("ShaderNodeTexCoord"); sep = g.node("ShaderNodeSeparateXYZ"); g.link(tc, "UV", sep, "Vector")
+    r1 = g.math("MULTIPLY", (w, "Red"), 2.0, clamp=True); r2 = g.math("SUBTRACT", (w, "Red"), 0.5); r3 = g.math("MULTIPLY", (r2, 0), 2.0, clamp=True)
+    c = g.mix((r1, 0), (lin(98), lin(108), lin(62), 1), (lin(124), lin(130), lin(98), 1))
+    c = g.mix((r3, 0), (c, "Result"), (lin(176), lin(160), lin(110), 1))
+    c = g.mix((w, "Blue"), (c, "Result"), (lin(84), lin(104), lin(58), 1))
+    c = g.mix((w, "Green"), (c, "Result"), (lin(128), lin(100), lin(66), 1))
+    f1 = g.math("MULTIPLY", (sep, "Y"), 0.6); f2 = g.math("ADD", (f1, 0), 0.5)
+    sc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(c, "Result", sc, 0); g.link(f2, 0, sc, "Scale")
+    g.link(sc, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.6
+    g.bsdf.inputs["Specular IOR Level"].default_value = 0.2
+    tr = g.node("ShaderNodeBsdfTranslucent"); g.link(sc, 0, tr, "Color")
+    mixs = g.node("ShaderNodeMixShader"); mixs.inputs[0].default_value = 0.3
+    g.link(g.bsdf, 0, mixs, 1); g.link(tr, 0, mixs, 2); g.link(mixs, 0, g.out, 0)
 
 def grass(mat):
     """Dry summer grass: bleached straw, varied per blade and per clump, darker and greyer at the
@@ -772,6 +790,7 @@ def apply(objs, far, paint=0.0):
         "door": lambda m: simple_scan(m, "door", 1.6, 0.8, 1.0, rot=1.5708),
         "stone": lambda m: stone(m),
         "ground": lambda m: ground(m),
+        "turf": lambda m: turf(m),
         "interior": lambda m: flat(m, (14, 11, 9), 0.95),
         "pottery": lambda m: pottery(m),
         "basket": lambda m: basket(m),

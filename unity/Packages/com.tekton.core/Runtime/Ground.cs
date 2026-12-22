@@ -98,9 +98,11 @@ namespace Tekton
                 // the track's edge frays and wanders at three scales
                 double wob = (nz.At(p.X * 0.21, p.Y * 0.21) - 0.5) * 1.4 + (nz.At(p.X * 0.9 + 9, p.Y * 0.9) - 0.5) * 0.7 + (nz.At(p.X * 2.7, p.Y * 2.7 + 4) - 0.5) * 0.3;
                 double tr = Sm((tw + 0.7 + wob - ax) / 1.7);
-                double g = Math.Min(0.62, tw * 0.5); int sideK = x > 0 ? 1 : 2;
+                int sideK = x > 0 ? 1 : 2;
+                // each wheel path wanders on its own, fades out and comes back: never a ruled line
+                double g = Math.Min(0.62, tw * 0.5) + (nz.At(s * 0.085, k + 17 * sideK) - 0.5) * 0.5 + (nz.At(s * 0.31, k + 23 * sideK) - 0.5) * 0.14;
                 double rut = Math.Exp(-Sq((ax - g) / 0.17));
-                double along = Sm(nz.At(s * 0.07, k + 31 * sideK) * 1.8 - 0.25);
+                double along = Sm(nz.At(s * 0.07, k + 31 * sideK) * 2.6 - 0.85) * Sm(nz.At(s * 0.021, k + 41 * sideK) * 2.2 - 0.35);
                 double depth = (0.03 + 0.035 * nz.At(s * 0.13, k + 7 * sideK)) * along;
                 double crown = 0.022 * Math.Max(0, 1 - Sq(x / g)) * (0.5 + nz.At(s * 0.2, k + 99));
                 double hump = (nz.At(s * 0.22, k + 55) - 0.5) * 0.05;
@@ -124,7 +126,9 @@ namespace Tekton
             if (edge > R - 1.2) h -= 0.6 * Clamp01((edge - (R - 1.2)) / 1.5);
             // damp ground: the foot of a wall on its shaded side, and the hollows between hummocks
             double damp = 0;
-            if (dw < 2.5) { double ds = WallDist(p + toSun * 1.1); if (ds < dw) damp = Sm((dw - ds) / 0.8) * Sm((2.5 - dw) / 1.5); }
+            // the wall distance is roughened for this, so no damp patch keeps the wall's outline
+            double dwr = dw; dw = Math.Max(0, dw + (nz.At(p.X * 0.37 + 11, p.Y * 0.37) - 0.5) * 1.9 + (nz.At(p.X * 1.6, p.Y * 1.6 + 31) - 0.5) * 0.7);
+            if (dw < 2.5) { double ds = WallDist(p + toSun * 1.1); if (ds < dwr) damp = Sm((dwr - ds) / 0.8) * Sm(nz.At(p.X * 0.23 + 5, p.Y * 0.23 + 77) * 2.6 - 0.7) * Sm((2.5 - dw) / 1.5); }
             damp = Math.Max(damp, Sm((1.3 - dw) / 0.9) * Sm(nz.At(p.X * 0.5 + 21, p.Y * 0.5) * 3 - 1.1));   // clumps along any wall foot
             damp = Math.Max(damp, Sm((0.45 - nz.At(p.X * 0.11 + 70, p.Y * 0.11)) / 0.12) * 0.9);   // the dips hold water
             damp = Math.Max(damp, Sm((0.42 - nz.At(p.X * 0.33, p.Y * 0.33)) / 0.14) * Sm(nz.At(p.X * 0.06 + 40, p.Y * 0.06) * 2.4 - 0.9));
