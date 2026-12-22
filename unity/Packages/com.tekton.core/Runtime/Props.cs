@@ -13,6 +13,7 @@ namespace Tekton
     public static class Props
     {
         static readonly V3 Up = new V3(0, 1, 0);
+        static V3 V3Lerp(V3 a, V3 b, double t) => a + (b - a) * t;
 
         // ------------------------------------------------------------------ rock in the ground
         static int Vtx(Part part, V3 p, V3 n, V3 w) { part.P.Add(p); part.N.Add(n); part.UV.Add(new V2(p.X, p.Z)); part.W.Add(w); return part.P.Count - 1; }
@@ -28,29 +29,34 @@ namespace Tekton
         /// top is bare rock with some dust (weight z). Returns the height of the top at the centre.
         public static double Flag(MeshBuilder mb, GroundField gf, V2 at, V2 along, double len, double wid, Rng r, double rise = double.NaN)
         {
-            if (double.IsNaN(rise)) rise = r.Range(0.015, 0.06);
+            if (double.IsNaN(rise)) rise = r.Range(0.004, 0.035);
             var part = mb.Of(Mat.Ground); var perp = along.Perp;
-            int n = 11 + r.Int(5);
+            rise = Math.Min(rise, 0.04);
+            // an organic outline: a rounded block whose radius swells and pinches in a few slow waves,
+            // with enough points that no straight cut edge shows
+            int n = 22 + r.Int(8);
             double h0 = gf.Height(at);
             double gx = (gf.Height(at + along * 0.3) - gf.Height(at - along * 0.3)) / 0.6 + r.Range(-0.012, 0.012);
             double gy = (gf.Height(at + perp * 0.3) - gf.Height(at - perp * 0.3)) / 0.6 + r.Range(-0.012, 0.012);
-            int chip = r.Int(n), chip2 = r.Int(n);
+            double q1 = r.Range(0, 6.28), q2 = r.Range(0, 6.28), q3 = r.Range(0, 6.28), a2 = r.Range(0.05, 0.14), a3 = r.Range(0.04, 0.1), a5 = r.Range(0.02, 0.06);
             var ca = new double[n]; var sa = new double[n]; var rad = new double[n];
             for (int i = 0; i < n; i++)
             {
-                double a = 2 * Math.PI * (i + r.Range(-0.32, 0.32)) / n; ca[i] = Math.Cos(a); sa[i] = Math.Sin(a);
-                double box = Math.Pow(Math.Pow(Math.Abs(ca[i]), 3) + Math.Pow(Math.Abs(sa[i]), 3), -1 / 3.0);
-                rad[i] = box * r.Range(0.68, 1.0) * (i == chip || i == chip2 ? 0.72 : 1);
+                double a = 2 * Math.PI * (i + r.Range(-0.2, 0.2)) / n; ca[i] = Math.Cos(a); sa[i] = Math.Sin(a);
+                double box = Math.Pow(Math.Pow(Math.Abs(ca[i]), 2.6) + Math.Pow(Math.Abs(sa[i]), 2.6), -1 / 2.6);
+                rad[i] = box * (0.86 + a2 * Math.Sin(2 * a + q1) + a3 * Math.Sin(3 * a + q2) + a5 * Math.Sin(5 * a + q3) + r.Range(-0.02, 0.02));
             }
             double Top(double u, double v) => h0 + rise + gx * u + gy * v;
-            int centre = Vtx(part, new V3(at.X, Top(0, 0) + 0.004, at.Y), Up, new V3(0, 0, r.Range(0, 0.2)));
-            var fr = new[] { 0.5, 0.9, 1.04 }; var ring = new int[3, n];
-            for (int k = 0; k < 3; k++) for (int i = 0; i < n; i++)
+            // a low hump: highest in the middle, its rim going under the dirt; the dust weight grows outward
+            int centre = Vtx(part, new V3(at.X, Top(0, 0) + 0.012, at.Y), Up, new V3(0, 0, r.Range(0, 0.2)));
+            var fr = new[] { 0.42, 0.72, 0.97, 1.08 }; const int NR = 4; var ring = new int[NR, n];
+            for (int k = 0; k < NR; k++) for (int i = 0; i < n; i++)
                 {
                     double u = ca[i] * len / 2 * rad[i] * fr[k], v = sa[i] * wid / 2 * rad[i] * fr[k];
                     var p = at + along * u + perp * v; double y; V3 w; V3 nn = Up;
-                    if (k == 0) { y = Top(u, v) + r.Range(-0.012, 0.012); w = new V3(0, 0, r.Range(0, 0.4)); }
-                    else if (k == 1) { y = Top(u, v) - r.Range(0.003, 0.012); w = new V3(0, 0, r.Range(0.0, 0.45)); }
+                    if (k == 0) { y = Top(u, v) + r.Range(-0.004, 0.014); w = new V3(0, 0, r.Range(0, 0.35)); }
+                    else if (k == 1) { y = Top(u, v) + r.Range(-0.012, 0.006); w = new V3(0, 0, r.Range(0.1, 0.6)); }
+                    else if (k == 2) { var g = gf.At(p); y = Math.Min(Top(u, v) - r.Range(0.008, 0.022), g.H - r.Range(0.002, 0.012)); w = new V3(0, 0, r.Range(0.6, 1.0)); }   // the rim always goes under the dirt
                     else { var g = gf.At(p); y = Math.Min(Top(u, v), g.H) - 0.035; w = g.W; nn = (V3.Plan(along * ca[i] + perp * sa[i], 0.6)).Norm; }
                     ring[k, i] = Vtx(part, new V3(p.X, y, p.Y), nn, w);
                 }
@@ -58,7 +64,7 @@ namespace Tekton
             {
                 int j = (i + 1) % n;
                 TriUp(part, centre, ring[0, i], ring[0, j]);
-                for (int k = 0; k < 2; k++) { TriUp(part, ring[k, i], ring[k + 1, i], ring[k + 1, j]); TriUp(part, ring[k, i], ring[k + 1, j], ring[k, j]); }
+                for (int k = 0; k < NR - 1; k++) { TriUp(part, ring[k, i], ring[k + 1, i], ring[k + 1, j]); TriUp(part, ring[k, i], ring[k + 1, j], ring[k, j]); }
             }
             return Top(0, 0);
         }
@@ -105,11 +111,11 @@ namespace Tekton
         public static void Boulder(MeshBuilder mb, GroundField gf, V2 at2, double size, Rng r, double flat = 0.7)
         {
             const int nu = 26, nv = 13;
-            int K = 6 + r.Int(5); var pn = new V3[K]; var pd = new double[K];
+            int K = 9 + r.Int(5); var pn = new V3[K]; var pd = new double[K];
             for (int k = 0; k < K; k++)
             {
                 double th = r.Range(0, 2 * Math.PI), y = r.Range(-0.9, 1.0), q = Math.Sqrt(1 - y * y);
-                pn[k] = new V3(Math.Cos(th) * q, y, Math.Sin(th) * q); pd[k] = r.Range(0.62, 1.0);
+                pn[k] = new V3(Math.Cos(th) * q, y, Math.Sin(th) * q); pd[k] = r.Range(0.55, 0.9);
             }
             double sx = size * r.Range(0.8, 1.3), sz = size * r.Range(0.65, 1.1), sy = size * flat * r.Range(0.75, 1.2), rot = r.Range(0, 6.28);
             double cr = Math.Cos(rot), sr = Math.Sin(rot), p1 = r.Range(0, 6.28), p2 = r.Range(0, 6.28), p3 = r.Range(0, 6.28);
@@ -315,25 +321,36 @@ namespace Tekton
                 cl[i] = tie[i] + (centre - tie[i]).Norm * r.Range(0.1, 0.18) - Up * 0.02;
                 Tube(mb, Mat.Linen, new List<V3> { cl[i], tie[i] }, new List<double> { 0.006, 0.006 }, 4, false);
             }
-            int nu = 22, nv = 16; double sagE = r.Range(0.16, 0.24), sagC = r.Range(0.42, 0.56), ph = r.Range(0, 6.28);
+            int nu = 22, nv = 16; double sagE = r.Range(0.24, 0.32), sagC = r.Range(0.52, 0.66), ph = r.Range(0, 6.28);
             var grid = new V3[nu + 1, nv + 1];
             for (int i = 0; i <= nu; i++) for (int j = 0; j <= nv; j++)
                 {
                     double u = (double)i / nu, v = (double)j / nv, a = Math.Pow(4 * u * (1 - u), 0.8), b = Math.Pow(4 * v * (1 - v), 0.8);
-                    double uu = u + (0.5 - u) * 0.13 * b * (1 - a), vv = v + (0.5 - v) * 0.13 * a * (1 - b);
+                    double uu = u + (0.5 - u) * 0.24 * b * (1 - a), vv = v + (0.5 - v) * 0.24 * a * (1 - b);
                     var front = cl[0] + (cl[1] - cl[0]) * uu; var back = cl[3] + (cl[2] - cl[3]) * uu; var p = front + (back - front) * vv;
                     double drop = sagE * (a + b - a * b) + (sagC - sagE) * a * b;
                     double wr = 0.012 * Math.Sin(u * 23 + v * 7 + ph) * a + 0.008 * Math.Sin(v * 31 - u * 11 + ph * 2) * b + 0.01 * Math.Sin((u + v) * 9 + ph * 3);
                     grid[i, j] = p - Up * (drop + wr);
                 }
             for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++) House.QuadN(mb, Mat.Linen, grid[i, j], grid[i + 1, j], grid[i + 1, j + 1], grid[i, j + 1], Up);
+            // the edge: a thin worn hem that wavers, and frayed threads hanging from it
             var hem = new List<V3>(); var hr = new List<double>();
             for (int i = 0; i <= nu; i++) hem.Add(grid[i, 0]);
             for (int j = 1; j <= nv; j++) hem.Add(grid[nu, j]);
             for (int i = nu - 1; i >= 0; i--) hem.Add(grid[i, nv]);
             for (int j = nv - 1; j >= 0; j--) hem.Add(grid[0, j]);
-            foreach (var _ in hem) hr.Add(0.009);
+            for (int q = 0; q < hem.Count; q++) { hem[q] = hem[q] - Up * r.Range(0, 0.012); hr.Add(r.Range(0.004, 0.008)); }
             Tube(mb, Mat.Linen, hem, hr, 5, false);
+            for (int q = 0; q < hem.Count - 1; q++)
+            {
+                int threads = r.Int(4);
+                for (int t = 0; t < threads; t++)
+                {
+                    var p0 = V3Lerp(hem[q], hem[q + 1], r.Next()); double L = r.Range(0.02, 0.09) * (r.Chance(0.12) ? 2.2 : 1);
+                    var sway = new V3(r.Range(-0.3, 0.3), 0, r.Range(-0.3, 0.3)) * L;
+                    Tube(mb, Mat.Linen, new List<V3> { p0, p0 - Up * (L * 0.5) + sway * 0.3, p0 - Up * L + sway }, new List<double> { 0.0022, 0.0018, 0.0012 }, 3, false);
+                }
+            }
 
             // the table: three rough planks on battens, four splayed legs
             double tl = r.Range(1.25, 1.5), td = r.Range(0.56, 0.66), th = r.Range(0.6, 0.7), ts = -w * 0.14, tt = d * 0.05;

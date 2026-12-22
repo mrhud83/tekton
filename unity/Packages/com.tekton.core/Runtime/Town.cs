@@ -5,7 +5,8 @@
 //    the view, others at 15% chance;
 //  - the worn ground (Ground.cs): the carriageway cut a little, a 3-4 m track with wheel paths and a
 //    stony crown, the rest rocky verge ramping up to the wall bases;
-//  - clusters of large flush flags at thresholds and junctions, outcrops on the verges;
+//  - flat bedrock set in the dirt at thresholds and junctions and in a loose line down the track's
+//    edge; outcrops of boulders on the verges, mostly the open side;
 //  - an olive on the open side near the start of the stretch, a stall at its edge, olives where the
 //    map has trees, dry grass along wall bases and verges;
 //  - beyond the map: a generated landscape (a ridge and a walled citadel on a spur on the open side,
@@ -94,18 +95,30 @@ namespace Tekton
                 foreach (var end in new[] { other.Line[0], other.Line[other.Line.Count - 1] })
                     if ((end - c).Len < 60 && Geo.LineDist(end, st.Line, out _, out _) < w) FlagCluster(mb, gf, end, slice.Dir, 4 + rf.Int(4), 1.5, rf, slice, flags);
             }
-            for (double s = slice.S0 - 12 + rf.Range(0, 4); s < slice.S1 + 14; s += rf.Range(4, 8))
+            // bedrock shows in a loose line down one edge of the track (the open side), in runs with
+            // gaps; a few stones on the other edge and the crown
+            var bn = new ValueNoise(seed ^ 0xB3D0);
+            for (double s = slice.S0 - 12 + rf.Range(0, 2); s < slice.S1 + 14; s += rf.Range(1.1, 2.4))
             {
-                double off = gf.TrackOffset(st, s), sgn = rf.Chance(0.5) ? 1 : -1;
-                bool crown = rf.Chance(0.25);
-                var p = OnLine(s, crown ? off + rf.Range(-0.25, 0.25) : off + sgn * rf.Range(1.3, 2.6));
-                FlagCluster(mb, gf, p, (slice.Dir + slice.Dir.Perp * rf.Range(-0.5, 0.5)).Norm, crown ? 1 + rf.Int(2) : 2 + rf.Int(4), crown ? 0.9 : 1.6, rf, slice, flags);
+                if (bn.At(s * 0.16, 3.3) < 0.36) continue;
+                double off = gf.TrackOffset(st, s);
+                var p = OnLine(s, off - sideSign * (1.9 + (bn.At(s * 0.3, 7.7) - 0.5) * 1.4 + rf.Range(-0.25, 0.25)));
+                FlagCluster(mb, gf, p, (slice.Dir + slice.Dir.Perp * rf.Range(-0.35, 0.35)).Norm, 1 + rf.Int(2), 0.6, rf, slice, flags);
+            }
+            for (double s = slice.S0 - 12 + rf.Range(0, 6); s < slice.S1 + 14; s += rf.Range(7, 13))
+            {
+                double off = gf.TrackOffset(st, s); bool crown = rf.Chance(0.35);
+                var p = OnLine(s, crown ? off + rf.Range(-0.25, 0.25) : off + sideSign * rf.Range(1.5, 2.6));
+                FlagCluster(mb, gf, p, (slice.Dir + slice.Dir.Perp * rf.Range(-0.5, 0.5)).Norm, crown ? 1 : 2 + rf.Int(2), crown ? 0.8 : 1.2, rf, slice, flags);
             }
 
             // ---- loose rock, graded: boulders on the verges, cobbles at the track's edge and the wall bases, gravel ----
             var boulders = new List<V2>();
+            // keep clear of where the olive and the stall will stand
+            var olivePre = OnLine(slice.S0 + 8, -sideSign * (hw + 1.0)); var stallPre = OnLine(slice.S0 + 13.5, -sideSign * (hw + 0.5 + Props.StallDepth / 2));
             void BoulderAt(V2 p, double size)
             {
+                if ((p - olivePre).Len < 2.0 + size * 0.5 || (p - stallPre).Len < 2.6 + size * 0.5) return;
                 foreach (var q in boulders) if ((q - p).Len < size * 0.9) return;
                 if (!Free(slice, p, 0.5 + size * 0.5) || gf.At(p).Track > 0.05) return;
                 Props.Boulder(mb, gf, p, size, rf, rf.Range(0.55, 0.9)); boulders.Add(p);
@@ -118,13 +131,14 @@ namespace Tekton
             }
             // outcrops: the rock shows through at the lane's edge every 7-11 m, on alternate sides: one
             // big block, smaller ones round it, a shelf of flat stone towards the track
-            int turn = rf.Chance(0.5) ? 1 : -1;
-            for (double s = slice.S0 + rf.Range(3, 6); s < slice.S1 + 16; s += rf.Range(7, 11), turn = -turn)
+            // mostly on the open side (the olive's), where the verge is wide
+            for (double s = slice.S0 + rf.Range(1, 4); s < slice.S1 + 16; s += rf.Range(5, 9))
             {
-                var o = OnLine(s, turn * (hw + rf.Range(0.6, 1.6)));
-                BoulderAt(o, rf.Range(0.75, 1.25));
+                int turn = rf.Chance(0.78) ? (int)-sideSign : (int)sideSign;
+                var o = OnLine(s, turn * (hw + rf.Range(0.9, 2.2)));
+                BoulderAt(o, rf.Range(1.0, 1.7));
                 int more = 2 + rf.Int(3);
-                for (int q = 0; q < more; q++) { double a = rf.Range(0, 6.28); BoulderAt(o + new V2(Math.Cos(a), Math.Sin(a)) * rf.Range(0.9, 2.2), rf.Range(0.3, 0.6)); }
+                for (int q = 0; q < more; q++) { double a = rf.Range(0, 6.28); BoulderAt(o + new V2(Math.Cos(a), Math.Sin(a)) * rf.Range(1.2, 2.6), rf.Range(0.35, 0.8)); }
                 FlagCluster(mb, gf, OnLine(s + rf.Range(-1, 1), turn * (hw - rf.Range(0.2, 1.0))), slice.Dir, 2 + rf.Int(3), 1.4, rf, slice, flags);
             }
             for (int k = 0; k < 26; k++)
