@@ -12,7 +12,15 @@ namespace Tekton
         public double Height, Tone;
         public bool Small;
     }
-    public sealed class Street { public string Id, Kind, Tag, Name; public double Width; public List<V2> Line; }
+    public sealed class Street
+    {
+        public string Id, Kind, Tag, Name; public List<V2> Line;
+        double width, mapWidth;
+        /// The width to build: the map's, or less where the mapped walls stand closer than that (Plan narrows it, never widens it).
+        public double Width { get => width; set { width = value; if (mapWidth == 0) mapWidth = value; } }
+        /// The width the map tool gave the street from its class.
+        public double MapWidth => mapWidth;
+    }
     public sealed class Lot { public string Kind; public List<V2> Ring; }
     public sealed class Tree { public string Id; public V2 At; public double Size; public int Kind; }
 

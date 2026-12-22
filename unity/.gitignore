@@ -1,0 +1,8 @@
+# Scans and textures stay out of the repo (Fab files may never enter it); copy them in locally.
+Assets/Resources/TektonTex/
+# Made by TektonShots.Setup / Render
+Assets/Settings/
+Assets/Scenes/
+shots/
+*.meta
+Packages/packages-lock.json
