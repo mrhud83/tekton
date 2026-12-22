@@ -31,6 +31,7 @@ namespace Tekton
         public Func<V2, double> Ground;
         /// Where hearth smoke leaves a roof.
         public List<V3> Hearths = new List<V3>();
+        public List<Wonder> Wonders = new List<Wonder>();
         /// Every threshold in the slice: where, facing which way, how wide, whose.
         public List<(V3 at, V3 outward, double width, string id)> Doors = new List<(V3, V3, double, string)>();
     }
@@ -192,6 +193,7 @@ namespace Tekton
             Dream.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);
             Overgrowth.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);   // trees, climbers, undergrowth (Overgrowth.cs)
             Growth(mb, plan, slice, seed, gf, res, density);
+            res.Wonders = Wonders.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);   // the quiet magic (Wonders.cs)
 
             // ---- props at doors: a jar on its own flat stone, a basket ----
             V2 jarAt = c; double jarBest = 1e9;

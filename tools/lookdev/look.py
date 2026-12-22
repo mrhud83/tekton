@@ -815,6 +815,7 @@ def apply(objs, far, paint=0.0):
         "moss": lambda m: __import__("wild").moss(m),
         "flower": lambda m: __import__("wild").flower(m),
         "thatch": lambda m: __import__("monument").thatch(m),
+        **__import__("wonder").TABLE,   # the wonders (tools/lookdev/wonder.py)
     }
     for o in objs:
         key = o.name.split(".")[0]

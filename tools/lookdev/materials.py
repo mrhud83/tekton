@@ -15,6 +15,7 @@ GREY = {
     "moss": 0.22,
     "flower": 0.7,
     "marble": 0.66, "paintred": 0.3, "paintochre": 0.46, "paintblue": 0.24, "band": 0.6, "tile": 0.4, "thatch": 0.34,
+    "wonderstone": 0.4, "seamstone": 0.5, "wonderwater": 0.08, "salt": 0.8, "scorch": 0.1, "hushgreen": 0.3, "petal": 0.8,   # the wonders (wonder.py)
 }
 
 def _principled(name, value):
