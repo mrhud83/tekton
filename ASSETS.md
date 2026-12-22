@@ -6,3 +6,51 @@ Each asset gets one row: file, source (original or the site it came from), licen
 |---|---|---|---|
 | `samples/old-town/` | OpenStreetMap via OpenFreeMap vector tiles | ODbL 1.0 (© OpenStreetMap contributors) | OpenStreetMap contributors |
 | `samples/old-town/cache/` (height tiles) | Terrarium elevation tiles, AWS Open Data | per source (USGS public domain and others; see the AWS terrain tiles attribution) | Mapzen and data providers |
+
+Scanned nature (cached outside git in `$TEKTON_ASSET_CACHE/polyhaven/<id>/2k/`, fetched by `tools/assets/fetch-polyhaven.mjs <id> --res 2k`; each has an `evidence.json` with URLs and hashes). Poly Haven's stated licence for all its assets is CC0 (https://polyhaven.com/license); files came through its API on 2026-12-22. Recheck the licence page before release.
+
+| File | Source | Licence | Author |
+|---|---|---|---|
+| `polyhaven/stone_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/stone_01 | CC0 1.0 | Dario Barresi, Rico Cilliers |
+| `polyhaven/rock_07` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_07 | CC0 1.0 | Jenelle van Heerden |
+| `polyhaven/rock_09` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_09 | CC0 1.0 | Jenelle van Heerden |
+| `polyhaven/namaqualand_stones_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/namaqualand_stones_01 | CC0 1.0 | Greg Zaal, Jenelle van Heerden |
+| `polyhaven/boulder_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/boulder_01 | CC0 1.0 | Rico Cilliers |
+| `polyhaven/rock_moss_set_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_moss_set_01 | CC0 1.0 | Kless Gyzen |
+| `polyhaven/rock_moss_set_02` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_moss_set_02 | CC0 1.0 | Kless Gyzen |
+| `polyhaven/rock_face_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_face_01 | CC0 1.0 | Dario Barresi |
+| `polyhaven/rock_face_02` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_face_02 | CC0 1.0 | Dario Barresi, Rico Cilliers |
+| `polyhaven/namaqualand_rocks_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/namaqualand_rocks_01 | CC0 1.0 | Greg Zaal, Jenelle van Heerden |
+| `polyhaven/shrub_02` (model, 2k) | Poly Haven, https://polyhaven.com/a/shrub_02 | CC0 1.0 | Rico Cilliers |
+| `polyhaven/shrub_03` (model, 2k) | Poly Haven, https://polyhaven.com/a/shrub_03 | CC0 1.0 | Rico Cilliers |
+| `polyhaven/shrub_04` (model, 2k) | Poly Haven, https://polyhaven.com/a/shrub_04 | CC0 1.0 | Rico Cilliers |
+| `polyhaven/wild_rooibos_bush` (model, 2k) | Poly Haven, https://polyhaven.com/a/wild_rooibos_bush | CC0 1.0 | James Ray Cock, Jenelle van Heerden |
+| `polyhaven/weed_plant_02` (model, 2k) | Poly Haven, https://polyhaven.com/a/weed_plant_02 | CC0 1.0 | Rob Tuytel, Rico Cilliers |
+| `polyhaven/fern_02` (model, 2k) | Poly Haven, https://polyhaven.com/a/fern_02 | CC0 1.0 | Rob Tuytel, Rico Cilliers |
+| `polyhaven/nettle_plant` (model, 2k) | Poly Haven, https://polyhaven.com/a/nettle_plant | CC0 1.0 | Rob Tuytel, Rico Cilliers |
+| `polyhaven/dandelion_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/dandelion_01 | CC0 1.0 | Rob Tuytel, Rico Cilliers |
+| `polyhaven/periwinkle_plant` (model, 2k) | Poly Haven, https://polyhaven.com/a/periwinkle_plant | CC0 1.0 | Amal Kumar |
+| `polyhaven/flower_ursinia` (model, 2k) | Poly Haven, https://polyhaven.com/a/flower_ursinia | CC0 1.0 | Jenelle van Heerden, Rico Cilliers |
+| `polyhaven/shrub_sorrel_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/shrub_sorrel_01 | CC0 1.0 | Rico Cilliers |
+| `polyhaven/tree_stump_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/tree_stump_01 | CC0 1.0 | Rob Tuytel |
+| `polyhaven/tree_stump_02` (model, 2k) | Poly Haven, https://polyhaven.com/a/tree_stump_02 | CC0 1.0 | Rob Tuytel |
+| `polyhaven/pine_roots` (model, 2k) | Poly Haven, https://polyhaven.com/a/pine_roots | CC0 1.0 | Rob Tuytel |
+| `polyhaven/root_cluster_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/root_cluster_01 | CC0 1.0 | Jenelle van Heerden, Rico Cilliers |
+| `polyhaven/dead_tree_trunk` (model, 2k) | Poly Haven, https://polyhaven.com/a/dead_tree_trunk | CC0 1.0 | Rob Tuytel |
+| `polyhaven/dead_quiver_trunk` (model, 2k) | Poly Haven, https://polyhaven.com/a/dead_quiver_trunk | CC0 1.0 | James Ray Cock, Dario Barresi, Rico Cilliers |
+| `polyhaven/dry_branches_medium_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/dry_branches_medium_01 | CC0 1.0 | Rico Cilliers |
+| `polyhaven/single_root` (model, 2k) | Poly Haven, https://polyhaven.com/a/single_root | CC0 1.0 | Jenelle van Heerden |
+| `polyhaven/wooden_bucket_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/wooden_bucket_01 | CC0 1.0 | James Ray Cock |
+| `polyhaven/jug_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/jug_01 | CC0 1.0 | Kuutti Siitonen |
+| `polyhaven/mossy_rock` (texture, 2k) | Poly Haven, https://polyhaven.com/a/mossy_rock | CC0 1.0 | Rob Tuytel |
+| `polyhaven/brown_mud_leaves_01` (texture, 2k) | Poly Haven, https://polyhaven.com/a/brown_mud_leaves_01 | CC0 1.0 | Rob Tuytel |
+| `polyhaven/ganges_river_pebbles` (texture, 2k) | Poly Haven, https://polyhaven.com/a/ganges_river_pebbles | CC0 1.0 | Amal Kumar |
+| `polyhaven/lichen_rock` (texture, 2k) | Poly Haven, https://polyhaven.com/a/lichen_rock | CC0 1.0 | Rico Cilliers |
+| `polyhaven/cliff_side` (texture, 2k) | Poly Haven, https://polyhaven.com/a/cliff_side | CC0 1.0 | James Ray Cock, Jenelle van Heerden, Dario Barresi |
+| `polyhaven/bark_platanus` (texture, 2k) | Poly Haven, https://polyhaven.com/a/bark_platanus | CC0 1.0 | Dimitrios Savva |
+| `polyhaven/reed_roof_03` (texture, 2k) | Poly Haven, https://polyhaven.com/a/reed_roof_03 | CC0 1.0 | Rob Tuytel |
+| `polyhaven/weathered_planks` (texture, 2k) | Poly Haven, https://polyhaven.com/a/weathered_planks | CC0 1.0 | Dario Barresi, Dimitrios Savva |
+| `polyhaven/worn_mossy_plasterwall` (texture, 2k) | Poly Haven, https://polyhaven.com/a/worn_mossy_plasterwall | CC0 1.0 | Amal Kumar |
+| `polyhaven/forest_leaves_02` (texture, 2k) | Poly Haven, https://polyhaven.com/a/forest_leaves_02 | CC0 1.0 | Rob Tuytel |
+| `polyhaven/rock_pitted_mossy` (texture, 2k) | Poly Haven, https://polyhaven.com/a/rock_pitted_mossy | CC0 1.0 | Dimitrios Savva, Rico Cilliers |
+| `polyhaven/brown_mud_03` (texture, 2k) | Poly Haven, https://polyhaven.com/a/brown_mud_03 | CC0 1.0 | Rob Tuytel |

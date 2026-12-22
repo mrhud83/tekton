@@ -134,14 +134,15 @@ def load(scene, slice_dir, cam_points, finish=None):
     """Adds the instances to the scene. cam_points: camera positions in Blender axes. finish(material)
     lets the caller add its aerial perspective. Returns the number placed by kind."""
     lib = os.environ.get("TEKTON_FAB"); path = os.path.join(slice_dir, "instances.json")
-    if not lib or not os.path.exists(os.path.join(lib, "manifest.json")) or not os.path.exists(path): return {}
+    import nature      # CC0 scans: all of the natural kinds with no private library, a share of them beside one
+    if not lib or not os.path.exists(os.path.join(lib, "manifest.json")) or not os.path.exists(path): return nature.load(scene, slice_dir, cam_points, finish)
     items = [i for i in json.load(open(os.path.join(lib, "manifest.json"))) if i.get("kind") == "scan" and i.get("variants")]
     by_kind = {k: [i for i in items if any(f in i["name"] for f in frags)] for k, frags in KINDS.items()}
     coll = bpy.data.collections.new("scans"); scene.collection.children.link(coll); count = {}
     for n, inst in enumerate(json.load(open(path))):
         if inst["kind"] == "lamp": _lamp(coll, inst); count["lamp"] = count.get("lamp", 0) + 1; continue
         pool = by_kind.get(inst["kind"])
-        if not pool: continue
+        if not pool or nature.takes(inst, len(pool)): continue
         item = pool[inst["pick"] % len(pool)]; names = sorted(item["variants"]); variant = names[(inst["pick"] // 7) % len(names)]
         at = Vector((inst["at"][0], -inst["at"][2], inst["at"][1]))      # file (x, y up, z south) -> Blender (x, y north, z up)
         d = min(((at - c).length for c in cam_points), default=0.0)
@@ -152,4 +153,5 @@ def load(scene, slice_dir, cam_points, finish=None):
         o.rotation_euler = Euler((inst.get("tilt", 0.0), 0.0, inst["yaw"]), "ZXY")
         if inst["kind"] in UPRIGHT: o.rotation_euler = Euler((math.radians(84), 0.0, inst["yaw"]), "ZXY"); o.location.z += 0.75
         count[inst["kind"]] = count.get(inst["kind"], 0) + 1
+    for k, v in nature.load(scene, slice_dir, cam_points, finish, {k: len(v) for k, v in by_kind.items()}).items(): count[k] = count.get(k, 0) + v
     return count
