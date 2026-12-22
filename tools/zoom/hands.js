@@ -6,7 +6,7 @@ window.HANDS = o => {
   let flight = null, back = null, grip = null, glide = null, spin = [0, 0], down = false, held = null, waiting = 0, lastTap = null, two = null, solo = null;
   const fingers = new Map(), keys = new Set(), look = () => zoom().look, afoot = () => street && street.ready && me.z < Zoom.Street * 0.8;
   const high = (x, y) => { for (const L of [2, 1, 0]) { const g = G[L]; if (Math.abs(x - g.x) < g.half * .98 && Math.abs(y - g.y) < g.half * .98 || !L) return Math.max(0, sample(g, x, y)); } };
-  me.high = high; const v = () => at(me.z, me.pan, me.free), size = () => [canvas.clientWidth, canvas.clientHeight];
+  me.high = high; me.indoors = (x, y) => indoors(x, y); const v = () => at(me.z, me.pan, me.free), size = () => [canvas.clientWidth, canvas.clientHeight];
   const toScreen = (x, y) => { const [w, h] = size(); return [x / w * 2 - 1, 1 - y / h * 2]; };
   // rows at or over the horizon hold the ground a little under it, or a drag there would fling the island away
   const row = (w, sy) => Math.min(sy, Math.tan((w.tilt - 5) / 57.2958) / Math.tan(w.fov / 114.5916));

@@ -28,6 +28,8 @@ and memory, `?z=0.8` opens part way (`?z=-0.2` in the street). It is Old Town, s
 - **The ember** stands over the door and goes out as you land. Press it to come down by the door itself.
 - **Street names** are off until the small A (or N) is pressed. The letters are the chart's own (`tools/chart/letters.py`), set along
   each street, upright to the reader, few at a time, gone below 130 m across and above 4.6 km.
+- **The staff** (`staff.js`) is raised by the small stick, or F, on foot only. Press again to send its light out; hold, or G, puts it
+  away. `?staff=1` and `?rays=2.3` hold it, and its light that many seconds on, for a picture; add `&z=-0.2&still`.
 - **The map credit** shows in the opening smoke and on the help page, with its link.
 
 `node tools/zoom/hands.test.js` tries every gesture in a real page, with touches sent as a phone sends them.
@@ -95,6 +97,17 @@ then serve the repo's root and open `/tools/zoom/?data=../../private/zoom/data`.
 - The sun is a low morning one from the south-east on the living island and turns to the pen's north-west light between
   1.8 and 15 km across. The air is one law of height and distance at every zoom.
 - If frames come late the picture is drawn at fewer pixels, down to one per CSS pixel.
+
+## The staff and its light (`staff.js`)
+
+![by day, by the door at night, and its light at 0.8, 2.3 and 4.6 seconds](zoom/staff.jpg)
+
+- The staff is our own shape, made in code. The coal is one real light on ground, grass, walls and thatch, with a little lit mist. It breathes
+  slowly and unevenly. It casts no shadows: it is held so near the eye that they would hide behind what casts them.
+- Seven strands go out over the land, up over roofs, each a soft cord under a standing veil. They wave by a few slow sines that
+  the ground's own light follows too, so what is lit is always under what shines. They fade in eight seconds.
+- Counted: 17 thousand triangles and 3 calls. Guessed, not measured: well under 2 ms on an iPhone 13. The strands' light on the ground is
+  the dearest part (seven short sums a pixel, only while they shine); drop to four strands there first.
 
 ## The village in its land (`village.js`)
 

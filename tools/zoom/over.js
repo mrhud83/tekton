@@ -51,6 +51,8 @@ void main() { float h = clamp(q.y / 34., 0., 1.), sway = (sin(q.y * .13 - uTime 
   const names = document.getElementById('names'), help = document.getElementById('help'), page = document.getElementById('page');
   me.setNames = on => { me.names = on && !!N; names.setAttribute('aria-pressed', me.names); last = ''; }; if (!N) names.style.display = 'none'; names.onclick = () => me.setNames(!me.names);
   const open = on => { page.classList.toggle('on', on); page.inert = !on; help.setAttribute('aria-expanded', on); if (on) page.focus(); else help.focus(); }; help.onclick = () => open(!page.classList.contains('on')); page.onclick = e => { if (!e.target.closest('a')) open(false); }; addEventListener('keydown', e => { if (e.key === 'Escape' && page.classList.contains('on')) open(false); if (e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey) me.setNames(!me.names); });
-  me.quiet = v => { names.classList.toggle('away', v.across < 120 || v.afoot > 0 || v.across > 5000); };
+  const wand = document.getElementById('staff'); let pressed = 0, put = false; const away = () => { put = true; TEKTON_ZOOM.staff.raise(false); }; wand.onpointerdown = () => { put = false; pressed = setTimeout(away, 650); }; for (const n of ['pointerup', 'pointerleave', 'pointercancel']) wand.addEventListener(n, () => clearTimeout(pressed)); wand.onclick = () => { if (!put) TEKTON_ZOOM.staff.press(); put = false; };
+  addEventListener('keydown', e => { if (e.repeat || e.metaKey || e.ctrlKey || !TEKTON_ZOOM.staff || !TEKTON_ZOOM.hands.afoot) return; const k = e.key.toLowerCase(); if (k === 'f') TEKTON_ZOOM.staff.press(); if (k === 'g') away(); });
+  me.quiet = (v, staff) => { wand.classList.toggle('away', !(staff && v.afoot > .9)); if (staff) wand.setAttribute('aria-pressed', staff.want > 0); names.classList.toggle('away', v.across < 120 || v.afoot > 0 || v.across > 5000); };
   return me;
 };

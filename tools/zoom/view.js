@@ -142,14 +142,14 @@
     const sides = [[r, 1 / v.aspect], [r.map(q => -q), 1 / v.aspect], [u, 1], [u.map(q => -q), 1]].map(([s, m]) => { const q = [0, 1, 2].map(i => w[i] * t - s[i] * m); return [...q, -d(q, e)]; });      // inside when all are above 0
     return { m: mul(proj, view), ray: [...r.map(q => q * t * v.aspect), ...u.map(q => q * t), ...w], seen: b => sides.every(q => q[0] * (q[0] > 0 ? b[3] : b[0]) + q[1] * (q[1] > 0 ? b[4] : b[1]) + q[2] * (q[2] > 0 ? b[5] : b[2]) + q[3] > 0) }; };
   let tris = 0;
-  let free = null, over = null;
+  let free = null, over = null, staff = null;
   const see = (z, pan, fr, bare) => zoom.at(z, pan, !bare && street && street.ready ? street.who(ink.w / ink.h) : null, fr);
   const draw = (z, time, pan) => {
     const LT = window.TEKTON_LIGHT, morning = [2.85, 2.20, 1.50], skyM = [0.34, 0.41, 0.52], over1 = (a, b) => a.map((v, i) => v / b[i]), same = LT.sunDir.reduce((a, v, i) => a + v * dawn[i], 0); if (street) street.relight(LT.sunDir);
-    const v = see(z, pan, free), cam = camera(v), Sr = 1000 / (v.across / zoom.metres), ease = (a, b) => { const t = Math.max(0, Math.min(1, Math.log(v.across / a) / Math.log(b / a))); return t * t * (3 - 2 * t); }; tris = calls = 0;
+    const v = see(z, pan, free), cam = camera(v), held = staff && (staff.pose(v, time, LT.night), staff), Sr = 1000 / (v.across / zoom.metres), ease = (a, b) => { const t = Math.max(0, Math.min(1, Math.log(v.across / a) / Math.log(b / a))); return t * t * (3 - 2 * t); }; tris = calls = 0;
     // the light turns to the pen's own, and the air clears, while the view is too high to see either move
     const chart = ease(1800, 15000), turn = LT.sunDir.map((a, i) => a * (1 - chart) + [sun[0], sun[2], sun[1]][i] * chart), tl = Math.hypot(...turn), mix = (a, b) => a.map((x, i) => x * (1 - chart) + b[i] * chart), show = street && street.ready ? (1 - ease(330, 760)) * street.fade : 0; if (street) street.shown = show;
-    const use = (pr, extra = {}) => { gl.useProgram(pr.p); const u = pr.u, set = { uEye: v.eye, uPlace: [v.flat, C.shear * v.lift, v.drawn, v.told], uSheet: [...C.home, zoom.metres, Sr], uSun: turn.map(a => a / tl), uSunC: mix(LT.sun, [2.35, 2.05, 1.62]), uSkyC: mix(LT.sky, [0.34, 0.42, 0.52]), uChart: chart, uAir: 1 - ease(5000, 17000), uDawn: LT.sunDir, uGlowC: over1(LT.sun, morning), uSkyT: over1(LT.sky, skyM), uNight: LT.night, uMorn: Math.max(0, Math.min(1, (same - 0.95) / 0.04)), uHasN: show > 0 ? 1 : 0, uNear: street ? [...street.at.slice(0, 1), street.at[2], show >= 1 ? 60 : 0, 0] : [0, 0, 0, 0], uMid: C.mid, uAcross: v.across, uTime: time, uSettle: v.sheet, uLost: zoom.adrift([v.focus[0], v.focus[2]]), uFray: Math.max(0, Math.min(1, (zoom.beyond(zoom.toSheet([v.focus[0], v.focus[2]])) + 560) / 420)), uPx: [1 / ink.w, 1 / ink.h], uL0: [G[0].x, G[0].y, G[0].half], uL1: [G[1].x, G[1].y, G[1].half], uL2: [G[2].x, G[2].y, G[2].half], uL3: VG.country, ...extra };
+    const use = (pr, extra = {}) => { gl.useProgram(pr.p); const u = pr.u, set = { uEye: v.eye, uPlace: [v.flat, C.shear * v.lift, v.drawn, v.told], uSheet: [...C.home, zoom.metres, Sr], uSun: turn.map(a => a / tl), uSunC: mix(LT.sun, [2.35, 2.05, 1.62]), uSkyC: mix(LT.sky, [0.34, 0.42, 0.52]), uChart: chart, uFire: held ? held.fire : [0, 0, 0, 0], uCast: held ? held.rays : [0, 0, 0, -1], uAir: 1 - ease(5000, 17000), uDawn: LT.sunDir, uGlowC: over1(LT.sun, morning), uSkyT: over1(LT.sky, skyM), uNight: LT.night, uMorn: Math.max(0, Math.min(1, (same - 0.95) / 0.04)), uHasN: show > 0 ? 1 : 0, uNear: street ? [...street.at.slice(0, 1), street.at[2], show >= 1 ? 60 : 0, 0] : [0, 0, 0, 0], uMid: C.mid, uAcross: v.across, uTime: time, uSettle: v.sheet, uLost: zoom.adrift([v.focus[0], v.focus[2]]), uFray: Math.max(0, Math.min(1, (zoom.beyond(zoom.toSheet([v.focus[0], v.focus[2]])) + 560) / 420)), uPx: [1 / ink.w, 1 / ink.h], uL0: [G[0].x, G[0].y, G[0].half], uL1: [G[1].x, G[1].y, G[1].half], uL2: [G[2].x, G[2].y, G[2].half], uL3: VG.country, ...extra };
       if (u.uView) gl.uniformMatrix4fv(u.uView, false, cam.m); if (u.uRay) gl.uniformMatrix3fv(u.uRay, false, cam.ray); if (street) { if (u.uLitN) gl.uniformMatrix4fv(u.uLitN, false, street.litN.read); if (u.uLitF) gl.uniformMatrix4fv(u.uLitF, false, street.litF.read); } for (const k in set) if (u[k] !== undefined) { const a = set[k]; if (typeof a === 'number') gl.uniform1f(u[k], a); else gl['uniform' + a.length + 'fv'](u[k], a); } for (const k in units) if (u[k] !== undefined) gl.uniform1i(u[k], units[k].i); };
     gl.viewport(0, 0, ink.w, ink.h);
     // ink
@@ -160,6 +160,7 @@
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, ink.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, ink.fb); gl.blitFramebuffer(0, 0, ink.w, ink.h, 0, 0, ink.w, ink.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     // sea or skin, then the ground, coarse to fine
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT); const far = v.across < 900;
+    const count = n => { tris += n; calls++; }; if (held) held.draw(use, v, count);
     if (street) street.draw(use, v, cam, cam.seen, n => { tris += n; calls++; });      // the nearest first, so what they hide is never coloured
     const sky = () => { use(P.sea); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3); calls++; };
     if (v.across > 5000 && v.across < 13500) sky();
@@ -169,6 +170,7 @@
     const roof = 1 - Math.max(0, Math.min(1, Math.log(v.across / 5000) / Math.log(2.6)));
     if (roof > 0) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); if (roof >= 1) gl.disable(gl.BLEND); gl.bindVertexArray(houses.v); for (const near of [false, true]) { const keep = near ? 1 - show : 1; if (keep <= 0) continue; use(P.roof, { uRoof: roof, uKeep: keep }); let from = -1, n = 0; const flush = () => { if (n) { gl.drawArrays(gl.TRIANGLES, from, n); tris += n / 3; calls++; } from = -1; n = 0; }; for (const t of houses.tiles) { if (!!t.near !== near || !cam.seen(t.box)) { flush(); continue; } if (from < 0) from = t.from; n += t.count; } flush(); } gl.disable(gl.BLEND); }
     if (roof >= 1 || !roof) sky(); 
+    if (held) held.after(use, v, cam.m, count);
     if (over) { const n = over.ember(v, time, ink.w, ink.h); if (n) { tris += n; calls++; } }
     return v;
   };
@@ -178,8 +180,9 @@
   const opening = () => zoom.open(Math.atan2(peak[0] - l0()[0], peak[1] - l0()[2]) * 180 / Math.PI);
   const hands = window.HANDS({ canvas, G, sample, meta, street, view: see, zoom: () => zoom, open: opening, mark: () => over && over.mark, lens: () => see(hands.z, hands.pan, hands.free).fov });
   over = window.OVER({ gl, program, canvas, meta, street, zoom: () => zoom, high: hands.high });
+  if (street) staff = window.STAFF({ gl, program, S, street, high: hands.high, indoors: hands.indoors });
   { const h = opening(); if (q.has('z')) hands.set(+q.get('z')); else hands.set(h.z, h.free); }
-  window.TEKTON_ZOOM = { hands, opening, see: () => see(hands.z, hands.pan, hands.free), draw: (a, t = 12, p = [0, 0], f = null) => { fit(); free = f; const v = draw(a, t, p); over.write(v, 9); return v; }, over,
+  window.TEKTON_ZOOM = { staff, hands, opening, see: () => see(hands.z, hands.pan, hands.free), draw: (a, t = 12, p = [0, 0], f = null) => { fit(); free = f; const v = draw(a, t, p); over.write(v, 9); return v; }, over,
     /// For the interface: how far adrift, 0 to 1, and the way to look over home. Any touch takes the view back from it.
     get adrift() { const v = see(hands.z, hands.pan, hands.free); return zoom.adrift([v.focus[0], v.focus[2]]); }, lookOverHome: () => hands.home(),
     /// Come down and stand in the street, by the door or in the open nearest [east, north].
@@ -187,11 +190,12 @@
     finish: () => { const b = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); }, tris: () => tris, calls: () => calls, memory: () => bytes, zoom: () => zoom, where: () => hands.z, gl };
   if (street) { street.fade = 0; const come = street.load().then(() => { aim(); if (q.has('still')) street.fade = 1; }, e => { console.warn('no street level: ' + e.message); }); if (q.has('still') || q.get('z') < 0) await come; if (street.ready) street.fade = 1; }
   if (q.has('hour')) window.TEKTON_LIGHT.set(+q.get('hour'));
+  if (staff && (q.get('staff') === '1' || q.has('rays'))) { staff.raise(true); staff.up = staff.heat = 1; if (q.has('rays')) staff.send(+q.get('rays') || .01); }
   if (q.has('still')) { window.READY = true; return; }
   const meter = q.has('stats') || q.has('meter'); if (meter) stats.style.display = 'block'; let last = performance.now(), slow = 0, quick = 0;
   const loop = now => { const real = now - last, dt = Math.min(0.1, real / 1000); last = now; if (street && street.ready) street.fade = Math.min(1, street.fade + dt * 1.2);
-    if (q.has('play')) hands.set(Zoom.Street + (1 - Zoom.Street) * (0.5 - 0.5 * Math.cos(now / 9000))); hands.step(dt, now); const z = hands.z; free = hands.free;
-    const blind = window.TEKTON_ZOOM.blind, v = blind ? see(z, hands.pan, free) : draw(z, now / 1000, hands.pan); if (!blind) over.write(v, dt); over.quiet(v);
+    if (q.has('play')) hands.set(Zoom.Street + (1 - Zoom.Street) * (0.5 - 0.5 * Math.cos(now / 9000))); hands.step(dt, now); if (staff) staff.step(dt, hands.afoot); const z = hands.z; free = hands.free;
+    const blind = window.TEKTON_ZOOM.blind, v = blind ? see(z, hands.pan, free) : draw(z, now / 1000, hands.pan); if (!blind) over.write(v, dt); over.quiet(v, staff);
     // if the frames come late the picture is drawn a little smaller; it is never stopped to wait
     if (!q.has('dpr') && !document.hidden) { if (real > 19.5) slow++; else if (slow > 0) slow -= 0.5; if (slow > 45 && ratio > 1) { ratio = Math.max(1, ratio * 0.86); slow = 0; fit(); } }
     if (meter) { fps.push(real); if (fps.length > 90) fps.shift(); const s = [...fps].sort((a, b) => a - b); stats.textContent = `${(fps.reduce((a, b) => a + b) / fps.length).toFixed(1)} ms a frame, slowest ${s[s.length - 1].toFixed(0)}\n${(tris / 1000).toFixed(0)}k triangles  ${calls} calls  ${(bytes / 1e6).toFixed(0)} MB\n${ink.w}x${ink.h}  zoom ${z.toFixed(3)}  ${v.across < 2000 ? v.across.toFixed(0) + ' m' : (v.across / 1000).toFixed(1) + ' km'}`; } requestAnimationFrame(loop); };
