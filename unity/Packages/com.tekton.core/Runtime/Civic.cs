@@ -31,9 +31,17 @@ namespace Tekton
         public double Floor;
         /// Thresholds (gates and the open side of a stoa): where, facing which way, how wide.
         public List<(V3 at, V3 outward, double width)> Doors = new List<(V3, V3, double)>();
+        /// Which design of its kind was built, e.g. "palace-towered", "temple-prostyle-gabled" (null for the plain kinds).
+        public string Variant;
+        /// Authored places for scanned pieces, never modelled here: kind "statue" (its feet, on a
+        /// pedestal that is modelled), "plinth" (on the paving; a statue anchor floats 1 m x scale above
+        /// it for the piece on top) and "capital" (the head of a porch column, top of the abacus).
+        /// yaw is the facing in radians, counter-clockwise from east seen from above; scale 1 is
+        /// life size (a capital: a 0.3 m shaft radius).
+        public List<(string kind, V3 at, double yaw, double scale)> Anchors = new List<(string, V3, double, double)>();
     }
 
-    public static class Civic
+    public static partial class Civic
     {
         /// Footprints larger than this are never one box.
         public const double BigArea = 400;
@@ -53,6 +61,9 @@ namespace Tekton
         {
             public MeshBuilder Mb; public Site Site; public List<V2> Ring; public double Base, Floor; public CivicResult Res; public ulong Seed; public bool Far;
             public double Cell => Far ? 1e9 : 1.0;
+            public Frame Rect; public ulong Hk; public int N;
+            /// A stream for detail only (block lengths, wear): never for anything that sets a mass or a height.
+            public Rng Det() => Rng.For(Site.B.Id, Seed, Purpose.Wear, 9000 + N++);
             public Rng R(int slot) => Rng.For(Site.B.Id, Seed, Purpose.Structure, 500 + slot);
         }
 
@@ -92,14 +103,37 @@ namespace Tekton
             // rubble shows at the wall foot, dust darkens the lowest metre
             mb.Weights = p => new V3(Clamp01((foot + (hi - g0) - (p.Y - g0)) / 0.35), Clamp01(1 - (p.Y - hi) / 1.1), 0);
             var want = Want(plan, site, ring);
+            bool grand = kind == "palace" || kind == "temple" || kind == "compound" || kind == "asclepeion";
+            var marks = new Dictionary<string, int>();
+            if (grand)
+            {
+                foreach (var kv in mb.Parts) marks[kv.Key] = kv.Value.P.Count;
+                cx.Rect = rect; cx.Hk = Rng.Hash(b.Id + "|" + seed + "|settle");
+                // stained plaster: lime fallen from the wall foot and in patches, dust low down and streaks under the copings
+                mb.Weights = p =>
+                {
+                    double patch = Noise(p.X * 0.45, p.Y * 0.3, p.Z * 0.45, cx.Hk + 5), streak = Noise(p.X * 1.6, p.Y * 0.12, p.Z * 1.6, cx.Hk + 6);
+                    double low = Clamp01(1 - (p.Y - hi) / 3.2);
+                    return new V3(Clamp01((foot + (hi - g0) - (p.Y - g0)) / 0.35 + Clamp01((patch - 0.66) * 5) * (0.35 + 0.65 * low)), Clamp01(Clamp01(1 - (p.Y - hi) / 1.1) + Clamp01((streak - 0.55) * 2.2) * 0.55), Clamp01((patch - 0.5) * 2));
+                };
+            }
             switch (kind)
             {
+                case "palace": Palace(cx, Turn(rect, want, false), false, false); Leftover(cx, rect); break;
+                case "temple": Temple(cx, Turn(rect, want, false), b.Role == "sanctuary"); if (b.Role != "sanctuary") Leftover(cx, rect); break;
+                case "compound": case "asclepeion": Palace(cx, Turn(rect, want, false), true, kind == "asclepeion"); Leftover(cx, rect); break;
                 case "stoa": Stoa(cx, Turn(rect, want, true)); Leftover(cx, rect); break;
                 case "row": Row(cx, Turn(rect, want, true)); Leftover(cx, rect); break;
                 case "sanctuary": Sanctuary(cx, rect == null ? null : Turn(rect, want, false)); break;
                 case "agora": Agora(cx, rect); break;
                 default: Compound(cx, Turn(rect, want, false), kind == "asclepeion"); Leftover(cx, rect); break;
             }
+            if (grand)
+                foreach (var kv in mb.Parts)
+                {
+                    var pp = kv.Value.P; marks.TryGetValue(kv.Key, out int from);
+                    for (int i = from; i < pp.Count; i++) pp[i] = Warp(cx, pp[i]);
+                }
             mb.Weights = saved;
             return cx.Res;
         }
@@ -110,10 +144,13 @@ namespace Tekton
             var b = site.B; double area = Math.Abs(Geo.Area(ring));
             double lng = rect == null ? 0 : 2 * Math.Max(rect.Hs, rect.Hf), shrt = rect == null ? 0 : 2 * Math.Min(rect.Hs, rect.Hf);
             bool court = shrt >= 11;
-            if (b.Role == "sanctuary") return area >= 80 ? "sanctuary" : null;
+            if (b.Role == "sanctuary") return area >= 200 && shrt >= 9 ? "temple" : area >= 80 ? "sanctuary" : null;
             if (b.Role == "agora") return area >= 60 ? "agora" : null;
             if (b.Role == "asclepeion") return court ? "asclepeion" : shrt >= 4 && lng >= 10 && area >= 120 ? "row" : null;
             if (b.Role == "stoa" && shrt >= 4 && shrt <= 16 && lng >= 12 && lng >= 2.2 * shrt) return "stoa";
+            if (b.Role != "asclepeion" && area >= PalaceArea && shrt >= 20) return "palace";
+            // a tall compact block is a temple
+            if (b.Role != "asclepeion" && area >= 450 && area < PalaceArea && shrt >= 13 && lng <= 1.9 * shrt && b.Height >= 9) return "temple";
             if (area > BigArea) return court ? "compound" : shrt >= 4 && lng >= 10 ? "row" : null;
             return null;
         }
@@ -176,7 +213,7 @@ namespace Tekton
             bool rooms = depth > 7.5;
             double back = rooms ? Clamp(depth * 0.5, 3.2, depth - 3.6) : 0.5;       // rooms, or just the back wall
             double f0 = -hf + back;                                               // where the open hall begins
-            bool stone = r.Chance(0.35);
+            bool stone = r.Chance(0.7);
 
             // platform with one step down along the open side
             Block(mb, Mat.Stone, fr.Sub(-hs, hs, -hf, hf - 0.4), cx.Base, fl);
@@ -202,7 +239,7 @@ namespace Tekton
             for (int k = 0; k < np; k++)
             {
                 double s = -span / 2 + span * k / (np - 1);
-                Post(mb, fr.P(s, rowF), fl, fl + postH, stone ? 0.24 : r.Range(0.17, 0.2), stone, fr, cx.Far);
+                { double pr = stone ? 0.24 : r.Range(0.17, 0.2); if (stone) Col(cx, fr.P(s, rowF), fl, fl + postH, 0.25, Marble, fr); else Post(mb, fr.P(s, rowF), fl, fl + postH, pr, false, fr, cx.Far); }
                 Block(mb, Mat.Timber, fr.Sub(s - 0.1, s + 0.1, f0, rowF + 0.25), fl + postH + 0.04, top);
             }
             Block(mb, Mat.Timber, fr.Sub(-hs + 0.1, hs - 0.1, rowF - 0.17, rowF + 0.17), fl + postH, top);
