@@ -165,6 +165,35 @@ def _rooted(m):
     c = new("ShaderNodeMix"); c.data_type = "RGBA"; link(n2.outputs["Fac"], c.inputs["Factor"]); c.inputs["A"].default_value = (0.030, 0.036, 0.014, 1); c.inputs["B"].default_value = (0.115, 0.125, 0.045, 1)
     mx = new("ShaderNodeMix"); mx.data_type = "RGBA"; link(f.outputs[0], mx.inputs["Factor"]); link(src, mx.inputs["A"]); link(c.outputs["Result"], mx.inputs["B"]); link(mx.outputs["Result"], b.inputs["Base Color"])
 
+def clear_way(eye, player, radius=2.7):
+    """Seen from above, the crown between the eye and the player opens: leaf and branch near that line are not drawn for
+    the camera, dissolving leaf by leaf at a ragged rim, and still cast their shade. radius 0 closes it again.
+    On the phone the same test runs in the tree shader. eye and player in Blender's axes."""
+    for m in {m for o in bpy.data.objects if o.name.startswith("standing_") for m in o.data.materials if m}:
+        nt = m.node_tree; new, link = nt.nodes.new, nt.links.new; k = nt.nodes.get("way radius")
+        if k:
+            k.outputs[0].default_value = radius; nt.nodes["way eye"].inputs[1].default_value = eye; nt.nodes["way line"].inputs[1].default_value = player - eye; continue
+        if not radius: continue
+        def math_(op, a, b, clamp=False):
+            n = new("ShaderNodeMath"); n.operation = op; n.use_clamp = clamp
+            for i, v in enumerate((a, b)):
+                if isinstance(v, (int, float)): n.inputs[i].default_value = v
+                else: link(v, n.inputs[i])
+            return n.outputs[0]
+        k = new("ShaderNodeValue"); k.name = "way radius"; k.outputs[0].default_value = radius
+        ge, e, pr, df, ln, lp, nz = new("ShaderNodeNewGeometry"), new("ShaderNodeVectorMath"), new("ShaderNodeVectorMath"), new("ShaderNodeVectorMath"), new("ShaderNodeVectorMath"), new("ShaderNodeLightPath"), new("ShaderNodeTexNoise")
+        e.name = "way eye"; e.operation = "SUBTRACT"; e.inputs[1].default_value = eye; link(ge.outputs["Position"], e.inputs[0])
+        pr.name = "way line"; pr.operation = "PROJECT"; pr.inputs[1].default_value = player - eye; link(e.outputs[0], pr.inputs[0])      # the nearest point of the line
+        df.operation = "SUBTRACT"; link(e.outputs[0], df.inputs[0]); link(pr.outputs[0], df.inputs[1]); ln.operation = "LENGTH"; link(df.outputs[0], ln.inputs[0])
+        nz.inputs["Scale"].default_value = 1.6; nz.inputs["Detail"].default_value = 5.0; link(ge.outputs["Position"], nz.inputs["Vector"])
+        rim = math_("SUBTRACT", math_("ADD", k.outputs[0], math_("MULTIPLY", nz.outputs[0], 1.8)), math_("ADD", ln.outputs["Value"], 0.9))
+        gone = math_("MULTIPLY", math_("MULTIPLY", math_("MULTIPLY", rim, 2.2, True), math_("GREATER_THAN", k.outputs[0], 0.01)), lp.outputs["Is Camera Ray"]); keep = math_("SUBTRACT", 1.0, gone)
+        cut = next((n for n in nt.nodes if n.type == "MIX_SHADER" and n.inputs[0].is_linked and n.inputs[1].is_linked and n.inputs[1].links[0].from_node.type == "BSDF_TRANSPARENT"), None)
+        if cut: src = cut.inputs[0].links[0].from_socket; link(math_("MULTIPLY", src, keep), cut.inputs[0]); continue
+        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"); src = out.inputs["Surface"].links[0].from_socket; tr, mx = new("ShaderNodeBsdfTransparent"), new("ShaderNodeMixShader")
+        link(keep, mx.inputs[0]); link(tr.outputs[0], mx.inputs[1]); link(src, mx.inputs[2]); link(mx.outputs[0], out.inputs["Surface"])
+
+
 def load(scene, slice_dir, finish=None):
     path = os.path.join(slice_dir, "trees.json")
     if not os.path.exists(path) or not os.path.exists(BLEND): return 0

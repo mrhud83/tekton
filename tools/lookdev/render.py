@@ -206,6 +206,7 @@ for cam in frames["cameras"]:
     at, look = to_bl(cam["at"]), to_bl(cam["look"])
     co.location = at; co.rotation_mode = "QUATERNION"; co.rotation_quaternion = (look - at).to_track_quat("-Z", "Y")
     scene.camera = co; bpy.context.view_layer.update()   # the fog needs the camera's turn before any render has run
+    if MODE == "look": trees.clear_way(at, look, 2.7 if cam["name"] == "follow" else 0)
     stem = os.path.join(OUT, f"{cam['name']}-{MODE}{'-paint' if PAINT else ''}{'' if WEATHER == 'clear' else '-' + WEATHER}" + ("" if PASS == "all" else "-" + PASS))
     scene.render.filepath = stem + ".exr"
     t = time.time(); path = stem + ".png"
