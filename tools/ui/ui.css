@@ -1,0 +1,122 @@
+/* Tekton interface prototype. Colours come from the island: basalt ink, vellum, the rust of a later hand, mist. */
+@font-face { font-family: "Fell"; src: url(fonts/IMFeENrm28P.ttf); font-display: block; }
+@font-face { font-family: "Fell"; font-style: italic; src: url(fonts/IMFeENit28P.ttf); font-display: block; }
+@font-face { font-family: "Fell Large"; src: url(fonts/IMFELLDoublePica-Regular.ttf); font-display: block; }
+@font-face { font-family: "Fell Large"; font-style: italic; src: url(fonts/IMFELLDoublePica-Italic.ttf); font-display: block; }
+@font-face { font-family: "Plain"; src: url(fonts/AtkinsonHyperlegible-Regular.ttf); font-display: block; }
+
+:root {
+  --vellum: #e7ddc4;
+  --ink: #2a1e15;        /* 13.0 : 1 on vellum */
+  --ink-soft: #57493b;   /*  6.6 : 1 on vellum: words not chosen, notes */
+  --rust: #7c3016;       /* the mark of what you chose, and the line now being written */
+  --mist: #f1ead8;       /* words laid over the world, always on a shade */
+  --slate: #3d4a50;
+  --k: 1;                /* size of the words */
+  --body: "Fell", "Iowan Old Style", Georgia, serif;
+  --large: "Fell Large", "Fell", Georgia, serif;
+}
+html, body { margin: 0; height: 100%; background: #0c0b0a; overflow: hidden; }
+body { font: calc(17px * var(--k))/1.42 var(--body); color: var(--ink); -webkit-text-size-adjust: none; }
+#stage { position: absolute; overflow: hidden; background: #0c0b0a; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+#scene, #marks { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#marks { pointer-events: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--rust); outline-offset: 4px; border-radius: 2px; }
+.old #page, .old #leaf, .old #say { filter: url(#inked); }
+.plain { --body: "Plain", "Helvetica Neue", sans-serif; --large: "Plain", "Helvetica Neue", sans-serif; }
+.plain body, body.plain { letter-spacing: 0.005em; }
+
+/* ---- words said over the world: one or two sentences, low on the screen, on a shade and never in a box */
+#say { position: absolute; left: 30px; right: 30px; bottom: calc(96px + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 31em; color: var(--mist); font-size: calc(19px * var(--k)); line-height: 1.36; opacity: 0; transition: opacity 1.4s ease; pointer-events: none; text-wrap: pretty; text-shadow: 0 0 7px rgba(8,8,8,0.8), 0 0 2px rgba(8,8,8,0.55); }
+#say.on { opacity: 1; }
+#say i { color: #e2d7bf; }
+.gentle #say { transition-duration: 0.2s; }
+
+/* ---- the ring: the one sign the game keeps */
+#ringbtn { position: absolute; width: 64px; height: 64px; bottom: calc(18px + env(safe-area-inset-bottom)); right: 6px; }
+.left #ringbtn { right: auto; left: 6px; }
+.noring #ringbtn, .onpage #ringbtn { display: none; }
+
+/* ---- pages: written on the vellum the scene canvas has laid */
+#page { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding: calc(56px + env(safe-area-inset-top)) 30px calc(40px + env(safe-area-inset-bottom)); box-sizing: border-box; touch-action: pan-y; }
+#page[hidden], #leaf[hidden] { display: none; }
+h1, h2, h3, p { margin: 0; font-weight: normal; }
+h1 { font: calc(34px * var(--k))/1.12 var(--large); letter-spacing: 0.005em; text-wrap: balance; }
+h2 { font: italic calc(21px * var(--k))/1.2 var(--large); margin: 1.5em 0 0.2em; color: var(--ink); }
+.plain h2 { font-style: normal; }
+p + p { margin-top: 0.62em; }
+.note { font-size: calc(14.5px * var(--k)); line-height: 1.4; color: var(--ink-soft); }
+.note i, i.note { font-style: italic; }
+.lead { font: italic calc(22px * var(--k))/1.3 var(--large); text-wrap: balance; }
+.act { display: block; padding: 11px 0; min-height: 44px; box-sizing: border-box; font-size: calc(20px * var(--k)); color: var(--ink); background-repeat: no-repeat; background-position: 0 calc(100% - 6px); background-size: 100% 7px; width: fit-content; }
+.act.second { color: var(--ink-soft); font-style: italic; }
+.row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; row-gap: 0; margin: 0; }
+.row > .what { flex: 0 0 100%; font-size: calc(14.5px * var(--k)); color: var(--ink-soft); margin: 0.5em 0 -0.3em; }
+.figure .row > .what { margin: 0.1em 0 -0.45em; }
+.figure h1 { font-size: calc(30px * var(--k)); }
+.opt { min-height: 44px; min-width: 30px; padding: 9px 0 11px; box-sizing: border-box; color: var(--ink-soft); font-style: italic; background-repeat: no-repeat; background-position: 0 calc(100% - 7px); background-size: 100% 7px; }
+.opt.on { color: var(--ink); font-style: normal; }
+.plain .opt { font-style: normal; }
+.dab { width: 44px; height: 44px; background-repeat: no-repeat; background-position: center; background-size: 44px 44px; margin-right: -6px; }
+.row.dabs { column-gap: 4px; }
+
+/* ---- night, at the first launch: the same type, light on dark */
+.night #page { color: var(--mist); display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: calc(46px + env(safe-area-inset-bottom)); }
+.night .note { color: #cfc6b2; }
+.night .act { color: var(--mist); }
+.night .act.second { color: #cfc6b2; }
+.night h1 { font-size: calc(46px * var(--k)); margin-bottom: 0.3em; letter-spacing: 0.02em; }
+
+/* ---- loading */
+.loading #page { display: flex; flex-direction: column; overflow: hidden; padding-top: calc(54px + env(safe-area-inset-top)); padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
+.loading #drawing { flex: 1 1 auto; min-height: 120px; }
+#log { font-size: calc(15.5px * var(--k)); line-height: 1.34; flex: 0 0 9.6em; display: flex; flex-direction: column; justify-content: flex-start; }
+#log p { margin: 0; color: var(--ink-soft); }
+#log p.now { color: var(--rust); font-style: italic; }
+.plain #log p.now { font-style: normal; text-decoration: underline; text-underline-offset: 3px; }
+#log p + p { margin-top: 0.12em; }
+.loading .foot { margin-top: 0.7em; flex: 0 0 auto; min-height: calc(132px * var(--k)); }
+.loading h1 { flex: 0 0 auto; }
+.credit { font-size: calc(12.5px * var(--k)); color: var(--ink-soft); margin-top: 0.5em; }
+
+/* ---- choosing your figure */
+.figure #page { padding-top: calc(50px + env(safe-area-inset-top)); }
+.figure #study { height: 310px; margin-top: 2px; position: relative; pointer-events: none; }
+.figure #study span { position: absolute; font-size: calc(13.5px * var(--k)); font-style: italic; color: var(--ink-soft); line-height: 1.3; }
+.figure .progress { font-size: calc(14.5px * var(--k)); color: var(--rust); font-style: italic; min-height: 44px; margin-top: 4px; }
+.figure .foot .act { white-space: nowrap; }
+.figure .foot { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; margin-top: 0.5em; }
+
+/* ---- the leaf: what is on your mind, and the few ways out of the picture */
+#leaf { position: absolute; left: 0; right: 0; bottom: 0; padding: 46px 30px calc(30px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+#leaf canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: -1; }
+#leaf .mind { margin-bottom: 0.9em; }
+#leaf .mind p { font: italic calc(19px * var(--k))/1.32 var(--large); }
+.plain #leaf .mind p { font-style: normal; }
+#leaf .mind p + p { margin-top: 0.4em; }
+#leaf .ways { display: flex; flex-direction: column; }
+.left #leaf .ways { align-items: flex-start; }
+#leaf .ways .act { font-size: calc(20px * var(--k)); }
+#leaf .hint { font-size: calc(14px * var(--k)); color: var(--ink-soft); font-style: italic; margin: -8px 0 4px; }
+.landscape #leaf { left: auto; width: 46%; top: 0; padding-top: 40px; display: flex; flex-direction: column; justify-content: flex-end; }
+.landscape.left #leaf { left: 0; right: auto; }
+.landscape #page { padding-left: max(54px, env(safe-area-inset-left)); padding-right: max(54px, env(safe-area-inset-right)); padding-top: 30px; }
+.landscape.loading #page { flex-direction: row; gap: 30px; }
+.landscape.loading #drawing { flex: 1 1 50%; }
+.landscape.loading .side { flex: 1 1 50%; display: flex; flex-direction: column; justify-content: center; }
+.landscape.figure #page { display: grid; grid-template-columns: 300px 1fr; column-gap: 30px; align-content: start; }
+.landscape.figure #study { grid-row: 1 / span 9; height: 290px; }
+.landscape.night #page { padding-right: 42%; }
+.landscape #say { left: 56px; right: 96px; bottom: 30px; }
+
+.written #page { display: flex; flex-direction: column; overflow: hidden; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+.written .scroll { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding-bottom: 34px; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); }
+.back { flex: 0 0 auto; padding-top: 2px; }
+.back .act { margin-left: auto; }
+.left .back .act { margin-left: 0; }
+
+/* ---- the prototype's own notes: plainly not part of the design */
+#proto { position: absolute; left: 0; right: 0; top: 0; padding: calc(5px + env(safe-area-inset-top)) 10px 5px; font: 10px/1.25 ui-monospace, Menlo, Consolas, monospace; color: rgba(255,255,255,0.78); background: rgba(20,20,20,0.5); pointer-events: none; letter-spacing: 0.01em; }
+#proto:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { #say { transition-duration: 0.2s; } }

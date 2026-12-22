@@ -72,3 +72,14 @@ Scanned nature (cached outside git in `$TEKTON_ASSET_CACHE/polyhaven/<id>/2k/`, 
 ## Look-development textures used by the landscape (not in the repo; fetched to a local cache by `tools/lookdev`)
 - `medieval_blocks_05` (rough masonry: the crag's ruin, the mole, isle towers). Poly Haven, CC0.
 - `rock_face_03` (cliff and stack rock). Poly Haven, CC0.
+
+## Interface prototype (`tools/ui/`, `docs/ui/`)
+
+| File | Source | Licence | Author |
+|---|---|---|---|
+| `tools/ui/fonts/IMFeENrm28P.ttf`, `IMFeENit28P.ttf` (IM Fell English, roman and italic) | Google Fonts repository, https://github.com/google/fonts/tree/main/ofl/imfellenglish | SIL Open Font License 1.1 (`tools/ui/fonts/OFL-IMFell.txt`) | Igino Marini. The Fell Types are digitally reproduced by Igino Marini, www.iginomarini.com |
+| `tools/ui/fonts/IMFELLDoublePica-Regular.ttf`, `IMFELLDoublePica-Italic.ttf` (IM Fell Double Pica) | Google Fonts repository, https://github.com/google/fonts/tree/main/ofl/imfelldoublepica | SIL Open Font License 1.1 (`tools/ui/fonts/OFL-IMFell.txt`) | Igino Marini. The Fell Types are digitally reproduced by Igino Marini, www.iginomarini.com |
+| `tools/ui/fonts/AtkinsonHyperlegible-Regular.ttf` | Google Fonts repository, https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible | SIL Open Font License 1.1 (`tools/ui/fonts/OFL-AtkinsonHyperlegible.txt`) | Braille Institute of America, Inc. |
+| `tools/ui/data/old-town.js` | made by `tools/ui/make-sample.mjs` from `samples/old-town/` (footprints, streets, trees) | ODbL 1.0 (© OpenStreetMap contributors) | OpenStreetMap contributors |
+| `tools/ui/` (pages, scripts, the pen, vellum, the placeholder night sea, room, village painting and figure studies, and all wording) | original; drawn in code. No picture, name, wording or layout taken from elsewhere | project's own | this project |
+| `docs/ui/*.png` | screenshots of `tools/ui/` made by `tools/ui/shots.mjs`; the village and the island drawing are derived from `samples/old-town` | ODbL 1.0 for the map data shown (© OpenStreetMap contributors); the rest is the project's own | this project |
