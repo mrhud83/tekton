@@ -717,6 +717,11 @@ def apply(objs, far, paint=0.0):
         "paintblue": lambda m: __import__("monument").paint(m, "paintblue"),
         "band": lambda m: __import__("monument").paint(m, "band", 0.5),
         "tile": lambda m: __import__("monument").tile(m),
+        "needle": lambda m: __import__("wild").needle(m),
+        "broadleaf": lambda m: __import__("wild").broadleaf(m),
+        "herb": lambda m: __import__("wild").herb(m),
+        "moss": lambda m: __import__("wild").moss(m),
+        "flower": lambda m: __import__("wild").flower(m),
     }
     for o in objs:
         key = o.name.split(".")[0]
