@@ -144,3 +144,15 @@ interpretation".
 - The player's own building always reads as a humble, lived-in home on its real outline: door, hearth,
   stores, small yard. It comes from House.cs, never from the shrine or barn designs.
 - Every other mapped building may become something stranger, as long as it stands where the map has one.
+
+## Everything can be changed, and you travel far (owner, 2026-12-22)
+
+The owner: "you must remember that everything in this world can be demolished, that magic can change so
+many different things, and that you must grow with this game, go on missions, etc. you might start at
+your home but drift far from it eventually".
+
+- Every wall, tree and stretch of ground must be able to break, burn, flood, heal or be changed by
+  magic, and stay that way. So the world is the seed plus a saved list of changes, never baked in.
+- The player starts at home, grows over time, and goes on missions far across the archipelago. The
+  generator must be able to build places with no real map beneath them.
+- The look still comes first; nothing built now may rule this out.
