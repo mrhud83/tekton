@@ -11,7 +11,7 @@ using System.Threading;
 using Tekton;
 
 Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
-if (args.Length < 2 || (args[0] != "zoom" && args[0] != "air" && args[0] != "holdings" && args[0] != "slice" && args[0] != "scatter" && args[0] != "picks")) { Console.Error.WriteLine("usage: slice|scatter|picks <world dir> [--seed N] [--street id] [--at x,y] [--out dir] [--density x] [--plot file.json] [--check-scatter]"); return 2; }
+if (args.Length < 2 || (args[0] != "zoom" && args[0] != "air" && args[0] != "near" && args[0] != "holdings" && args[0] != "slice" && args[0] != "scatter" && args[0] != "picks")) { Console.Error.WriteLine("usage: slice|scatter|picks <world dir> [--seed N] [--street id] [--at x,y] [--out dir] [--density x] [--plot file.json] [--check-scatter]"); return 2; }
 string Opt(string k, string d) { int i = Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : d; }
 var world = World.Load(args[1]);
 var plan = new Plan(world);
@@ -29,8 +29,8 @@ if (args[0] == "picks")
 // help with test worlds, whose origin is a landmark: how far to look for a house, and from where.
 // --radius: how far out buildings are built in full (70 m); beyond it they are the simple far kind. Smaller is lighter for a check render.
 double radius = double.Parse(Opt("--radius", "70"));
-bool homeMode = Array.IndexOf(args, "--home") >= 0;
-var slice = homeMode ? Slicer.Home(plan, ulong.Parse(Opt("--seed", "1")), radius, double.Parse(Opt("--home-reach", "40")), at: near) : Slice.Pick(plan, radius: radius, streetId: Opt("--street", null), near: near);
+bool homeMode = args[0] == "near" || Array.IndexOf(args, "--home") >= 0;
+var slice = homeMode ? Slicer.Home(plan, ulong.Parse(Opt("--seed", "1")), radius, double.Parse(Opt("--home-reach", args[0] == "near" ? "400" : "40")), at: near) : Slice.Pick(plan, radius: radius, streetId: Opt("--street", null), near: near);
 if (slice == null && homeMode) { Console.Error.WriteLine("no home found: no house-sized building within reach of the world's origin, or no street on the map"); return 1; }
 if (slice == null) { Console.Error.WriteLine(world.Buildings.Count == 0 ? "no slice found: the map has no buildings here" : "no slice found: no street of 44 m or more has a building facing it"); return 1; }
 Console.WriteLine(homeMode ? $"home {slice.HomeId}, front {slice.HomeFront} facing {slice.HomeOut}" : $"why: {slice.Parts}");
@@ -39,6 +39,7 @@ Console.WriteLine($"fronting {slice.Fronting.Count}: {string.Join(" ", slice.Fro
 Console.WriteLine($"around {slice.Around.Count} buildings, {slice.Lots.Count} lots, {slice.Trees.Count} trees");
 var outDir = Opt("--out", null);
 ulong seed = ulong.Parse(Opt("--seed", "1"));
+if (args[0] == "near") return NearBake.Run(plan, slice, seed, double.Parse(Opt("--keep", "110")), outDir ?? "tools/zoom/bake/near");   // the zoom's street level, docs/ZOOM.md
 double density = double.Parse(Opt("--density", "1"), CultureInfo.InvariantCulture);
 if (args[0] == "scatter") return ScatterCheck.Run(plan, slice, seed, density, Opt("--plot", null), Array.IndexOf(args, "--check-scatter") >= 0);
 if (outDir != null)

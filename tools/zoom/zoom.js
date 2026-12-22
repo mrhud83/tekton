@@ -2,7 +2,7 @@
 // `node tools/zoom/table.js` writes the values ZoomTests compares.
 (function (root) {
   'use strict';
-  const Deg = 180 / Math.PI, InkFrom = 0.40, InkTo = 1.9, LostFrom = 60, LostAt = 360, OverHome = 620;
+  const Deg = 180 / Math.PI, InkFrom = 0.40, InkTo = 1.9, LostFrom = 60, LostAt = 360, OverHome = 620, Street = -0.2;
   const clamp = (a, b, x) => Math.max(a, Math.min(b, x));
   const ease = (a, b, A) => { const t = clamp(0, 1, Math.log(A / a) / Math.log(b / a)); return t * t * t * (t * (t * 6 - 15) + 10); };
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -19,9 +19,10 @@
     }
     toSheet(p) { return [this.c.home[0] + (p[0] - this.c.mid[0]) / this.metres, this.c.home[1] - (p[1] - this.c.mid[1]) / this.metres]; }
     toPlan(s) { return [this.c.mid[0] + (s[0] - this.c.home[0]) * this.metres, this.c.mid[1] - (s[1] - this.c.home[1]) * this.metres]; }
-    pinch(z, ratio) { return clamp(0, 1, z - Math.log(ratio) / Math.log(this.a1 / this.a0)); }
+    pinch(z, ratio, least = 0) { return clamp(least, 1, z - Math.log(ratio) / Math.log(this.a1 / this.a0)); }
     zFor(across) { return Math.log(across / this.a0) / Math.log(this.a1 / this.a0); }
-    at(z, pan) {
+    // who: { eye, heading, tilt, fov }, someone standing in the street; below 0 the view comes down to their eyes
+    at(z, pan, who) {
       const A = this.a0 * Math.pow(this.a1 / this.a0, z), inkTo = this.island * InkTo, end = Math.max(this.a1, inkTo * 1.5), v = { z, across: A, aspect: this.aspect };
       v.drawn = ease(this.island * InkFrom, inkTo, A); v.flat = ease(this.island * InkFrom * 2, inkTo, A);
       const sheet = ease(inkTo, end, A); v.sheet = sheet; v.lift = 1 + (this.c.lift - 1) * sheet;
@@ -33,9 +34,16 @@
       v.focus = [l[0] + (m[0] - l[0]) * k1 + (this.rest[0] - m[0]) * k2, l[1] * (1 - ease(100, 6000, A)), l[2] + (m[1] - l[2]) * k1 + (this.rest[1] - m[1]) * k2];
       if (pan) { v.focus[0] += pan[0] * k2; v.focus[2] += pan[1] * k2; }   // a drag on the chart, let go again on the way home
       v.distance = A / this.small / (2 * Math.tan(v.fov / 2 / Deg));
+      let eye = null; v.afoot = 0; if (z < 0 && who) {
+        const u = Math.min(1, z / Street), k = u * u * u * (u * (u * 6 - 15) + 10); let way = (who.heading - v.heading) % 360; if (way > 180) way -= 360; if (way < -180) way += 360;
+        eye = this.aim(v).map((e, i) => e + (who.eye[i] - e) * k); v.heading += way * k; v.tilt += (who.tilt - v.tilt) * k; v.fov += (who.fov - v.fov) * k; v.afoot = k;
+      }
+      const from = this.aim(v); v.eye = eye || from; if (eye) v.focus = eye.map((e, i) => e + v.forward[i] * v.distance); return v;
+    }
+    aim(v) {
       const h = v.heading / Deg, t = v.tilt / Deg, sh = Math.sin(h), ch = Math.cos(h), st = Math.sin(t), ct = Math.cos(t);
       v.forward = [sh * ct, -st, ch * ct]; v.right = [ch, 0, -sh]; v.up = [sh * st, ct, ch * st];
-      v.eye = v.focus.map((f, i) => f - v.forward[i] * v.distance); return v;
+      return v.focus.map((f, i) => f - v.forward[i] * v.distance);
     }
     // ---- past the edge of the chart ----
     beyond(s) { const x = Math.abs(s[0] - this.c.w / 2) - this.c.w / 2, y = Math.abs(s[1] - this.c.h / 2) - this.c.h / 2; return Math.hypot(Math.max(x, 0), Math.max(y, 0)) + Math.min(0, Math.max(x, y)); }
@@ -50,5 +58,5 @@
     place(v, p, height) { return [p[0], height * (1 - v.flat), p[1] + this.c.shear * v.lift * height * v.flat]; }
     project(v, p) { const d = p.map((q, i) => q - v.eye[i]), z = dot(d, v.forward), t = Math.tan(v.fov / 2 / Deg); return [dot(d, v.right) / (z * t * v.aspect), dot(d, v.up) / (z * t), z]; }
   }
-  Zoom.HomewardSeconds = 9; root.Zoom = Zoom; if (typeof module !== 'undefined') module.exports = Zoom;
+  Zoom.HomewardSeconds = 9; Zoom.Street = Street; root.Zoom = Zoom; if (typeof module !== 'undefined') module.exports = Zoom;
 })(typeof window !== 'undefined' ? window : globalThis);

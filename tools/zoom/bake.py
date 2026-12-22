@@ -55,8 +55,8 @@ class Ribbons:
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('sample'); ap.add_argument('--seed', default='old-town'); ap.add_argument('--places', default=None)
-    a = ap.parse_args(); src = os.path.join(HERE, 'bake'); out = os.path.join(HERE, 'data'); os.makedirs(out, exist_ok=True)
+    ap = argparse.ArgumentParser(); ap.add_argument('sample'); ap.add_argument('--seed', default='old-town'); ap.add_argument('--places', default=None); ap.add_argument('--bake', default=os.path.join(HERE, 'bake'), help='what `Tekton.Cli zoom` wrote'); ap.add_argument('--out', default=os.path.join(HERE, 'data'))
+    a = ap.parse_args(); src, out = a.bake, a.out; os.makedirs(out, exist_ok=True)
     c = chart.Chart(a.seed, a.sample, json.load(open(a.places)) if a.places else None, land=src); c.generate(); L = c.land; hx, hy = c.home; k = c.home_r / L.r
     px = lambda p: np.stack([hx + (p[:, 0] - L.mid[0]) * k, hy - (p[:, 1] - L.mid[1]) * k], 1)
     home, sheet = Ribbons(), Ribbons()

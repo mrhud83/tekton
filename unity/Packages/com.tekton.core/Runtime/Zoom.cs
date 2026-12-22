@@ -31,6 +31,7 @@ namespace Tekton
         public double Flat;                        // how far the drawn ground has settled onto the sheet
         public double Lift;                        // how tall the drawn mountains stand, 1 is true
         public double Told;                        // how far the rest of the chart has been written, outward from home
+        public double Afoot;                       // 0 in the air, 1 standing in the street
 
         /// Screen place of a point: -1..1 across and up. Z is the distance along the view.
         public V3 Project(V3 p)
@@ -45,6 +46,9 @@ namespace Tekton
             return new V2(Eye.X + d.X * k, Eye.Z + d.Z * k);
         }
     }
+
+    /// Someone standing in the street: their eye, which way they look (degrees, from north toward east, and down from level) and how wide.
+    public struct Walker { public V3 Eye; public double Heading, Tilt, Fov; }
 
     public sealed class Zoom
     {
@@ -67,7 +71,10 @@ namespace Tekton
         public const double InkFrom = 0.40, InkTo = 1.9;
 
         /// How much further round a pinch goes: spreading the fingers by `ratio` moves the ground by the same ratio at every height.
-        public double Pinch(double z, double ratio) => Math.Max(0, Math.Min(1, z - Math.Log(ratio) / Math.Log(across1 / across0)));
+        /// `least` is Street where there is a street to land in.
+        public double Pinch(double z, double ratio, double least = 0) => Math.Max(least, Math.Min(1, z - Math.Log(ratio) / Math.Log(across1 / across0)));
+        /// Below 0 the view leaves the outdoor camera and comes down to a pair of eyes in the street; here it has arrived.
+        public const double Street = -0.2;
         /// The zoom value at which this many metres lie across the screen's shorter side.
         public double ZFor(double across) => Math.Log(across / across0) / Math.Log(across1 / across0);
 
@@ -75,7 +82,8 @@ namespace Tekton
         static double Ease(double a, double b, double across) { double t = Math.Max(0, Math.Min(1, Math.Log(across / a) / Math.Log(b / a))); return t * t * t * (t * (t * 6 - 15) + 10); }
 
         /// pan: how far the chart has been dragged, in plan metres. It counts only on the chart and is let go on the way down.
-        public ZoomView At(double z, V2 pan = default)
+        /// who: where to land, for z below 0.
+        public ZoomView At(double z, V2 pan = default, Walker? who = null)
         {
             double A = across0 * Math.Pow(across1 / across0, z), inkTo = island * InkTo, end = Math.Max(across1, inkTo * 1.5); var v = new ZoomView { Z = z, Across = A, Aspect = Aspect };
             v.Drawn = Ease(island * InkFrom, inkTo, A);
@@ -95,9 +103,20 @@ namespace Tekton
             var look = new V2(look0.X, look0.Z); var at = look + (Chart.Mid - look) * Ease(3000, 30000, A) + (rest + pan - Chart.Mid) * Ease(inkTo * 0.8, end, A);
             v.Focus = V3.Plan(at, look0.Y * (1 - Ease(100, 6000, A)));
             v.Distance = A / small / (2 * Math.Tan(v.Fov / 2 / Deg));
+            V3 eye = default; if (z < 0 && who is Walker w)
+            {
+                double u = Math.Min(1, z / Street), k = u * u * u * (u * (u * 6 - 15) + 10), way = (w.Heading - v.Heading) % 360; if (way > 180) way -= 360; if (way < -180) way += 360;
+                eye = Aim(ref v); eye = eye + (w.Eye - eye) * k; v.Heading += way * k; v.Tilt += (w.Tilt - v.Tilt) * k; v.Fov += (w.Fov - v.Fov) * k; v.Afoot = k;
+            }
+            var from = Aim(ref v); if (v.Afoot > 0) { v.Eye = eye; v.Focus = eye + v.Forward * v.Distance; } else v.Eye = from;
+            return v;
+        }
+        /// The three directions of a view, from its heading and tilt; gives back the eye that looks at its focus.
+        static V3 Aim(ref ZoomView v)
+        {
             double h = v.Heading / Deg, t = v.Tilt / Deg, sh = Math.Sin(h), ch = Math.Cos(h), st = Math.Sin(t), ct = Math.Cos(t);
             v.Forward = new V3(sh * ct, -st, ch * ct); v.Right = new V3(ch, 0, -sh); v.Up = new V3(sh * st, ct, ch * st);
-            v.Eye = v.Focus - v.Forward * v.Distance; return v;
+            return v.Focus - v.Forward * v.Distance;
         }
 
         // ---- past the edge of the chart ----
