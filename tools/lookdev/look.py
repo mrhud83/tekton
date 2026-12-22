@@ -213,6 +213,14 @@ def wall(mat):
     ck = g.math("MULTIPLY", (crack, 0), 0.4)
     lime = g.mix((ck, 0), (lime, "Result"), (0.45, 0.4, 0.34, 1), blend="MULTIPLY")
 
+    # round every loss the render is thin: discoloured, flaking to its undercoat in a feathered zone
+    halo = _ramp(g, (w, "Red"), 0.03, 0.2)
+    hd = g.math("MULTIPLY", (halo, "Result"), 0.4)
+    lime = g.mix((hd, 0), (lime, "Result"), (0.84, 0.74, 0.6, 1), blend="MULTIPLY")
+    hf_n = g.world_noise(11.0, 6.0); hthr = g.math("MULTIPLY", (halo, "Result"), -0.34); hthr2 = g.math("ADD", (hthr, 0), 0.82)
+    hflake = g.math("GREATER_THAN", (hf_n, "Fac"), (hthr2, 0)); hfl2 = g.math("MULTIPLY", (hflake, 0), 0.75)
+    lime = g.mix((hfl2, 0), (lime, "Result"), (lin(170), lin(146), lin(112), 1))
+
     # ---- mortar bed: earthy lime mud, pitted
     grit = g.world_noise(23.0, 4.0)
     bed = g.mix((grit, "Fac"), (lin(118), lin(102), lin(82), 1), (lin(160), lin(142), lin(116), 1))
@@ -266,7 +274,8 @@ def wall(mat):
     pvar = _ramp(g, (mid, "Fac"), 0.3, 0.7); pv2 = g.math("MULTIPLY", (pvar, 0), 0.75); pv3 = g.math("ADD", (pv2, 0), 0.15); g.link(pv3, 0, b1b, "Strength")
     b2a = g.node("ShaderNodeBump", in_Strength=0.4, in_Distance=0.015); g.link(drag, "Fac", b2a, "Height"); g.link(b1b, 0, b2a, "Normal")
     relief0 = g.math("SUBTRACT", (skim, "Result"), (crack, 0)); relief1 = g.math("ADD", (relief0, 0), (flake, "Result"))
-    sc3 = g.math("MULTIPLY", (scar, "Result"), 3.0); relief = g.math("SUBTRACT", (relief1, 0), (sc3, 0))
+    sc3 = g.math("MULTIPLY", (scar, "Result"), 3.0); relief2 = g.math("SUBTRACT", (relief1, 0), (sc3, 0))
+    hf3 = g.math("MULTIPLY", (hflake, 0), 2.0); relief = g.math("SUBTRACT", (relief2, 0), (hf3, 0))
     b2 = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.004, invert=True); g.link(relief, 0, b2, "Height"); g.link(b2a, 0, b2, "Normal")
     rock_n = g.image(SRC["masonry"], "nor_gl", uv_st, data=True); rnm = g.normal_map(rock_n, 1.4)
     b3 = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=0.01); g.link(grit, "Fac", b3, "Height"); g.link(rnm, 0, b3, "Normal")
@@ -304,6 +313,23 @@ def timber(mat, key="timber", scale=1.5):
     n = g.image(SRC[key], "nor_gl", uv, data=True); nm = g.normal_map(n, 1.6)
     b = g.node("ShaderNodeBump", in_Strength=0.6, in_Distance=0.012); g.link(grain, "Fac", b, "Height"); g.link(nm, 0, b, "Normal")
     g.link(b, 0, g.bsdf, "Normal")
+
+def roof(mat):
+    """Packed-earth roof: the cracked mud scan, re-laid in patches of newer and older mud (weight R),
+    darker damp and wind-blown dust along the parapets (weight G), drain stains."""
+    g = simple_scan(mat, "roof", 4.0, 0.92, 0.7, macro_amt=0.1)
+    src = g.bsdf.inputs["Base Color"].links[0].from_socket; w = _weights(g)
+    def over(fac, col, blend="MIX"):
+        nonlocal src
+        m = g.node("ShaderNodeMix", data_type="RGBA", blend_type=blend); g.link(fac[0], fac[1], m, "Factor"); g.l.new(src, m.inputs["A"]); m.inputs["B"].default_value = col
+        src = m.outputs["Result"]
+    edge_n = g.world_noise(2.5, 4.0)
+    pa = g.math("ADD", (w, "Red"), g_out(g.math("MULTIPLY", (edge_n, "Fac"), 0.25)))
+    new = _ramp(g, (pa, 0), 0.68, 0.71); over((g.math("MULTIPLY", (new, "Result"), 0.5), 0), (lin(196), lin(180), lin(152), 1))
+    old = _ramp(g, (pa, 0), 0.42, 0.39); over((g.math("MULTIPLY", (old, "Result"), 0.35), 0), (0.78, 0.7, 0.6, 1), "MULTIPLY")
+    damp = g.math("MULTIPLY", (w, "Green"), (edge_n, "Fac")); over((_ramp(g, (damp, 0), 0.15, 0.6), "Result"), (0.74, 0.68, 0.6, 1), "MULTIPLY")
+    st = g.world_noise(0.9, 5.0); over((g.math("MULTIPLY", (_ramp(g, (st, "Fac"), 0.55, 0.75), "Result"), 0.4), 0), (0.7, 0.62, 0.52, 1), "MULTIPLY")
+    g.l.new(src, g.bsdf.inputs["Base Color"])
 
 def stone(mat):
     """Steps, slabs and copings: the rock scan with the ground's dust in its lower faces."""
@@ -664,7 +690,7 @@ def apply(objs, far, paint=0.0):
         return mats[name]
     table = {
         "wall": lambda m: wall(m),
-        "roof": lambda m: simple_scan(m, "roof", 4.0, 0.92, 0.6),
+        "roof": lambda m: roof(m),
         "timber": lambda m: timber(m),
         "door": lambda m: simple_scan(m, "door", 1.6, 0.8, 1.0, rot=1.5708),
         "stone": lambda m: stone(m),
