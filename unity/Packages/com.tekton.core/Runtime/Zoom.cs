@@ -69,14 +69,18 @@ namespace Tekton
             Chart = chart; Aspect = aspect; eye0 = eye; look0 = look; fov0 = fov; small = Math.Min(1, aspect);
             var d = look - eye; tilt0 = Math.Atan2(-d.Y, Math.Sqrt(d.X * d.X + d.Z * d.Z)) * Deg; heading0 = Math.Atan2(d.X, d.Z) * Deg;
             across0 = 2 * d.Len * Math.Tan(fov / 2 / Deg) * small; island = 2 * chart.R;
-            // furthest out the sheet just fills the screen; a tall screen shows a tall piece of it with home inside, and the rest by dragging
-            double tall = Math.Min(chart.H, chart.W / aspect) * 0.985, wide = tall * aspect; across1 = tall * chart.Metres * small;
-            rest = chart.ToPlan(new V2(Math.Max(wide / 2, Math.Min(chart.W - wide / 2, aspect < 1 ? chart.Home.X : chart.W / 2)), chart.H / 2));
+            // furthest out: a wide screen shows the whole sheet; a tall one the title, whole and centred at the top, and all the height of the map under it
+            bool up = aspect < 1; double tall = up ? Math.Max(chart.H, TitleWide * 1.08 / aspect) : Math.Max(chart.H, chart.W / aspect) * 1.04, wide = tall * aspect; across1 = tall * chart.Metres * small;
+            rest = chart.ToPlan(up ? new V2(wide < chart.W ? Math.Max(wide / 2, Math.Min(chart.W - wide / 2, TitleX)) : chart.W / 2, tall / 2 - (tall - chart.H) * 0.8) : new V2(chart.W / 2, chart.H / 2));
         }
 
         const double Deg = 180 / Math.PI;
         /// Where the change begins and ends, in island widths across the screen's shorter side.
         public const double InkFrom = 0.40, InkTo = 1.9;
+        /// By this many island widths across, the view looks straight down.
+        public const double Flat = 0.7;
+        /// The title on the sheet: its middle and how wide it is, in sheet px.
+        public const double TitleX = 887, TitleWide = 700;
 
         /// How much further round a pinch goes: spreading the fingers by `ratio` moves the ground by the same ratio at every height.
         /// `least` is Street where there is a street to land in.
@@ -102,12 +106,11 @@ namespace Tekton
 
             // the lens narrows as it climbs, so the island stands as a pen draws it, without near and far
             v.Fov = fov0 + (24 - fov0) * Ease(1200, 13000, A);
-            // the tilt settles on the one the island is drawn from, holds through the change, and only a flat sheet is turned to face us
-            double hold = Math.Atan(1 / Chart.Shear) * Deg;
-            v.Tilt = tilt0 + (hold - tilt0) * Ease(100, 5000, A) + (90 - hold) * sheet;
-            v.Heading = 0;      // north, at every height: the view never turns by itself, only a hand turns it
+            // it looks straight down before the island fills the screen, and nothing leans after
+            v.Tilt = tilt0 + (90 - tilt0) * Ease(100, island * Flat, A);
+            v.Heading = 0;      // north, at every height: the view never turns by itself, only a hand turns it, and the sheet at the very top lies straight again
 
-            double hand = Hand(A), sheetward = Sheetward(A); v.Heading += free.Turn; v.Tilt = Math.Max(Math.Min(v.Tilt, Lowest), Math.Min(Math.Max(v.Tilt, Highest), v.Tilt + free.Lean * hand));
+            double hand = Hand(A), sheetward = Sheetward(A); v.Heading += (((free.Turn % 360) + 540) % 360 - 180) * (1 - sheetward); v.Tilt = Math.Max(Math.Min(v.Tilt, Lowest), Math.Min(Math.Max(v.Tilt, Highest), v.Tilt + free.Lean * hand));
 
             var look = new V2(look0.X, look0.Z); var at = look + (rest + pan - look) * sheetward + free.Pan * (1 - sheetward);      // straight up over the place below; only at the very top does the sheet draw the view to its own middle
             v.Focus = V3.Plan(at, look0.Y * (1 - Ease(100, 6000, A)) + free.Rise * hand);
@@ -132,7 +135,7 @@ namespace Tekton
         /// How flat and how steep a hand may tip the view, degrees down from level; and the opening view, metres back from home.
         public const double Lowest = 12, Highest = 86, Opening = 2300, OpeningTilt = 13;
         /// How much of a turn or a tip still counts: all of it over the island, none once the pen has begun to settle the ground onto the sheet.
-        public double Hand(double across) => 1 - Ease(6000, island * InkFrom * 2, across);
+        public double Hand(double across) => 1 - Ease(6000, island * Flat, across);
         double Sheetward(double across) { double inkTo = island * InkTo; return Ease(inkTo * 0.8, Math.Max(across1, inkTo * 1.5), across); }
 
         /// Slide the ground by this many metres at zoom z: shared between the sky's pan and the chart's so the whole of it is seen.

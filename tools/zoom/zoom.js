@@ -2,7 +2,7 @@
 // `node tools/zoom/table.js` writes the values ZoomTests compares.
 (function (root) {
   'use strict';
-  const Deg = 180 / Math.PI, InkFrom = 0.40, InkTo = 1.9, LostFrom = 60, LostAt = 360, OverHome = 620, Street = -0.2, Lowest = 12, Highest = 86, Opening = 2300, OpeningTilt = 13, Bold = 1.3;
+  const Deg = 180 / Math.PI, InkFrom = 0.40, InkTo = 1.9, LostFrom = 60, LostAt = 360, OverHome = 620, Street = -0.2, Lowest = 12, Highest = 86, Opening = 2300, OpeningTilt = 13, Bold = 1.3, Flat = 0.7, Title = [887, 700];
   const clamp = (a, b, x) => Math.max(a, Math.min(b, x));
   const ease = (a, b, A) => { const t = clamp(0, 1, Math.log(A / a) / Math.log(b / a)); return t * t * t * (t * (t * 6 - 15) + 10); };
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -14,8 +14,9 @@
       const d = [look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]];
       this.tilt0 = Math.atan2(-d[1], Math.hypot(d[0], d[2])) * Deg; this.heading0 = Math.atan2(d[0], d[2]) * Deg;
       this.a0 = 2 * Math.hypot(...d) * Math.tan(fov / 2 / Deg) * this.small; this.island = 2 * chart.r;
-      const tall = Math.min(chart.h, chart.w / aspect) * 0.985, wide = tall * aspect; this.a1 = tall * this.metres * this.small;
-      this.rest = this.toPlan([clamp(wide / 2, chart.w - wide / 2, aspect < 1 ? chart.home[0] : chart.w / 2), chart.h / 2]);
+      // furthest out: a wide screen shows the whole sheet; a tall one the title, whole and centred at the top, and all the height of the map under it
+      const up = aspect < 1, tall = up ? Math.max(chart.h, Title[1] * 1.08 / aspect) : Math.max(chart.h, chart.w / aspect) * 1.04, wide = tall * aspect; this.a1 = tall * this.metres * this.small;
+      this.rest = this.toPlan(up ? [wide < chart.w ? clamp(wide / 2, chart.w - wide / 2, Title[0]) : chart.w / 2, tall / 2 - (tall - chart.h) * 0.8] : [chart.w / 2, chart.h / 2]);
     }
     toSheet(p) { return [this.c.home[0] + (p[0] - this.c.mid[0]) / this.metres, this.c.home[1] - (p[1] - this.c.mid[1]) / this.metres]; }
     toPlan(s) { return [this.c.mid[0] + (s[0] - this.c.home[0]) * this.metres, this.c.mid[1] - (s[1] - this.c.home[1]) * this.metres]; }
@@ -29,10 +30,10 @@
       const sheet = ease(inkTo, end, A); v.sheet = sheet; v.lift = 1 + (this.c.lift - 1) * sheet;
       v.told = clamp(0, 1, Math.log(A / (this.island * 0.95)) / Math.log(end * 0.94 / (this.island * 0.95)));
       v.fov = this.fov0 + (24 - this.fov0) * ease(1200, 13000, A);
-      const hold = Math.atan(1 / this.c.shear) * Deg; v.tilt = this.tilt0 + (hold - this.tilt0) * ease(100, 5000, A) + (90 - hold) * sheet;
-      v.heading = 0;      // north, at every height: the view never turns by itself, only a hand turns it
+      v.tilt = this.tilt0 + (90 - this.tilt0) * ease(100, this.island * Flat, A);      // straight down before the island fills the screen, and nothing leans after
+      v.heading = 0;      // north, at every height: the view never turns by itself, only a hand turns it, and the sheet at the very top lies straight again
       const k2 = this.sheetward(A), l = this.look, hand = this.hand(A);
-      if (free) { v.heading += free.turn; v.tilt = Math.max(Math.min(v.tilt, Lowest), Math.min(Math.max(v.tilt, Highest), v.tilt + free.lean * hand)); }
+      if (free) { v.heading += ((free.turn % 360 + 540) % 360 - 180) * (1 - k2); v.tilt = Math.max(Math.min(v.tilt, Lowest), Math.min(Math.max(v.tilt, Highest), v.tilt + free.lean * hand)); }
       v.focus = [l[0] + (this.rest[0] - l[0]) * k2, l[1] * (1 - ease(100, 6000, A)), l[2] + (this.rest[1] - l[2]) * k2];      // straight up over the place below; only at the very top does the sheet draw the view to its own middle
       if (pan) { v.focus[0] += pan[0] * k2; v.focus[2] += pan[1] * k2; }   // a drag on the chart, let go again on the way home
       if (free) { v.focus[0] += free.pan[0] * (1 - k2); v.focus[2] += free.pan[1] * (1 - k2); v.focus[1] += free.rise * hand; }
@@ -49,7 +50,7 @@
       return v.focus.map((f, i) => f - v.forward[i] * v.distance);
     }
     // ---- a hand on the map ----
-    hand(across) { return 1 - ease(6000, this.island * InkFrom * 2, across); }
+    hand(across) { return 1 - ease(6000, this.island * Flat, across); }
     sheetward(across) { const inkTo = this.island * InkTo; return ease(inkTo * 0.8, Math.max(this.a1, inkTo * 1.5), across); }
     slide(z, pan, free, by) {
       const k = this.sheetward(this.a0 * Math.pow(this.a1 / this.a0, z)), all = k * k + (1 - k) * (1 - k), g = (1 - k) / all;

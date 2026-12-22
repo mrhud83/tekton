@@ -23,7 +23,7 @@
   const program = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); }
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u }; };
   const S = window.SHADERS, P = { land: program(S.landV, S.landF), sea: program(S.seaV, S.seaF), roof: program(S.roofV, S.roofF), cloud: program(S.cloudV, S.cloudF), ink: program(S.inkV, S.inkF) };
-  const units = {}; let unit = 0; const claim = (name, t, size) => { units[name] = { t, i: unit++ }; bytes += size; gl.activeTexture(gl.TEXTURE0 + units[name].i); };
+  const units = {}; let unit = 0; const claim = (name, t, size) => { units[name] = { t, i: units[name] ? units[name].i : unit++ }; bytes += size; gl.activeTexture(gl.TEXTURE0 + units[name].i); };
   const texture = (name, w, h, data, { fmt = [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], mip = true, wrap = gl.CLAMP_TO_EDGE, near = false, mem } = {}) => {
     const t = gl.createTexture(); claim(name, t, (w || 0) * (h || 0) * (mem || (fmt[2] === gl.FLOAT ? 4 : fmt[1] === gl.RED ? 1 : 4)) * (mip && !near ? 1.34 : 1)); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     if (data instanceof ImageBitmap || data instanceof HTMLCanvasElement) gl.texImage2D(gl.TEXTURE_2D, 0, ...fmt, data); else gl.texImage2D(gl.TEXTURE_2D, 0, fmt[0], w, h, 0, fmt[1], fmt[2], data);
@@ -79,6 +79,8 @@
     for (let i = 0; i < n; i++) { for (const s of [0, 1]) { const k = i * 2 + s; mid[k * 2] = a.x[i]; mid[k * 2 + 1] = a.y[i]; half[k * 2] = a.dx[i] / 24; half[k * 2 + 1] = a.dy[i] / 24; A[k * 4] = a.h[i] / 10; A[k * 4 + 1] = a.gy[i] / 60; A[k * 4 + 2] = a.birth[i] / 255; A[k * 4 + 3] = a.lod[i] / 20; B2[k * 2] = a.ink[i]; B2[k * 2 + 1] = s * 2 - 1; } if (i + 1 < n && !a.start[i + 1]) { const k = i * 2; ix.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); links++; } }
     const m = attrs([[mid, 2], [half, 2], [A, 4], [B2, 2]], ix.length), b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(ix), gl.STATIC_DRAW); m.scale = d.span / 32767; m.tris = links * 2; return m;
   };
+  // until the street's surfaces are in, their slots hold a blank of the right kind: without it the houses are not drawn at all
+  for (const name of ['uSurf', 'uFace']) { const t = gl.createTexture(); claim(name, t, 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 1); }
   const street = window.STREET(gl, { program, texture, attrs, claim, units, S, meta, where: WHERE, houses });
   const inkHome = await strokes(CH.home), inkSheet = await strokes(CH.sheet); gl.bindVertexArray(null);
 
@@ -138,7 +140,7 @@
 
   // ---------- hands ----------
   fit(); new ResizeObserver(fit).observe(canvas); const peak = street ? [street.NEAR.peak[0], street.NEAR.peak[2]] : meta.vent, l0 = () => zoom.look;
-  const opening = () => zoom.open(Math.atan2(peak[0] - l0()[0], peak[1] - l0()[2]) * 180 / Math.PI);
+  const opening = () => zoom.open(0);      // north, as the chart lies, so the climb from it never turns
   const hands = window.HANDS({ canvas, G, sample, meta, street, view: see, zoom: () => zoom, open: opening, mark: () => over && over.mark, lens: () => see(hands.z, hands.pan, hands.free).fov });
   over = window.OVER({ gl, program, canvas, meta, street, zoom: () => zoom, high: hands.high });
   if (street) staff = window.STAFF({ gl, program, S, street, high: hands.high, indoors: hands.indoors });

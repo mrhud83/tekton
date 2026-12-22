@@ -34,7 +34,7 @@ window.HANDS = o => {
   const least = me.least = () => street && street.ready && Math.hypot(focus()[0] - near.door[0], focus()[1] - near.door[1]) < NEARBY ? Zoom.Street : Math.max(0, zoom().zFor(38));
   const stop = () => { if (flight || back) me.want = me.z; flight = back = glide = null; spin = [0, 0]; clearTimeout(waiting); };
   const fly = me.fly = (z, free) => { stop(); grip = null; const a = { ...me.free, pan: [...me.free.pan] }; flight = { z0: me.z, a, z1: z, b: free, t: 0, pan: [...me.pan], T: zoom().seconds(me.z, a, z, free) }; };
-  const stood = () => { const w = street.walker, l = look(); return { pan: [w.at[0] - l[0], w.at[1] - l[2]], turn: w.heading - zoom().heading0, lean: 0, rise: street.ground(...w.at) - street.ground(l[0], l[2]) }; };
+  const stood = () => { const w = street.walker, l = look(); return { pan: [w.at[0] - l[0], w.at[1] - l[2]], turn: w.heading, lean: 0, rise: street.ground(...w.at) - street.ground(l[0], l[2]) }; };
   /// Come down and stand in the open nearest a place; without one, where the way down was laid out by the door.
   me.comeDown = p => { if (!street || !street.ready) return false; if (p) street.put(street.spot(p[0], p[1], v().heading)); else street.put(near.stand); down = true; fly(Zoom.Street, stood()); return true; };
   me.home = () => { if (me.z > .86) { stop(); me.free = open().free; back = { z: me.z, pan: [...me.pan], t: 0 }; } else { const h = open(); fly(h.z, h.free); } };

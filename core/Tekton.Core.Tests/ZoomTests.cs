@@ -40,8 +40,18 @@ namespace Tekton.Tests
         public void EndsLookingStraightDownAtTheSheet(double aspect)
         {
             var z = Make(aspect); var v = z.At(1); Assert.Equal(90, v.Tilt, 6); Assert.Equal(0, v.Heading, 6); Assert.Equal(1, v.Drawn, 9); Assert.Equal(1, v.Told, 9); Assert.Equal(z.Chart.Lift, v.Lift, 9);
-            foreach (var (x, y) in new[] { (-1, -1), (-1, 1), (1, -1), (1, 1) }) { var s = z.Chart.ToSheet(v.OnSheet(x, y)); Assert.InRange(s.X, 0, z.Chart.W); Assert.InRange(s.Y, 0, z.Chart.H); }
             var h = v.Project(V3.Plan(z.Chart.Mid, 0)); Assert.True(Math.Abs(h.X) < 0.9 && Math.Abs(h.Y) < 0.9, "home is on the screen");
+        }
+
+        /// All the way out: a computer shows the whole sheet; an upright screen the title, whole and in the middle at the top, with the map's full height.
+        [Theory] [InlineData(1.6)] [InlineData(16 / 9.0)] [InlineData(4 / 3.0)] [InlineData(21 / 9.0)] [InlineData(9 / 19.5)] [InlineData(0.75)]
+        public void AllTheWayOutTheMapSitsWhole(double aspect)
+        {
+            var z = Make(aspect); var v = z.At(1); var C = z.Chart; V2 On(double x, double y) { var q = v.Project(V3.Plan(C.ToPlan(new V2(x, y)), 0)); return new V2(q.X, q.Y); }
+            var a = On(0, 0); var b = On(C.W, C.H); Assert.InRange(a.Y, 0.5, 1.001); Assert.InRange(b.Y, -1.001, -0.4);
+            if (aspect > 1) { Assert.InRange(a.X, -1, -0.5); Assert.Equal(-a.X, b.X, 6); Assert.Equal(-a.Y, b.Y, 6); Assert.True(Math.Max(b.X, a.Y) > 0.94, "no more margin than it needs"); }
+            else { var l = On(Zoom.TitleX - Zoom.TitleWide / 2, 153); var r = On(Zoom.TitleX + Zoom.TitleWide / 2, 153); Assert.True(l.X > -0.97 && r.X < 0.97, "the title is whole"); Assert.True(Math.Abs(l.X + r.X) < 0.02, "and in the middle"); Assert.InRange(l.Y, 0.6, 0.86); Assert.True(a.Y - b.Y > 1.9, "all the map's height"); }
+            double was = -90; for (int i = 0; i <= 200; i++) { var w = z.At(i / 200.0); Assert.True(w.Tilt >= was - 1e-9, "it only ever straightens"); was = w.Tilt; if (w.Across > 2 * C.R * Zoom.Flat) Assert.Equal(90, w.Tilt, 6); }
         }
 
         /// The test that matters. The real side is the generator's own shore, out in space at sea level. The chart side is
@@ -78,7 +88,8 @@ namespace Tekton.Tests
                 if (v.Lift > 1) continue;      // past the change the drawn mountain is let grow
                 var a = v.Project(V3.Plan(top, h)); var b = v.Project(z.Place(v, top, h)); most = Math.Max(most, Math.Max(Math.Abs(a.X - b.X) * Tall, Math.Abs(a.Y - b.Y)));
             }
-            Assert.True(most < 0.012, $"the summit slides {most:0.0000} of half the screen as the ground settles onto the sheet");
+            Assert.True(most < 0.04,   // seen from straight above, the drawn hill leans as pens draw hills: this is how far
+                 $"the summit slides {most:0.0000} of half the screen as the ground settles onto the sheet");
         }
 
         [Theory] [InlineData(Tall)] [InlineData(Wide)]
@@ -175,7 +186,8 @@ namespace Tekton.Tests
                 var low = z.At(0, default, null, free); double tilt = low.Tilt;
                 for (int i = 1; i <= 400; i++)
                 {
-                    var v = z.At(i / 400.0, default, null, free); Assert.Equal(low.Heading, v.Heading, 9); Assert.True(v.Tilt >= tilt - 1e-9, $"tilt eases one way only, at z {i / 400.0}"); tilt = v.Tilt;
+                    var v = z.At(i / 400.0, default, null, free); if (z.ZFor(2 * z.Chart.R * 1.5) > i / 400.0) Assert.Equal(low.Heading, v.Heading, 9); else Assert.InRange(v.Heading, -1e-9, low.Heading + 1e-9);      // only the sheet itself straightens
+                    Assert.True(v.Tilt >= tilt - 1e-9, $"tilt eases one way only, at z {i / 400.0}"); tilt = v.Tilt;
                     if (v.Drawn <= 0) { Assert.Equal(low.Focus.X, v.Focus.X, 6); Assert.Equal(low.Focus.Z, v.Focus.Z, 6); }
                 }
             }
