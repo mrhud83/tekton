@@ -1,0 +1,897 @@
+#!/usr/bin/env python3
+"""The Great Chart: a hand-inked chart of the whole archipelago, grown from a seed.
+
+    python3 tools/chart/chart.py samples/old-town --seed old-town --out out/chart
+
+Writes <out>.png and <out>.svg. Needs only numpy and Pillow. Everything drawn here is our own:
+coastlines come from noise, names from the small language in names.py, letters from letters.py.
+See docs/CHART.md.
+"""
+import argparse, base64, glob, hashlib, io, json, math, os, sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import letters, names
+
+W, H, G = 2400, 1560, 2            # chart size in px; field grid step
+SS = 2                             # ink supersampling for the PNG
+NIB = math.radians(-38)            # the angle the reed is held at
+INK = {'sepia': (58, 40, 24), 'blue': (72, 104, 116), 'rust': (128, 52, 30), 'faint': (110, 86, 58)}
+VELLUM = (233, 218, 184)
+WIND = math.radians(22)            # woods lean this far from upright, away from the prevailing wind
+
+
+def seeded(seed, tag=''):
+    h = hashlib.sha256((str(seed) + '/' + tag).encode()).digest()
+    return np.random.RandomState(int.from_bytes(h[:4], 'little'))
+
+
+def fbm(rng, shape, cell, octaves=4, gain=0.5):
+    """Smooth noise in 0..1: random grids, scaled up bicubic, summed."""
+    h, w = shape
+    out = np.zeros(shape, np.float32); amp = 1.0; tot = 0.0
+    for _ in range(octaves):
+        gh, gw = max(2, int(h / cell) + 2), max(2, int(w / cell) + 2)
+        g = Image.fromarray(rng.rand(gh, gw).astype(np.float32))
+        out += amp * np.asarray(g.resize((w, h), Image.BICUBIC)); tot += amp
+        amp *= gain; cell = max(1.5, cell / 2)
+    return np.clip(out / tot, 0, 1)
+
+
+def blur(a, r):
+    """Gaussian blur of a float grid (Pillow will not blur float images)."""
+    a = np.asarray(a, np.float32); n = max(1, int(math.ceil(r * 2.6)))
+    k = np.exp(-0.5 * (np.arange(-n, n + 1) / r) ** 2).astype(np.float32); k /= k.sum()
+    for ax in (0, 1):
+        pad = [(n, n) if i == ax else (0, 0) for i in (0, 1)]
+        b = np.pad(a, pad, mode='edge'); out = np.zeros_like(a); L = a.shape[ax]
+        for i, w in enumerate(k):
+            out += w * (b[i:i + L, :] if ax == 0 else b[:, i:i + L])
+        a = out
+    return a
+
+
+def samp(a, x, y):
+    """Bilinear sample of a grid by chart px."""
+    gx = min(max(x / G, 0), a.shape[1] - 1.001); gy = min(max(y / G, 0), a.shape[0] - 1.001)
+    i, j = int(gy), int(gx); fy, fx = gy - i, gx - j
+    return (a[i, j] * (1 - fx) + a[i, j + 1] * fx) * (1 - fy) + (a[i + 1, j] * (1 - fx) + a[i + 1, j + 1] * fx) * fy
+
+
+def contours(v, t):
+    """Marching squares. Returns chains of (x, y) in grid units; closed ones repeat their first point."""
+    b = v > t
+    hx = b[:, :-1] != b[:, 1:]; vx = b[:-1, :] != b[1:, :]
+    h, w = v.shape
+    pt = {}
+    for i, j in zip(*np.nonzero(hx)):
+        a, c = v[i, j], v[i, j + 1]; pt[(0, i, j)] = (j + (t - a) / (c - a), float(i))
+    for i, j in zip(*np.nonzero(vx)):
+        a, c = v[i, j], v[i + 1, j]; pt[(1, i, j)] = (float(j), i + (t - a) / (c - a))
+    link = {k: [] for k in pt}
+    cells = (hx[:-1, :].astype(np.int8) + hx[1:, :] + vx[:, :-1] + vx[:, 1:]) > 0
+    for i, j in zip(*np.nonzero(cells)):
+        e = [k for k in ((0, i, j), (1, i, j + 1), (0, i + 1, j), (1, i, j)) if k in pt]
+        if len(e) == 2: pairs = [(e[0], e[1])]
+        elif len(e) == 4: pairs = [(e[0], e[1]), (e[2], e[3])] if b[i, j] else [(e[0], e[3]), (e[1], e[2])]
+        else: pairs = []
+        for p, q in pairs: link[p].append(q); link[q].append(p)
+    seen = set(); out = []
+    starts = [k for k in sorted(link) if len(link[k]) == 1] + sorted(link)
+    for s in starts:
+        if s in seen or not link[s]: continue
+        chain = [s]; seen.add(s); cur = s
+        while True:
+            nx = [n for n in link[cur] if n not in seen]
+            if not nx:
+                if len(link[cur]) == 2 and s in link[cur] and len(chain) > 2: chain.append(s)
+                break
+            cur = nx[0]; seen.add(cur); chain.append(cur)
+        if len(chain) > 3: out.append(np.array([pt[k] for k in chain], np.float32))
+    return out
+
+
+def chaikin(p, n=1, closed=False):
+    for _ in range(n):
+        q = np.roll(p, -1, 0) if closed else p[1:]
+        a = p if closed else p[:-1]
+        s = np.empty((len(a) * 2, 2), np.float32); s[0::2] = a * .75 + q * .25; s[1::2] = a * .25 + q * .75
+        p = s if closed else np.vstack([p[:1], s, p[-1:]])
+    return p
+
+
+def area(p):
+    return 0.5 * float(np.sum(p[:-1, 0] * p[1:, 1] - p[1:, 0] * p[:-1, 1]))
+
+
+class Chart:
+    def __init__(self, seed, sample):
+        self.seed = seed; self.sample = sample
+        self.items = []            # ('poly', pts, ink, alpha) in drawing order; ink 'paper' erases
+        self.boxes = []            # label boxes already taken
+        self.log = {}
+
+    # ---------- the pen ----------
+    def pen(self, pts, w=1.6, ink='sepia', a=1.0, taper=(0.3, 0.3), wob=0.5, rng=None, faded=True, step=3.0):
+        rng = rng or self.rng
+        p = np.asarray(pts, np.float32)
+        if len(p) < 2: return
+        d = np.hypot(*(p[1:] - p[:-1]).T); L = float(d.sum())
+        if L < 0.6: return
+        if faded:
+            m = p[len(p) // 2]; f = self.fade_at(m[0], m[1])
+            a *= f
+            if a < 0.1: return
+        n = max(3, int(L / step) + 1)
+        s = np.concatenate([[0], np.cumsum(d)]); u = np.linspace(0, L, n)
+        q = np.stack([np.interp(u, s, p[:, 0]), np.interp(u, s, p[:, 1])], 1)
+        tg = np.gradient(q, axis=0); tl = np.hypot(tg[:, 0], tg[:, 1]) + 1e-6
+        nr = np.stack([-tg[:, 1] / tl, tg[:, 0] / tl], 1)
+        if wob > 0:                # the hand wanders: a slow drift across the line
+            k = max(2, n // 5 + 2)
+            drift = np.interp(np.linspace(0, 1, n), np.linspace(0, 1, k), rng.randn(k)) * wob
+            q = q + nr * drift[:, None]
+        t = u / L
+        tap = np.ones(n)
+        if taper[0] > 0: tap = np.minimum(tap, 0.18 + 0.82 * np.clip(t / taper[0], 0, 1) ** 0.7)
+        if taper[1] > 0: tap = np.minimum(tap, 0.12 + 0.88 * np.clip((1 - t) / taper[1], 0, 1) ** 0.7)
+        ang = np.arctan2(tg[:, 1], tg[:, 0])
+        nib = 0.55 + 0.75 * np.abs(np.sin(ang - NIB))
+        press = 1 + 0.22 * np.interp(np.linspace(0, 1, n), np.linspace(0, 1, max(2, n // 6 + 2)), rng.randn(max(2, n // 6 + 2)))
+        hw = (0.5 * w * tap * nib * press)[:, None]
+        poly = np.vstack([q + nr * hw, (q - nr * hw)[::-1]])
+        self.items.append(('poly', poly, ink, float(min(1, a))))
+
+    def blot(self, x, y, r, ink='sepia', a=1.0, rng=None):
+        rng = rng or self.rng
+        f = self.fade_at(x, y) * a
+        if f < 0.1: return
+        th = np.linspace(0, 2 * math.pi, 7)[:-1] + rng.rand() * 6
+        rr = r * (0.7 + 0.6 * rng.rand(6))
+        self.items.append(('poly', np.stack([x + rr * np.cos(th), y + rr * np.sin(th) * 0.85], 1), ink, float(min(1, f))))
+
+    def erase(self, poly):
+        self.items.append(('poly', np.asarray(poly, np.float32), 'paper', 1.0))
+
+    def fade_at(self, x, y):
+        return float(samp(self.fade, x, y))
+
+    # ---------- lettering ----------
+    def text_width(self, s, size, track=0.0):
+        return sum((letters.ADV.get(c, 4) + 1.5 + track) for c in s.upper()) * size / 6.0
+
+    def text(self, s, x, y, size=14, ink='sepia', track=0.0, rot=0.0, bow=0.0, w=None, a=1.0, rng=None, center=True):
+        """Write s by hand. (x, y) is the middle of the baseline. bow lifts the middle, in px."""
+        rng = rng or self.rng
+        k = size / 6.0; tot = self.text_width(s, size, track)
+        cx = -tot / 2 if center else 0
+        w = w or max(1.0, size * 0.14)
+        cr, sr = math.cos(rot), math.sin(rot)
+        for ch in s.upper():
+            adv = (letters.ADV.get(ch, 4) + 1.5 + track) * k
+            if ch in letters.GLYPHS:
+                mid = (cx + adv / 2) / (tot / 2 + 1e-6) if center else 0
+                dy = -bow * (1 - mid * mid) + rng.randn() * size * 0.035
+                sc = k * (1 + rng.randn() * 0.045); tilt = rng.randn() * 0.045; slant = 0.16 + rng.randn() * 0.03
+                for st in letters.GLYPHS[ch]:
+                    p = np.array(st, np.float32)
+                    if len(p) >= 6: p = chaikin(p, 2)
+                    gx = p[:, 0] + (6 - p[:, 1]) * slant; gy = p[:, 1] - 6
+                    gx, gy = gx * math.cos(tilt) - gy * math.sin(tilt), gx * math.sin(tilt) + gy * math.cos(tilt)
+                    lx = cx + gx * sc; ly = dy + gy * sc
+                    self.pen(np.stack([x + lx * cr - ly * sr, y + lx * sr + ly * cr], 1), w, ink, a,
+                             taper=(0.12, 0.3), wob=size * 0.022, rng=rng, step=max(1.2, size * 0.16))
+            cx += adv
+
+    def label(self, s, x, y, size, sub=None, ink='sepia', track=0.5, tries=None, rng=None, force=False, a=1.0):
+        """Place a name near (x, y) where it does not sit on land or on another name."""
+        rng = rng or self.rng
+        tw = self.text_width(s, size, track); th = size * 1.3
+        if sub: tw = max(tw, self.text_width(sub, size * 0.62, 0.3)); th += size * 0.95
+        best = None
+        for dx, dy in (tries or [(0, 1), (1, 0), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)]):
+            bx = x + dx * (tw / 2 + 4 if dx else 0); by = y + dy * (th * 0.5 + 4)
+            box = (bx - tw / 2 - 6, by - th / 2 - 4, bx + tw / 2 + 6, by + th / 2 + 4)
+            if box[0] < 30 or box[1] < 30 or box[2] > W - 30 or box[3] > H - 30: continue
+            if any(box[0] < o[2] and o[0] < box[2] and box[1] < o[3] and o[1] < box[3] for o in self.boxes): continue
+            land = np.mean([samp(self.height, px, py) > 0 for px in np.linspace(box[0], box[2], 9) for py in np.linspace(box[1], box[3], 4)])
+            sc = land + 0.02 * (abs(dx) + abs(dy))
+            if best is None or sc < best[0]: best = (sc, bx, by, box)
+        if best is None or (best[0] > 0.16 and not force): return False
+        _, bx, by, box = best
+        self.boxes.append(box)
+        rot = rng.randn() * 0.02; bow = rng.randn() * size * 0.12
+        top = by - th / 2 + size * 1.05
+        self.text(s, bx, top, size, ink, track, rot, bow, rng=rng, a=a)
+        if sub: self.text(sub, bx + rng.randn() * 3, top + size * 0.98, size * 0.62, 'faint', 0.3, rot, bow * 0.5, rng=rng, a=a)
+        return True
+
+    # ---------- the sea and its lands ----------
+    def home_outline(self):
+        """The player's own map as an island: the built ground, swollen and worn into a shore."""
+        N = 256; half = 560.0      # sea room round the mapped square
+        im = Image.new('L', (N, N), 0); d = ImageDraw.Draw(im)
+        px = lambda p: ((p[0] + half) / (2 * half) * N, (half - p[1]) / (2 * half) * N)
+        for f in sorted(glob.glob(os.path.join(self.sample, 'chunks', '*.json'))):
+            c = json.load(open(f))
+            for b in c.get('buildings', []):
+                if len(b['ring']) > 2: d.polygon([px(p) for p in b['ring']], fill=255)
+            for s in c.get('streets', []):
+                d.line([px(p) for p in s['line']], fill=150, width=2)
+        m = np.asarray(im.filter(ImageFilter.GaussianBlur(11)), np.float32) / 255.0
+        m = m / np.percentile(m, 97)
+        hr = seeded(self.seed, 'homeshore')
+        yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+        wx, wy = (fbm(hr, (N, N), 44, 3) - 0.5) * 42, (fbm(hr, (N, N), 44, 3) - 0.5) * 42   # the sea has worn the square away
+        ii = np.clip(yy + wy, 0, N - 1).astype(int); jj = np.clip(xx + wx, 0, N - 1).astype(int)
+        m = m[ii, jj] * (0.8 + 0.4 * fbm(hr, (N, N), 26, 4, 0.6))
+        m = blur(m, 1.5)
+        cs = [c for c in contours(m, 0.60) if np.allclose(c[0], c[-1])]
+        c = max(cs, key=lambda c: abs(area(c)))
+        c = c - (c.max(0) + c.min(0)) / 2
+        return c / np.hypot(c[:, 0], c[:, 1]).max()      # within the unit circle, north up
+
+    def build_field(self):
+        rng = seeded(self.seed, 'lands')
+        gh, gw = H // G, W // G
+        yy, xx = np.mgrid[0:gh, 0:gw].astype(np.float32) * G
+        F = np.zeros((gh, gw), np.float32)
+        self.regions = []
+
+        def blob(x, y, rx, ry, ang, amp=1.0):
+            r = int(max(rx, ry) * 3 / G) + 2
+            i0, i1 = max(0, int(y / G) - r), min(gh, int(y / G) + r); j0, j1 = max(0, int(x / G) - r), min(gw, int(x / G) + r)
+            if i0 >= i1 or j0 >= j1: return
+            dx = xx[i0:i1, j0:j1] - x; dy = yy[i0:i1, j0:j1] - y
+            u = dx * math.cos(ang) + dy * math.sin(ang); v = -dx * math.sin(ang) + dy * math.cos(ang)
+            F[i0:i1, j0:j1] += amp * np.exp(-((u / rx) ** 2 + (v / ry) ** 2))
+
+        def arc(cx, cy, R, a0, a1, n, size, kind, jitter=0.07, big=0.5):
+            ctr = []
+            for k in range(n):
+                t = (k + 0.5 + rng.randn() * 0.22) / n
+                th = a0 + (a1 - a0) * t; rr = R * (1 + rng.randn() * jitter)
+                x, y = cx + rr * math.cos(th), cy + rr * math.sin(th)
+                s = size * (0.35 + 1.0 * math.sin(math.pi * min(1, max(0, t))) ** 1.5 * (0.5 + rng.rand())) * (1 + big * (rng.rand() < 0.2))
+                tang = th + math.pi / 2 + rng.randn() * 0.3
+                blob(x, y, s * (1.2 + rng.rand()), s * (0.5 + 0.4 * rng.rand()), tang, 0.95 + 0.4 * rng.rand())
+                for _ in range(rng.randint(0, 4)):          # skerries off the main isle
+                    o = rng.randn(2) * s * 1.7
+                    blob(x + o[0], y + o[1], s * 0.22 * (0.6 + rng.rand()), s * 0.16 * (0.6 + rng.rand()), rng.rand() * 3, 0.9)
+                ctr.append((x, y))
+            m = ctr[len(ctr) // 2]
+            self.regions.append({'kind': kind, 'x': float(np.mean([c[0] for c in ctr])), 'y': float(np.mean([c[1] for c in ctr])), 'mid': m, 'r': R})
+
+        def cluster(cx, cy, spread, n, size, kind):
+            for k in range(n):
+                o = rng.randn(2) * spread * np.array([1.25, 0.8])
+                s = size * (0.3 + rng.rand() ** 2 * 1.3)
+                blob(cx + o[0], cy + o[1], s * (0.8 + rng.rand()), s * (0.5 + 0.5 * rng.rand()), rng.rand() * 3.14, 0.9 + 0.4 * rng.rand())
+            self.regions.append({'kind': kind, 'x': cx, 'y': cy, 'mid': (cx, cy), 'r': spread * 1.5})
+
+        j = lambda v, s: v + rng.randn() * s
+        # tectonic arcs: long bows of high islands
+        arc(j(W * 0.30, 60), j(H * 1.25, 60), H * 0.98, math.radians(j(-128, 4)), math.radians(j(-66, 4)), 13, 46, 'high')
+        arc(j(W * 0.95, 50), j(H * -0.35, 50), H * 0.86, math.radians(j(100, 4)), math.radians(j(152, 4)), 11, 34, 'cinder', big=0.2)
+        arc(j(W * 0.62, 40), j(H * 0.38, 40), H * 0.30, math.radians(j(10, 8)), math.radians(j(115, 8)), 8, 30, 'woods')
+        # clusters
+        cluster(j(W * 0.20, 40), j(H * 0.66, 30), 95, 15, 21, 'home')
+        cluster(j(W * 0.47, 40), j(H * 0.80, 25), 120, 26, 13, 'shoals')
+        cluster(j(W * 0.80, 30), j(H * 0.24, 30), 105, 13, 26, 'mist')
+        cluster(j(W * 0.10, 30), j(H * 0.30, 30), 70, 8, 22, 'woods')
+        cluster(j(W * 0.93, 20), j(H * 0.70, 40), 80, 7, 18, 'edge')
+        arc(j(W * 0.0, 30), j(H * 1.27, 30), H * 0.52, math.radians(j(-84, 4)), math.radians(j(-28, 4)), 9, 25, 'woods', big=0.2)
+        cluster(j(W * 0.66, 30), j(H * 0.13, 20), 70, 7, 17, 'high')
+        for _ in range(10):                                      # lone rocks in the open sea
+            blob(rng.rand() * W, rng.rand() * H, 7 + 9 * rng.rand(), 5 + 6 * rng.rand(), rng.rand() * 3, 1.0)
+        # greater lands running off the edge
+        blob(j(W * 0.03, 30), j(-H * 0.02, 20), 330, 200, 0.5, 1.5)
+        blob(j(W * 0.66, 60), j(H * 1.07, 12), 430, 170, -0.08, 1.6)
+        blob(j(W * 0.50, 60), j(-H * 0.07, 10), 260, 105, 0.1, 1.4)
+        self.regions.append({'kind': 'mainland', 'x': W * 0.08, 'y': H * 0.07, 'mid': (W * 0.08, H * 0.07), 'r': 300})
+        self.regions.append({'kind': 'mainland', 'x': W * 0.70, 'y': H * 0.97, 'mid': (W * 0.70, H * 0.97), 'r': 300})
+
+        n1 = fbm(rng, (gh, gw), 52, 5, 0.62); n2 = fbm(rng, (gh, gw), 40, 4, 0.55); n3 = fbm(rng, (gh, gw), 8, 3, 0.6); n4 = fbm(rng, (gh, gw), 20, 3, 0.6)
+        valley = (1 - np.abs(2 * n2 - 1)) ** 4                    # drowned valleys: thin ridged cuts
+        Fp = F * (0.36 + 1.15 * n1) * (0.72 + 0.56 * n4) + 0.20 * (n3 - 0.5) * np.clip(F * 2, 0, 1) - 0.50 * valley * np.clip(F, 0, 1.2)
+        # clear water for the title, the wind mark and the home island
+        hx, hy = self.regions[3]['x'] + rng.randn() * 30, self.regions[3]['y'] + rng.randn() * 20
+        self.home = (float(hx), float(hy)); self.home_r = 25.0
+        for (cx, cy, rx, ry) in ((hx, hy, 52, 46), (W * 0.865, H * 0.885, 190, 150), (W * 0.37, H * 0.105, 440, 78)):
+            Fp *= 1 - np.exp(-(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2) ** 2)
+        # the player's own shore
+        ho = self.home_outline()
+        im = Image.new('L', (gw * 4, gh * 4), 0)
+        pts = [((hx + p[0] * self.home_r) / G * 4, (hy + p[1] * self.home_r) / G * 4) for p in ho]
+        ImageDraw.Draw(im).polygon(pts, fill=255)
+        hm = np.asarray(im.resize((gw, gh), Image.BOX), np.float32) / 255.0
+        hm = blur(hm, 0.8)
+        self.height = Fp - 0.40
+        self.height = np.maximum(self.height, (hm - 0.5) * 0.5)
+        self.raw = F
+        # where the ink gives out: mist, and the edge nobody has come back from
+        fr = seeded(self.seed, 'fade')
+        e = fbm(fr, (gh, gw), 120, 3)
+        edge = np.clip((xx / W - (0.865 + 0.10 * (e - 0.5))) / 0.085, 0, 1)
+        edge = np.maximum(edge, np.clip(((yy / H) - (0.90 + 0.12 * (e - 0.5)) - 0.5 * np.clip(0.55 - xx / W, -1, 1) * 0 - (xx / W < 0.33) * 0.0) / 0.07, 0, 1) * (xx / W < 0.30))
+        mr = self.regions[5]
+        mist = np.exp(-(((xx - mr['x']) / 250) ** 2 + ((yy - mr['y']) / 150) ** 2)) * (0.55 + 0.9 * fbm(fr, (gh, gw), 60, 3))
+        self.mist = np.clip(mist * 1.25, 0, 1)
+        self.fade = np.clip((1 - edge) * (1 - 0.66 * self.mist), 0, 1).astype(np.float32)
+        self.fade[np.hypot(xx - (W * 0.865), yy - H * 0.885) < 185] = 1.0     # the wind mark sits in the blank
+        self.wood = fbm(seeded(self.seed, 'woods'), (gh, gw), 26, 3)
+        self.rough = fbm(seeded(self.seed, 'rough'), (gh, gw), 40, 3)
+        gy, gx = np.gradient(self.height)
+        self.gx, self.gy = gx, gy
+
+    def region_at(self, x, y):
+        return min(self.regions, key=lambda r: math.hypot(r['x'] - x, r['y'] - y) / (r['r'] + 150))
+
+    # ---------- drawing the world ----------
+    def coasts(self):
+        rng = seeded(self.seed, 'coast')
+        cs = contours(self.height, 0.0)
+        self.islands = []
+        for c in cs:
+            p = chaikin(c * G, 1)
+            closed = bool(np.allclose(c[0], c[-1]))
+            ar = area(p) if closed else 0
+            if closed and abs(ar) < 60: continue
+            if closed and ar > 0 or not closed:
+                cen = p.mean(0)
+                self.islands.append({'c': cen, 'area': abs(ar) if closed else 60000.0, 'p': p, 'closed': closed,
+                                     'r': float(np.hypot(*(p - cen).T).max())})
+            # the shoreline, written in runs so the pen lifts and bites again
+            i = 0
+            while i < len(p) - 1:
+                n = rng.randint(14, 44); seg = p[i:i + n + 1]; i += n
+                f = self.fade_at(*seg[len(seg) // 2])
+                if f < 0.5:                                # unfinished: a few touches of the pen
+                    for k in range(0, len(seg) - 3, 5):
+                        if rng.rand() < f * 1.8 + 0.12: self.pen(seg[k:k + 3 + rng.randint(0, 3)], 1.2, 'faint', 0.9, wob=0.3, rng=rng, faded=False)
+                else:
+                    self.pen(seg, 2.3, 'sepia', 1.0, taper=(0.1, 0.12), wob=0.8, rng=rng, faded=False, step=2.2)
+        # water lines following the shore, thinner and more broken as they go out
+        for lvl, a, keep in ((-0.04, 0.95, 0.85), (-0.085, 0.7, 0.6), (-0.14, 0.5, 0.35)):
+            for c in contours(self.height, lvl):
+                p = chaikin(c * G, 2); i = 0
+                while i < len(p) - 1:
+                    n = rng.randint(10, 60); seg = p[i:i + n]; i += n + rng.randint(2, 14)
+                    if rng.rand() < keep and len(seg) > 4: self.pen(seg, 1.15, 'blue', a, taper=(0.4, 0.4), wob=0.5, rng=rng)
+        self.islands.sort(key=lambda s: -s['area'])
+        cin = [s for s in self.islands if s['closed'] and 150 < s['area'] < 1400 and self.fade_at(*s['c']) > 0.8 and self.region_at(*s['c'])['kind'] == 'cinder']
+        cin = [s for s in self.islands if s['closed'] and 150 < s['area'] < 1500 and self.fade_at(*s['c']) > 0.8]
+        cr = [r for r in self.regions if r['kind'] == 'cinder'][0]
+        self.perch_isle = min(cin, key=lambda s: math.hypot(s['c'][0] - cr['x'], s['c'][1] - cr['y']))
+        self.keepout = [(self.perch_isle['c'][0], self.perch_isle['c'][1], 46), (W * 0.075, H * 0.085, 135)]
+        self.log['islands'] = sum(1 for s in self.islands if s['closed'])
+
+    def cliffs(self):
+        rng = seeded(self.seed, 'cliffs')
+        for isl in self.islands:
+            p = isl['p']; reg = self.region_at(*isl['c'])['kind']
+            base = {'cinder': 0.75, 'high': 0.45, 'mainland': 0.4, 'mist': 0.3}.get(reg, 0.18)
+            i = 0
+            while i < len(p) - 6:
+                run = rng.randint(8, 40)
+                if rng.rand() < base and isl['area'] > 250:
+                    for k in range(i, min(i + run, len(p) - 1), 1):
+                        if k % 2: continue
+                        x, y = p[k]; gx, gy = samp(self.gx, x, y), samp(self.gy, x, y); gl = math.hypot(gx, gy)
+                        if gl < 1e-5: continue
+                        L = (3.5 + 4.5 * rng.rand()) * (1.3 if reg == 'cinder' else 1)
+                        ix, iy = gx / gl, gy / gl
+                        s = (x + ix * 1.2, y + iy * 1.2); e = (x + ix * L + rng.randn() * 0.8 + 0.8, y + iy * L + rng.randn() * 0.8)
+                        self.pen([s, e], 1.3, 'sepia', 0.9, taper=(0, 0.8), wob=0.2, rng=rng, step=1.5)
+                i += run + rng.randint(4, 30)
+
+    def peak(self, x, y, s, rng, jag=0.0, shade=True):
+        """One mountain, inked by hand: a lit left flank, a broken right flank and shading strokes."""
+        ax, ay = x + rng.randn() * s * 0.08, y - s * (1.0 + 0.3 * rng.rand())
+        lx, rx = x - s * (0.55 + 0.25 * rng.rand()), x + s * (0.6 + 0.3 * rng.rand())
+        sag = s * (0.12 + 0.1 * rng.rand())
+        left = [(lx, y), (lx + (ax - lx) * 0.5 + rng.randn() * s * 0.05, y + (ay - y) * 0.5 + sag), (ax, ay)]
+        k = 4 + rng.randint(0, 3)
+        right = [(ax, ay)]
+        for i in range(1, k + 1):
+            t = i / k
+            right.append((ax + (rx - ax) * t + rng.randn() * s * (0.05 + jag), ay + (y - ay) * t ** (0.8) + rng.randn() * s * (0.03 + jag * 0.6)))
+        self.erase(left + right[1:] + [(rx, y + 1), (lx, y + 1)])
+        self.pen(chaikin(np.array(left, np.float32), 2), 1.5, taper=(0.5, 0.05), wob=0.3, rng=rng)
+        self.pen(right, 1.9, taper=(0.05, 0.35), wob=0.3, rng=rng)
+        if shade:
+            n = int(3 + s / 3.2)
+            for i in range(n):
+                t = (i + 0.6) / (n + 0.6)
+                sx, sy = ax + (rx - ax) * t * 0.92, ay + (y - ay) * t ** 0.8
+                L = s * (0.22 + 0.3 * t) * (0.7 + 0.5 * rng.rand())
+                self.pen([(sx, sy + 1), (sx - L * 0.55, sy + L)], 1.1, a=0.85, taper=(0.05, 0.7), wob=0.2, rng=rng, step=1.5)
+            if s > 10:                                           # a spur down the lit side
+                self.pen([(ax - s * 0.05, ay + s * 0.25), (ax - s * 0.22, ay + s * 0.55), (ax - s * 0.2, ay + s * 0.85)], 0.9, a=0.7, taper=(0.3, 0.6), rng=rng)
+        return ax, ay
+
+    def tree(self, x, y, s, rng):
+        """A wind-bent tree: the trunk leans and the crown streams downwind."""
+        lean = WIND + rng.randn() * 0.12
+        tx, ty = x + math.sin(lean) * s * 0.9, y - math.cos(lean) * s * 0.9
+        self.pen([(x, y), (x + (tx - x) * 0.4 - s * 0.05, y + (ty - y) * 0.5), (tx, ty)], 1.0, taper=(0.05, 0.4), wob=0.1, rng=rng, step=1.5)
+        c = [(tx - s * 0.35, ty + s * 0.1), (tx - s * 0.1, ty - s * 0.4), (tx + s * 0.5, ty - s * 0.42), (tx + s * 1.0, ty - s * 0.12),
+             (tx + s * 0.55, ty + s * 0.12), (tx + s * 0.05, ty + s * 0.2)]
+        c = [(px + rng.randn() * s * 0.07, py + rng.randn() * s * 0.07) for px, py in c]
+        self.erase(c)
+        self.pen(chaikin(np.array(c[:5], np.float32), 2), 1.25, taper=(0.2, 0.5), wob=0.15, rng=rng, step=1.5)
+        if rng.rand() < 0.6: self.pen([(tx + s * 0.1, ty), (tx + s * 0.6, ty - s * 0.08)], 0.8, a=0.7, taper=(0.3, 0.6), wob=0.1, rng=rng, step=1.5)
+
+    def uplands(self):
+        rng = seeded(self.seed, 'uplands')
+        cand = []
+        st = 9
+        for gy in range(40, H - 20, st):
+            for gx in range(20, W - 20, st + 2):
+                x, y = gx + rng.randn() * 3.5, gy + rng.randn() * 2.5
+                h = samp(self.height, x, y)
+                if h <= 0.035 or self.fade_at(x, y) < 0.55: continue
+                if math.hypot(x - self.home[0], y - self.home[1]) < self.home_r * 1.2: continue
+                if any(abs(x - kx) < kr and -kr * 0.2 < y - ky < kr * 0.34 for kx, ky, kr in self.keepout): continue
+                reg = self.region_at(x, y)['kind']
+                ro = samp(self.rough, x, y); wd = samp(self.wood, x, y)
+                mt = {'high': 0.22, 'cinder': 0.17, 'mainland': 0.27, 'mist': 0.24, 'woods': 0.36, 'home': 0.32, 'shoals': 0.6, 'edge': 0.3}[reg]
+                wt = {'woods': 0.36, 'home': 0.47, 'mainland': 0.44, 'high': 0.5, 'mist': 0.52, 'shoals': 0.6, 'cinder': 0.9, 'edge': 0.58}[reg]
+                ridge = 1 - abs(2 * ro - 1)
+                if h > mt + 0.5 * (0.72 - ridge) and rng.rand() < 0.6 and samp(self.height, x - 8, y + 2) > 0.02 and samp(self.height, x + 9, y + 2) > 0.02:
+                    cand.append((y, 'm', x, min(24, 6.0 + (h - mt) * 40 + rng.rand() * 4), reg))
+                elif h > 0.05 and h < mt + 0.12 and wd > wt and rng.rand() < 0.8:
+                    cand.append((y, 't', x, 6.5 + 3.2 * rng.rand(), reg))
+                elif h > 0.06 and reg != 'cinder' and rng.rand() < 0.035:
+                    cand.append((y, 'g', x, 3, reg))
+                elif h > 0.05 and reg == 'cinder' and rng.rand() < 0.5:
+                    cand.append((y, 'h', x, 3, reg))
+                elif h > 0.06 and h < mt and reg == 'cinder' and rng.rand() < 0.10:
+                    cand.append((y, 's', x, 3, reg))
+        cand.sort(key=lambda c: c[0])
+        for y, k, x, s, reg in cand:
+            if k == 'm': self.peak(x, y, s * (1.15 if reg == 'cinder' else 1), rng, jag=0.07 if reg == 'cinder' else 0.0)
+            elif k == 't': self.tree(x, y, s, rng)
+            elif k == 'h':                                       # burnt ground, hatched dark
+                L = 5 + rng.rand() * 5
+                self.pen([(x, y), (x - L * 0.6, y + L)], 1.0, a=0.6, taper=(0.1, 0.6), wob=0.3, rng=rng, step=1.5)
+            elif k == 'g':                                       # low ground: a tuft of bent grass
+                for i in range(3): self.pen([(x + i * 1.6, y), (x + i * 1.6 + 2.2, y - 3.5 - i * 0.6)], 0.8, a=0.7, taper=(0, 0.7), wob=0.1, rng=rng, step=1.2)
+            else:                                                # scree and cinders
+                for i in range(4): self.blot(x + rng.randn() * 3, y + rng.randn() * 2, 0.7, rng=rng)
+
+    def sea_marks(self):
+        rng = seeded(self.seed, 'sea')
+        # reefs: small crossed strokes and stipple just off chosen shores
+        rn = fbm(rng, self.height.shape, 30, 2)
+        for _ in range(9000):
+            x, y = rng.rand() * W, rng.rand() * H
+            h = samp(self.height, x, y)
+            if not (-0.19 < h < -0.03): continue
+            reg = self.region_at(x, y)['kind']
+            if samp(rn, x, y) < {'shoals': 0.45, 'cinder': 0.56, 'edge': 0.55}.get(reg, 0.66): continue
+            if rng.rand() < 0.3:
+                s = 2.2 + rng.rand() * 1.6; r = rng.rand() * 3
+                for q in (r, r + 1.4 + rng.randn() * 0.2):
+                    self.pen([(x - math.cos(q) * s, y - math.sin(q) * s), (x + math.cos(q) * s, y + math.sin(q) * s)], 1.0, a=0.85, taper=(0.3, 0.4), wob=0.15, rng=rng, step=1.2)
+            else: self.blot(x, y, 0.75, a=0.8, rng=rng)
+        # currents: streamlines of a flow that bends round the land
+        gh, gw = self.height.shape
+        land = blur(np.clip(self.raw, 0, 1.5), 26)
+        psi = fbm(rng, (gh, gw), 260, 2) * 3.0 + land * 1.6 + np.linspace(0, 1.6, gh, dtype=np.float32)[:, None]
+        py, px = np.gradient(psi)
+        made = 0
+        for _ in range(400):
+            if made >= 44: break
+            x, y = 60 + rng.rand() * (W - 120), 60 + rng.rand() * (H - 120)
+            if made % 4 and made: x, y = last[0] + rng.randn() * 16, last[1] + rng.randn() * 16   # streams run in company
+            if samp(self.height, x, y) > -0.25 or self.fade_at(x, y) < 0.7: continue
+            last = (x, y); pts = [(x, y)]
+            for _s in range(rng.randint(40, 110)):
+                vx, vy = samp(py, x, y), -samp(px, x, y); vl = math.hypot(vx, vy) + 1e-9
+                if len(pts) > 1 and (vx * (x - pts[-2][0]) + vy * (y - pts[-2][1])) / vl < 2.5: break      # the stream will not double back
+                x += vx / vl * 5; y += vy / vl * 5
+                if not (30 < x < W - 30 and 30 < y < H - 30) or samp(self.height, x, y) > -0.2: break
+                if (abs(x - W * 0.37) < 420 and y < H * 0.16) or math.hypot(x - W * 0.865, y - H * 0.885) < 175 or samp(self.mist, x, y) > 0.3: break
+                pts.append((x, y))
+            if len(pts) < 24: continue
+            p = np.array(pts, np.float32); ch = p[-1] - p[0]; cl = np.hypot(*ch) + 1e-6
+            if np.abs((p[:, 0] - p[0, 0]) * ch[1] - (p[:, 1] - p[0, 1]) * ch[0]).max() / cl < 0.07 * cl: continue   # no ruled lines at sea
+            made += 1; i = 0
+            while i < len(p) - 6:                                # a long line, lifted and resumed
+                n = rng.randint(14, 40)
+                self.pen(p[i:i + n], 1.25, 'blue', 0.7, taper=(0.5, 0.5), wob=0.8, rng=rng)
+                i += n + rng.randint(2, 6)
+            e = p[-1]; t = p[-1] - p[-4]; t = t / (np.hypot(*t) + 1e-6)   # the hooked tail shows the set of the stream
+            self.pen([e, e - t * 7 + np.array([-t[1], t[0]]) * 4.5], 1.1, 'blue', 0.7, taper=(0, 0.6), wob=0.1, rng=rng, step=1.5)
+        # the open sea: small wave marks, in drifts, never evenly spread
+        wn = fbm(rng, self.height.shape, 90, 3)
+        for _ in range(5200):
+            x, y = rng.rand() * W, rng.rand() * H
+            if samp(self.height, x, y) > -0.3 or samp(wn, x, y) < 0.53 or rng.rand() < 0.4: continue
+            if any(o[0] < x < o[2] and o[1] < y < o[3] for o in self.boxes): continue
+            L = 5 + rng.rand() * 7
+            self.pen([(x, y), (x + L * 0.3, y - 1.6), (x + L * 0.6, y + 0.3), (x + L, y - 1.0)], 0.95, 'blue', 0.6, taper=(0.4, 0.5), wob=0.25, rng=rng, step=1.5)
+        # sandbanks in the shoals: dotted round, the way a pilot marks ground he would not cross
+        for c in contours(self.height, -0.24):
+            p = c * G
+            if self.region_at(*p.mean(0))['kind'] != 'shoals' and rng.rand() < 0.8: continue
+            for k in range(0, len(p), 3):
+                if self.region_at(*p[k])['kind'] == 'shoals' and rng.rand() < 0.8: self.blot(p[k][0] + rng.randn() * 0.6, p[k][1] + rng.randn() * 0.6, 0.8, 'sepia', 0.75, rng=rng)
+        # mist: unfinished ink, level strokes that never close
+        for _ in range(3400):
+            x, y = rng.rand() * W, rng.rand() * H
+            m = samp(self.mist, x, y)
+            if m < 0.18 or rng.rand() > m * 0.8: continue
+            L = 14 + rng.rand() * 50; k = 5
+            pts = [(x + L * i / k, y + math.sin(i * 1.3 + rng.rand()) * 1.6 + rng.randn() * 0.5) for i in range(k + 1)]
+            self.pen(pts, 0.95, 'faint', 0.35 + 0.45 * rng.rand(), taper=(0.5, 0.5), wob=0.7, rng=rng, faded=False)
+
+    # ---------- small things worth sailing to ----------
+    def ruin(self, x, y, rng, s=1.0):
+        hs = [9, 6.5, 10, 4]
+        self.erase([(x - 11 * s, y - 12 * s), (x + 15 * s, y - 12 * s), (x + 15 * s, y + 2), (x - 11 * s, y + 2)])
+        for i, h in enumerate(hs):
+            cx = x + (i - 1.5) * 4.2 * s + rng.randn() * 0.4
+            self.erase([(cx - 1.6, y), (cx - 1.6, y - h * s), (cx + 1.6, y - h * s), (cx + 1.6, y)])
+            self.pen([(cx - 1.1, y), (cx - 0.9 + rng.randn() * 0.3, y - h * s)], 1.1, taper=(0, 0.1), wob=0.15, rng=rng, step=1.5)
+            self.pen([(cx + 1.1, y), (cx + 1.0 + rng.randn() * 0.3, y - h * s)], 1.4, taper=(0, 0.1), wob=0.15, rng=rng, step=1.5)
+            self.pen([(cx - 1.7, y - h * s), (cx + 1.8, y - h * s + rng.randn() * 0.5)], 1.2, taper=(0, 0), wob=0.1, rng=rng, step=1.5)
+        self.pen([(x - 8.5 * s, y - 10.4 * s), (x - 1.5 * s, y - 10.9 * s)], 1.6, taper=(0, 0.2), wob=0.2, rng=rng, step=1.5)   # what is left of the lintel
+        self.pen([(x - 9 * s, y + 0.8), (x + 9 * s, y + 1.2)], 1.0, a=0.8, taper=(0.3, 0.3), rng=rng)
+        self.pen([(x + 9.5 * s, y - 0.5), (x + 13 * s, y - 1.5)], 1.8, taper=(0.1, 0.3), rng=rng, step=1.5)                 # a fallen drum
+
+    def stones(self, x, y, rng):
+        n = 5 + rng.randint(0, 3)
+        for i in range(n):
+            th = math.pi * (1.05 + 0.9 * i / (n - 1)) if i < n else 0
+            th = 2 * math.pi * i / n + 0.3
+            sx, sy = x + math.cos(th) * 12, y + math.sin(th) * 5
+            h = 7 + rng.rand() * 4 + (3 if i == 1 else 0)
+            if i == 0: self.erase([(x - 15, y - 14), (x + 15, y - 14), (x + 15, y + 7), (x - 15, y + 7)])
+            self.pen([(sx, sy), (sx + rng.randn() * 0.6 + 0.5, sy - h)], 2.7, taper=(0, 0.35), wob=0.15, rng=rng, step=1.5)
+        self.pen([(x - 5, y + 5.5), (x + 6, y + 5.8)], 0.8, a=0.6, taper=(0.4, 0.4), rng=rng)
+
+    def perch(self, x, y, rng):
+        """The dragon's crag: one leaning spire with a hooked top, clawed bare, and nothing growing."""
+        s = 50; y0 = y
+        l = [(x - 17, y), (x - 11, y - 16), (x - 8, y - 31), (x - 2, y - s), (x + 4, y - s - 12), (x + 12, y - s - 9)]
+        r = [(x + 12, y - s - 9), (x + 8, y - s - 1), (x + 11, y - 36), (x + 10, y - 20), (x + 19, y - 12), (x + 24, y)]
+        l = [(a + rng.randn() * 0.8, b + rng.randn() * 0.8) for a, b in l]; r = [l[-1]] + [(a + rng.randn() * 0.8, b + rng.randn() * 0.8) for a, b in r[1:]]
+        self.erase(l + r[1:])
+        self.pen(l, 1.7, taper=(0.3, 0.05), wob=0.4, rng=rng)
+        self.pen(r, 2.2, taper=(0.05, 0.3), wob=0.4, rng=rng)
+        for i in range(11):
+            t = (i + 1) / 12.0; sx = x + 9 - t * 1 + (9 * max(0, t - 0.6)); sy = y - s + t * s
+            self.pen([(sx, sy), (sx - 5 - 3 * t, sy + 4 + 4 * t)], 1.1, a=0.85, taper=(0, 0.7), wob=0.2, rng=rng, step=1.5)
+        for i in range(3):                                       # three long scores down the lit face
+            self.pen([(x - 4 + i * 2.6, y - 36 + i), (x - 7.5 + i * 2.6, y - 18 + i)], 0.9, a=0.8, taper=(0.1, 0.7), wob=0.2, rng=rng, step=1.5)
+        for i in range(7): self.blot(x - 16 + rng.rand() * 40, y + 2 + rng.rand() * 4, 0.8, rng=rng)
+
+    def drowned(self, x, y, rng):
+        """A place the sea took: a shore that is only remembered, and stone tops above the water."""
+        th = np.linspace(0, 2 * math.pi, 40); rr = 62 * (1 + 0.22 * np.interp(th, np.linspace(0, 2 * math.pi, 9), np.r_[rng.randn(8), 0]))
+        ring = np.stack([x + rr * np.cos(th) * 1.5, y + rr * np.sin(th) * 0.8], 1)
+        for i in range(0, 38, 3):
+            if rng.rand() < 0.85: self.pen(ring[i:i + 2 + rng.randint(0, 2)], 1.0, 'faint', 0.8, taper=(0.3, 0.3), wob=0.3, rng=rng)
+        for i in range(7):
+            tx, ty = x + rng.randn() * 34, y + rng.randn() * 13; h = 5 + rng.rand() * 8
+            self.pen([(tx - 1, ty), (tx - 0.8, ty - h)], 1.0, taper=(0, 0.1), wob=0.1, rng=rng, step=1.5)
+            self.pen([(tx + 1.2, ty), (tx + 1, ty - h + rng.randn())], 1.3, taper=(0, 0.1), wob=0.1, rng=rng, step=1.5)
+            self.pen([(tx - 5, ty + 1), (tx - 1.5, ty + 0.3), (tx + 2, ty + 1.2), (tx + 6, ty + 0.4)], 0.9, 'blue', 0.8, taper=(0.4, 0.4), wob=0.3, rng=rng, step=1.5)
+        for i in range(9):
+            tx, ty = x + rng.randn() * 52, y + rng.randn() * 20
+            self.pen([(tx - 6, ty), (tx - 2, ty - 1), (tx + 2, ty + 0.6), (tx + 7, ty - 0.4)], 0.8, 'blue', 0.6, taper=(0.4, 0.4), wob=0.3, rng=rng, step=1.5)
+
+    def wind_mark(self, x, y, rng):
+        """Our own wind mark: reeds bound at a knot. The tallest stands to the north; the rest bend
+        the way each wind blows, long for the strong winds and short for the weak."""
+        winds = [(-90, 78, 0.07), (-45, 40, 0.35), (0, 52, -0.3), (45, 30, 0.4), (90, 58, 0.25), (135, 34, -0.4), (180, 46, 0.3), (225, 62, -0.35)]
+        for deg, L, bend in winds:
+            a = math.radians(deg); L *= 1.35 * (1 + rng.randn() * 0.04)
+            pts = []
+            for i in range(9):
+                t = i / 8.0; b = a + bend * t * t * 1.4
+                pts.append((x + math.cos(a) * 5 + math.cos(b) * L * t, y + math.sin(a) * 5 + math.sin(b) * L * t))
+            self.pen(pts, 2.6 if deg == -90 else 1.9, taper=(0.02, 0.75), wob=1.1, rng=rng, faded=False)
+            e, e0 = np.array(pts[-1]), np.array(pts[-3]); t = (e - e0) / (np.hypot(*(e - e0)) + 1e-6); n = np.array([-t[1], t[0]])
+            if deg == -90:                                        # a seed head on the north reed
+                for k in range(4):
+                    b = e - t * (4 + k * 5)
+                    for sg in (-1, 1): self.pen([b, b + t * 4 + n * sg * (3.4 - k * 0.3)], 1.1, taper=(0, 0.6), wob=0.1, rng=rng, faded=False, step=1.5)
+            else:
+                self.pen([e - t * 3, e - t * 7 + n * 3 * (1 if bend > 0 else -1)], 0.9, a=0.8, taper=(0, 0.6), wob=0.1, rng=rng, faded=False, step=1.5)
+        th = np.linspace(0.4, 2 * math.pi + 1.3, 22); rr = np.linspace(6.5, 4.2, 22)       # the binding, wound not closed
+        self.pen(np.stack([x + rr * np.cos(th), y + rr * np.sin(th) * 0.9], 1), 1.6, taper=(0.2, 0.3), wob=0.25, rng=rng, faded=False, step=1.5)
+        th = np.linspace(math.radians(-200), math.radians(20), 40)                           # a part-ring of uneven ticks
+        for i, t in enumerate(th):
+            if rng.rand() < 0.12: continue
+            r0 = 122 + rng.randn() * 0.8; r1 = r0 + (7 if i % 5 == 0 else 3.5) + rng.randn() * 0.6
+            self.pen([(x + r0 * math.cos(t), y + r0 * math.sin(t)), (x + r1 * math.cos(t), y + r1 * math.sin(t))], 1.0, 'faint', 0.9, taper=(0, 0.5), wob=0.1, rng=rng, faded=False, step=1.5)
+
+    def stroke_out(self, x0, y0, x1, y1, rng, ink='rust'):
+        self.pen([(x0, y0), ((x0 + x1) / 2, (y0 + y1) / 2 + rng.randn() * 1.5), (x1, y1)], 1.5, ink, 0.9, taper=(0.1, 0.4), wob=0.8, rng=rng, faded=False)
+
+    def features(self):
+        rng = seeded(self.seed, 'features'); nm = names.Namer(seeded(self.seed, 'names'))
+        self.nm = nm
+        closed = [s for s in self.islands if s['closed'] and self.fade_at(*s['c']) > 0.6]
+        byreg = lambda k: [s for s in closed if self.region_at(*s['c'])['kind'] == k]
+        used = []
+
+        def spot(isl, hmin=0.05, hmax=0.3):
+            for _ in range(80):
+                x, y = isl['c'] + rng.randn(2) * isl['r'] * 0.35
+                if hmin < samp(self.height, x, y) < hmax and all(math.hypot(x - u[0], y - u[1]) > 30 for u in used): used.append((x, y)); return x, y
+            return None
+
+        marks = []
+        # the dragon's perch: a lone crag in the cinder arc
+        d = self.perch_isle
+        self.perch(d['c'][0] - 3, d['c'][1] + 10, rng); used.append(tuple(d['c']))
+        self.log['perch'] = [int(d['c'][0]), int(d['c'][1])]
+        marks.append((d['c'][0], d['c'][1] + d['r'] + 4, nm.fixed('zar', 'ath'), 'where the old one sits'))
+        d['named'] = True
+        # ruins and standing stones, a few, on islands big enough to have had builders
+        mid = [s for s in closed if 1500 < s['area'] < 40000 and not s.get('named')]
+        rng.shuffle(mid)
+        for isl in mid[:5]:
+            p = spot(isl)
+            if p: self.ruin(p[0], p[1], rng, 1.5); self.log.setdefault('ruins', []).append([int(p[0]), int(p[1])])
+        for isl in mid[5:10]:
+            p = spot(isl, 0.04, 0.25)
+            if p: self.stones(p[0], p[1], rng); self.log.setdefault('stones', []).append([int(p[0]), int(p[1])])
+        # a drowned place in open water
+        for _ in range(3000):
+            x, y = W * (0.15 + 0.65 * rng.rand()), H * (0.2 + 0.65 * rng.rand())
+            if all(samp(self.height, x + dx, y + dy) < -0.17 for dx in (-75, 0, 75) for dy in (-32, 0, 32)) and self.fade_at(x, y) > 0.9:
+                self.drowned(x, y, rng)
+                marks.append((x, y + 36, nm.fixed('oul', 'ombe'), None)); self.log['drowned'] = [int(x), int(y)]; break
+        self.marks = marks
+
+    def lettering(self):
+        rng = seeded(self.seed, 'lettering'); nm = self.nm
+        # title, top left of centre in open water
+        tx, ty = W * 0.37, H * 0.098
+        sea = nm.fixed('ves', 'ari')
+        self.text('THE SEA OF ' + sea[0], tx, ty, 34, track=2.2, bow=5, rng=rng, w=4.3)
+        self.text('which is to say ' + sea[1] + ', and all its isles as far as any have gone', tx, ty + 30, 11.5, 'faint', 0.4, bow=3, rng=rng)
+        self.pen([(tx - 300 + i * 40, ty + 46 + math.sin(i * 1.1) * 2.5) for i in range(16)], 1.3, 'faint', 0.9, taper=(0.4, 0.4), wob=1.0, rng=rng)
+        self.boxes.append((tx - 380, ty - 44, tx + 380, ty + 56))
+        wx, wy = W * 0.865, H * 0.885
+        self.boxes.append((wx - 140, wy - 155, wx + 140, wy + 90))
+        self.boxes.append((self.home[0] - 44, self.home[1] - 42, self.home[0] + 44, self.home[1] + 42))
+        # the marks
+        for x, y, n, sub in self.marks:
+            self.label(n[0], x, y, 13, sub or n[1], tries=[(0, 1), (1, 0), (-1, 0), (0, -1)], rng=rng, force=True)
+        # region names, large and wide-spaced, laid across their waters
+        seen = set()
+        for r in self.regions:
+            if r['kind'] in seen or r['kind'] in ('edge',): continue
+            seen.add(r['kind'])
+            n = nm.region(r['kind'])
+            x, y = r['mid']
+            if r['kind'] == 'home': y += 120
+            r['name'] = n
+            if r['kind'] == 'mainland':
+                self.label(n[0], W * 0.075, H * 0.085, 23, n[1], track=5.0, rng=rng, force=True, tries=[(0, 0)]); continue
+            ok = self.label(n[0], x, y, 23, n[1], track=5.0, rng=rng, force=True, a=0.95,
+                            tries=[(0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1), (1, 0), (-1, 0), (0, 3), (0, -3), (0, 5), (0, -5), (2, 2), (-2, 2), (2, -2), (-2, -2), (1.5, 4), (-1.5, 4)])
+        self.label(nm.fixed('ith', 'kor')[0], W * 0.66, H * 0.905, 21, 'the old stone, a coast without end', track=4.5, rng=rng, force=True,
+                   tries=[(0, 0), (0, -1), (0, -2), (1, -1), (-1, -1), (1, 0), (-1, 0), (1.5, -2), (-1.5, -2)])
+        # island names
+        k = 0
+        for isl in self.islands:
+            if not isl['closed'] or isl.get('named') or isl['area'] < 500 or self.fade_at(*isl['c']) < 0.75: continue
+            if k >= 34: break
+            n = nm.island()
+            size = 15 if isl['area'] > 9000 else 12.5 if isl['area'] > 2500 else 10.5
+            c = isl['c']; rr = isl['r']
+            p = isl['p']; lo = p[np.argmax(p[:, 1])]; ri = p[np.argmax(p[:, 0])]; le = p[np.argmin(p[:, 0])]; hi = p[np.argmin(p[:, 1])]
+            best = False
+            for (ax, ay, tr) in ((lo[0], lo[1] + 3, [(0, 1)]), (ri[0] + 5, ri[1], [(1, 0)]), (le[0] - 5, le[1], [(-1, 0)]), (hi[0], hi[1] - 3, [(0, -1)])):
+                if self.label(n[0], ax, ay, size, n[1] if (isl['area'] > 2500 and k % 2 == 0) else None, tries=tr, rng=rng):
+                    best = True; break
+            k += best
+        self.log['names'] = k
+
+    def navigator(self):
+        """A later hand, in rust ink: corrections, doubts and the places he turned back."""
+        rng = seeded(self.seed, 'navigator'); nm = self.nm
+        closed = [s for s in self.islands if s['closed'] and self.fade_at(*s['c']) > 0.8]
+        # an island that was not there: crossed through
+        small = [s for s in closed if 120 < s['area'] < 700 and self.region_at(*s['c'])['kind'] in ('shoals', 'woods', 'high')]
+        if small:
+            s = small[rng.randint(len(small))]; x, y = s['c']; r = s['r'] + 5
+            self.stroke_out(x - r, y - r * 0.7, x + r, y + r * 0.7, rng); self.stroke_out(x - r, y + r * 0.6, x + r, y - r * 0.8, rng)
+            self.label('not here', x, y + r, 9.5, 'sought three days', 'rust', tries=[(0, 1), (1, 0), (-1, 0), (0, -1)], rng=rng, force=True)
+        # a shore drawn again where the first hand had it wrong
+        mids = [s for s in closed if 3000 < s['area'] < 16000]
+        if mids:
+            s = mids[rng.randint(len(mids))]; p = s['p']; i0 = rng.randint(0, max(1, len(p) - 80)); seg = p[i0:i0 + 70:3]
+            out = seg - s['c']; out = out / (np.hypot(out[:, 0], out[:, 1])[:, None] + 1e-6)
+            off = 6 + 7 * np.sin(np.linspace(0, math.pi, len(seg))) ** 1.5
+            g = seg + out * off[:, None]
+            for k in range(0, len(g) - 3, 3): self.pen(g[k:k + 3], 1.25, 'rust', 0.85, taper=(0.2, 0.4), wob=0.5, rng=rng, faded=False)
+            m = g[len(g) // 2] + out[len(g) // 2] * 12
+            self.text('the shore lies so', m[0], m[1], 8.5, 'rust', 0.3, rot=-0.08, rng=rng)
+        # a name struck out and written again
+        for _ in range(200):
+            x, y = W * (0.15 + 0.6 * rng.rand()), H * (0.2 + 0.6 * rng.rand())
+            if samp(self.height, x, y) < -0.3:
+                old = nm.island()[0]; new = nm.island()
+                tw = self.text_width(old, 12, 0.5)
+                box = (x - tw / 2 - 30, y - 20, x + tw / 2 + 30, y + 34)
+                if any(box[0] < o[2] and o[0] < box[2] and box[1] < o[3] and o[1] < box[3] for o in self.boxes): continue
+                self.boxes.append(box)
+                self.text(old, x, y, 12, 'sepia', 0.5, rng=rng, a=0.75)
+                self.stroke_out(x - tw / 2 - 4, y - 4, x + tw / 2 + 5, y - 6, rng)
+                self.text(new[0], x + 14, y + 17, 10.5, 'rust', 0.4, rot=-0.04, rng=rng)
+                self.text('they call it ' + new[1], x + 14, y + 29, 7.5, 'rust', 0.3, rot=-0.04, rng=rng, a=0.9)
+                break
+        # notes in open water
+        notes = ['no bottom found', 'mist here in every season', 'seen once at dawn, not found again', 'the water runs uphill here',
+                 'a bell heard, no land', 'good water, no one living', 'lights at night']
+        rng.shuffle(notes); put = 0
+        for _ in range(900):
+            if put >= 5: break
+            x, y = W * (0.06 + 0.86 * rng.rand()), H * (0.12 + 0.8 * rng.rand())
+            if samp(self.height, x, y) > -0.3: continue
+            s = notes[put]
+            if s.startswith('mist'): x, y = self.regions[5]['x'] + rng.randn() * 60, self.regions[5]['y'] + 110 + rng.randn() * 20
+            tw = self.text_width(s, 8.5, 0.3); box = (x - tw / 2 - 8, y - 14, x + tw / 2 + 8, y + 8)
+            if box[0] < 30 or box[2] > W - 30 or any(box[0] < o[2] and o[0] < box[2] and box[1] < o[3] and o[1] < box[3] for o in self.boxes): continue
+            if any(samp(self.height, px, y - 4) > -0.12 for px in np.linspace(box[0], box[2], 8)): continue
+            self.boxes.append(box); self.text(s, x, y, 8.5, 'rust', 0.3, rot=rng.randn() * 0.05, rng=rng)
+            put += 1
+        # the edge: where the chart stops
+        ex, ey = W * 0.895, H * 0.44
+        self.text('here I turned back', ex, ey, 12, 'rust', 0.4, rot=-0.06, rng=rng);
+        self.text('none who went on have told of it', ex, ey + 19, 9, 'rust', 0.3, rot=-0.06, rng=rng)
+        # a track sailed, in short dashes, out from the home waters and back short of the edge
+        a = np.array(self.home) + np.array([34, -8])
+        way = [a, a + (150, -30), a + (300, -150), (W * 0.45, H * 0.56), (W * 0.56, H * 0.47), (W * 0.66, H * 0.52), (W * 0.76, H * 0.45), (ex - 115, ey - 2)]
+        way = chaikin(np.array(way, np.float32), 3)
+        d = np.hypot(*(way[1:] - way[:-1]).T); s = np.concatenate([[0], np.cumsum(d)]); u = 0
+        while u < s[-1] - 10:
+            p0 = (np.interp(u, s, way[:, 0]), np.interp(u, s, way[:, 1])); p1 = (np.interp(u + 7, s, way[:, 0]), np.interp(u + 7, s, way[:, 1]))
+            if samp(self.height, *p0) < -0.05 and samp(self.height, *p1) < -0.05:
+                self.pen([p0, p1], 1.15, 'rust', 0.75, taper=(0.1, 0.4), wob=0.3, rng=rng, faded=False, step=2)
+            u += 13 + rng.rand() * 3
+        # soundings: small tally strokes in the shoals
+        sh = self.regions[4]
+        for _ in range(60):
+            x, y = sh['x'] + rng.randn() * 190, sh['y'] + rng.randn() * 80
+            if samp(self.height, x, y) < -0.22 and rng.rand() < 0.3:
+                for i in range(rng.randint(1, 5)): self.pen([(x + i * 2.6, y), (x + i * 2.6 + 0.8, y - 5.5)], 0.9, 'rust', 0.7, taper=(0, 0.5), wob=0.1, rng=rng, step=1.5)
+
+    def home_ring(self):
+        rng = seeded(self.seed, 'ring')
+        x, y = self.home; r = self.home_r * 1.42
+        th = np.linspace(-2.2, -2.2 + 2 * math.pi * 1.04, 60); rr = r * (1 + 0.035 * np.sin(th * 2 + 1) + 0.02 * np.cos(th * 3))
+        rr = rr + np.linspace(0, 2.2, 60)                         # drawn once, the end overshooting the start
+        self.pen(np.stack([x + rr * np.cos(th), y + rr * np.sin(th) * 0.96], 1), 1.5, 'sepia', 0.95, taper=(0.06, 0.2), wob=0.4, rng=rng, faded=False)
+
+    def scale_bar(self):
+        rng = seeded(self.seed, 'scale')
+        x, y = W * 0.045, H * 0.955
+        self.pen([(x, y), (x + 100, y - 1), (x + 205, y + 0.5)], 1.4, taper=(0.05, 0.1), wob=0.5, rng=rng, faded=False)
+        for i, dx in enumerate((0, 49, 103, 152, 205)):
+            self.pen([(x + dx, y + 1), (x + dx + rng.randn() * 0.6, y - (8 if i % 2 == 0 else 5))], 1.2, taper=(0, 0.3), wob=0.1, rng=rng, faded=False, step=1.5)
+        self.text('one day under a fair wind', x + 102, y + 17, 9, 'faint', 0.3, rng=rng)
+
+    def generate(self):
+        self.rng = seeded(self.seed, 'misc')
+        self.build_field(); self.coasts(); self.sea_marks(); self.cliffs(); self.uplands(); self.features()
+        self.home_ring(); self.wind_mark(W * 0.865, H * 0.885, seeded(self.seed, 'wind'))
+        self.text('the cold', W * 0.865, H * 0.885 - 140, 10, 'faint', 0.5, rng=self.rng)
+        self.lettering(); self.navigator(); self.scale_bar()
+        self.log['strokes'] = len(self.items)
+
+    # ---------- paper and output ----------
+    def paper(self):
+        """Vellum with a sea wash, mottling, stains and folds, as an RGB float image."""
+        rng = seeded(self.seed, 'paper')
+        base = np.ones((H, W, 3), np.float32) * np.array(VELLUM, np.float32) / 255.0
+        up = lambda a: np.asarray(Image.fromarray(a.astype(np.float32)).resize((W, H), Image.BICUBIC))
+        mott = fbm(rng, (H // 4, W // 4), 60, 5, 0.55); fine = fbm(rng, (H // 2, W // 2), 3, 2, 0.6)
+        tone = 1 + 0.10 * (up(mott) - 0.5) + 0.035 * (up(fine) - 0.5)
+        fib = rng.rand(H // 2, W // 6).astype(np.float32)        # long faint fibres
+        tone += 0.02 * (up(fib) - 0.5)
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        ed = np.minimum(np.minimum(xx, W - xx), np.minimum(yy, H - yy)) / 150.0
+        edn = up(fbm(rng, (H // 8, W // 8), 30, 3))
+        tone *= 1 - 0.20 * np.clip(1 - ed - 0.4 * (edn - 0.5), 0, 1) ** 1.6      # handled, browned edges
+        base *= tone[:, :, None]
+        # washes: faded sea-blue pooled along the coasts, a breath of ochre on the land
+        land = (self.height > 0).astype(np.float32)
+        near = blur(land, 13)
+        far = blur(land, 48)
+        brush = fbm(rng, land.shape, 40, 4, 0.6)
+        seaw = np.clip(near * 2.6 + far * 1.5, 0, 1) * (1 - land) * (0.45 + 0.9 * brush) * self.fade
+        seaw = up(blur(seaw, 1.2))
+        landw = up(blur(land * (0.5 + 0.7 * brush) * self.fade, 1.5))
+        blue = np.array([0.62, 0.76, 0.78], np.float32); ochre = np.array([0.97, 0.90, 0.74], np.float32)
+        base *= 1 - np.clip(seaw, 0, 1)[:, :, None] * 0.72 * (1 - blue)
+        base *= 1 - np.clip(landw, 0, 1)[:, :, None] * 0.8 * (1 - np.array([0.96, 0.91, 0.82], np.float32))
+        # water stains: tide-marked rings
+        for _ in range(4):
+            cx, cy, r = rng.rand() * W, rng.rand() * H, 50 + rng.rand() * 150
+            x0, x1, y0, y1 = int(max(0, cx - r * 1.6)), int(min(W, cx + r * 1.6)), int(max(0, cy - r * 1.6)), int(min(H, cy + r * 1.6))
+            if x1 - x0 < 8 or y1 - y0 < 8: continue
+            sx, sy = xx[y0:y1, x0:x1] - cx, yy[y0:y1, x0:x1] - cy
+            wob = up(fbm(rng, (H // 8, W // 8), 9, 4, 0.6))[y0:y1, x0:x1]
+            d = np.hypot(sx * (0.8 + 0.5 * rng.rand()), sy * 1.2) / (r * (0.35 + 1.3 * wob))
+            ring = np.exp(-((d - 1) / 0.03) ** 2) * 0.07 * np.clip(wob * 2.4 - 0.5, 0, 1) + np.clip(1 - d, 0, 1) ** 0.3 * 0.03
+            base[y0:y1, x0:x1] *= (1 - ring[:, :, None] * np.array([0.7, 0.9, 1.25], np.float32))
+        for _ in range(60):                                       # foxing
+            cx, cy, r = rng.rand() * W, rng.rand() * H, 1.5 + rng.rand() ** 3 * 7
+            x0, x1, y0, y1 = int(max(0, cx - r * 3)), int(min(W, cx + r * 3)), int(max(0, cy - r * 3)), int(min(H, cy + r * 3))
+            if x1 <= x0 or y1 <= y0: continue
+            d = np.hypot(xx[y0:y1, x0:x1] - cx, yy[y0:y1, x0:x1] - cy) / r
+            base[y0:y1, x0:x1] *= 1 - (np.exp(-d * d) * 0.09)[:, :, None] * np.array([0.6, 1.0, 1.5], np.float32)
+        for fx in (W / 3.0 + rng.randn() * 8, 2 * W / 3.0 + rng.randn() * 8):    # folds
+            d = (xx - fx - 5 * np.sin(yy / 190.0) - 3 * np.sin(yy / 37.0 + fx))
+            base *= (1 - 0.035 * np.exp(-(d / 2.6) ** 2) + 0.02 * np.exp(-((d - 5) / 4.5) ** 2))[:, :, None]
+        d = (yy - H / 2.0 - 4 * np.sin(xx / 240.0))
+        base *= (1 - 0.03 * np.exp(-(d / 2.6) ** 2) + 0.02 * np.exp(-((d - 5) / 4.5) ** 2))[:, :, None]
+        return np.clip(base, 0, 1)
+
+    def png(self, path, scale=1.0):
+        paper = self.paper()
+        layers = {k: Image.new('L', (W * SS, H * SS), 0) for k in INK}
+        draws = {k: ImageDraw.Draw(v) for k, v in layers.items()}
+        for _, poly, ink, a in self.items:
+            pts = [(float(x) * SS, float(y) * SS) for x, y in poly]
+            if ink == 'paper':
+                for d in draws.values(): d.polygon(pts, fill=0)
+            else: draws[ink].polygon(pts, fill=int(255 * a))
+        rng = seeded(self.seed, 'inkwear')
+        wear = np.asarray(Image.fromarray(fbm(rng, (H // 2, W // 2), 22, 4, 0.6)).resize((W, H), Image.BICUBIC))
+        grain = blur(rng.rand(H // 1, W // 1).astype(np.float32), 0.7)
+        out = paper
+        for k, im in layers.items():
+            m = np.asarray(im.resize((W, H), Image.LANCZOS), np.float32) / 255.0
+            m = blur(m, 0.45)      # ink sinks into the skin a little
+            m = np.clip(m * (0.62 + 0.5 * wear) * (0.86 + 0.28 * grain), 0, 1) * 0.93      # worn and unevenly loaded
+            c = np.array(INK[k], np.float32) / 255.0
+            out = out * (1 - m[:, :, None] * (1 - c))
+        im = Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8))
+        if scale != 1.0: im = im.resize((int(W * scale), int(H * scale)), Image.LANCZOS)
+        im.save(path, optimize=True)
+        return im
+
+    def svg(self, path):
+        pim = Image.fromarray((self.paper() * 255).astype(np.uint8)).resize((W // 2, H // 2), Image.LANCZOS)
+        buf = io.BytesIO(); pim.convert('P', palette=Image.ADAPTIVE, colors=128).save(buf, 'PNG', optimize=True)
+        o = ['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 %d %d" width="%d" height="%d">' % (W, H, W, H),
+             '<image width="%d" height="%d" xlink:href="data:image/png;base64,%s"/>' % (W, H, base64.b64encode(buf.getvalue()).decode())]
+        col = lambda k: '#%02x%02x%02x' % (VELLUM if k == 'paper' else INK[k])
+        cur = None
+        for _, poly, ink, a in self.items:
+            key = (ink, round(a, 1))
+            if key != cur:
+                if cur: o.append('</g>')
+                o.append('<g fill="%s" fill-opacity="%.1f">' % (col(ink), 0.9 if ink == 'paper' else key[1] * 0.9)); cur = key
+            o.append('<path d="M' + 'L'.join('%.1f %.1f' % (x, y) for x, y in poly) + 'Z"/>')
+        o.append('</g></svg>')
+        open(path, 'w').write('\n'.join(o))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('sample', help='a world folder (world.json and chunks/), for the home island outline')
+    ap.add_argument('--seed', default='old-town'); ap.add_argument('--out', default='chart')
+    ap.add_argument('--scale', type=float, default=1.0, help='PNG scale; the SVG is always full size')
+    ap.add_argument('--no-svg', action='store_true')
+    a = ap.parse_args()
+    c = Chart(a.seed, a.sample); c.generate()
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    c.png(a.out + '.png', a.scale)
+    if not a.no_svg: c.svg(a.out + '.svg')
+    print(json.dumps(c.log))
+
+
+if __name__ == '__main__':
+    main()
