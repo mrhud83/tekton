@@ -31,6 +31,8 @@ namespace Tekton
         public List<Placed> Placed = new List<Placed>();
         /// Circles where other things already stand: the olive's foot, the stall, boulders.
         public List<(V2 at, double radius)> KeepOut = new List<(V2, double)>();
+        /// The working land: fields, places for animals, the market, and where the animals would stand (Holdings.cs).
+        public HoldingsResult Holdings = new HoldingsResult();
         /// The height of the finished ground (lane, ruts, verges), not the raw terrain under it.
         public Func<V2, double> Ground;
         /// Lays short real turf round a point, for wherever an eye turns out to stand (Views.NearGround).
@@ -255,6 +257,10 @@ namespace Tekton
                 var called = Callings.For(plan.World, slice.HomeId);
                 var plots = Plots.Build(mb, seed, gf, turfAt[1], 46, 8, res.Doors, p => { if (!Free(slice, p, 0.5) || gf.At(p).Track > 0.04 || DoorWay(p, 7.0, 0.9) || (p - stallEye).Len < 5) return false; foreach (var q in pools) if ((q.at - p).Len < q.radius + 0.4) return false; return true; }, id => id == slice.HomeId ? "" : (called.TryGetValue(id, out var nb) ? nb.Calling.Name : "none"));
                 foreach (var q in plots) { pools.Add((q.at, q.radius / 0.75)); res.KeepOut.Add(q); }
+                // the working land: fields, folds, the market (Holdings.cs, docs/HOLDINGS.md); grass and all else keep out of it
+                var site = new HoldingsSite { Plan = plan, Seed = seed, Ground = gf.Height, GroundW = p => gf.At(p).W, Home = slice.HomeFront, HomeOut = slice.HomeOut, Track = p => gf.At(p).Track, TrackAt = c, TrackReach = groundRadius - 12 };
+                foreach (var d in res.Doors) site.Doors.Add(d); site.Doors.AddRange(midDoors); site.Taken.AddRange(pools); site.Taken.Add((stallAt, 5)); site.Taken.Add((stallEye, 3)); foreach (var cam in turfAt) site.Taken.Add((cam, 9));
+                res.Holdings = Holdings.Build(mb, site); res.KeepOut.AddRange(res.Holdings.KeepOut); foreach (var q in res.Holdings.KeepOut) if ((q.at - c).Len < 110) pools.Add(q);
                 Meadow(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 0.8));
                 Bracken(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 1.2));
                 // and the yards of the houses further off
@@ -263,7 +269,7 @@ namespace Tekton
                     foreach (var b in plan.Near(p, 40)) { if (Geo.Inside(b.Ring, p)) return false; var q = b.Ring; for (int i = 0; i < q.Count; i++) if (Geo.SegDist(p, q[i], q[(i + 1) % q.Count], out _) < clear) return false; }
                     foreach (var s in plan.World.Streets) if (Geo.LineDist(p, s.Line, out _, out _) < Math.Min(s.Width / 2, 2.4) + clear) return false;
                     foreach (var cam in turfAt) if ((cam - p).Len < 9) return false;
-                    return true;
+                    return !res.Holdings.Covers(p, clear + 0.6);
                 }
                 var yardDoors = midDoors.FindAll(d => (new V2(d.at.X, d.at.Z) - c).Len < 150);
                 Plots.Build(mb, seed, gf, c, 150, 26, yardDoors, p => Open(p, 0.5));

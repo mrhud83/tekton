@@ -128,6 +128,11 @@ def _apply_sky(rgb, pos, cover, eye, rays, to_sun, *a, **kw):
     """_apply, with clean edges: a pixel half leaf and half sky gets the leaf's mist and the sky's mist, each
     for its own share. One mist for both leaves a speckled, glowing rim round every tree and roof."""
     import numpy as np
+    # looking down there is no sky: a hole there is only a ray lost among many leaves, so it stands on the ground
+    down = (rays[..., 2] < -0.08) & (cover < 0.996)
+    if down.any():
+        ground = np.asarray(eye, "float32") + rays * (max(1.0, float(eye[2])) / np.maximum(-rays[..., 2], 0.08))[..., None]
+        pos = np.where((down & (cover < 0.05))[..., None], ground, pos).astype("float32"); cover = np.where(down, 1.0, cover).astype("float32")
     edge = (cover > 0.004) & (cover < 0.996); solid = np.where(cover > 0.004, 1.0, 0.0).astype("float32"); own = rgb
     if not edge.any() or not (cover <= 0.004).any(): return _apply(rgb, pos, solid, eye, rays, to_sun, *a, **kw)
     # what the plain sky was behind those pixels: a smooth function of direction, fitted where only sky is seen

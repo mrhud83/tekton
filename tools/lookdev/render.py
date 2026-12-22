@@ -40,7 +40,7 @@ if DEVICE == "GPU":
 if os.environ.get("TEKTON_PYLIB"): sys.path.insert(0, os.environ["TEKTON_PYLIB"])
 scene = bpy.context.scene
 scene.render.engine = "CYCLES"; scene.cycles.device = DEVICE; scene.cycles.samples = SAMPLES
-scene.cycles.use_denoising = True; scene.cycles.max_bounces = 6; scene.cycles.diffuse_bounces = 3
+scene.cycles.use_denoising = True; scene.cycles.max_bounces = 6; scene.cycles.transparent_max_bounces = 32; scene.cycles.diffuse_bounces = 3
 scene.render.resolution_x = WIDTH; scene.render.resolution_y = int(WIDTH * 941 / 1672)
 scene.view_settings.view_transform = "Standard"   # frames are written linear and graded below (grade.py)
 scene.render.image_settings.file_format = "OPEN_EXR"; scene.render.image_settings.color_depth = "32"
@@ -177,7 +177,7 @@ def position_frame(path):
         g_, e_, o_ = t.nodes.new("ShaderNodeNewGeometry"), t.nodes.new("ShaderNodeEmission"), t.nodes.new("ShaderNodeOutputMaterial")
         t.links.new(g_.outputs["Position"], e_.inputs["Color"]); t.links.new(e_.outputs[0], o_.inputs[0])
     im, keep = scene.render.image_settings, (scene.cycles.samples, scene.cycles.use_denoising, scene.render.film_transparent, scene.render.image_settings.color_mode, scene.render.image_settings.color_depth, scene.render.filepath, scene.cycles.sample_clamp_direct, scene.cycles.sample_clamp_indirect)
-    vl.material_override = mt; scene.cycles.samples = 16; scene.cycles.use_denoising = False; scene.render.film_transparent = True
+    vl.material_override = mt; scene.cycles.samples = 16; scene.cycles.transparent_max_bounces = 64; scene.cycles.use_denoising = False; scene.render.film_transparent = True
     im.color_mode = "RGBA"; im.color_depth = "32"; scene.render.filepath = path; scene.cycles.sample_clamp_direct = scene.cycles.sample_clamp_indirect = 0
     # emission cannot be negative: shift everything up, and back again below
     sh = 100000.0; e_ = mt.node_tree.nodes["Emission"]; g_ = mt.node_tree.nodes["Geometry"]
