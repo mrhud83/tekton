@@ -84,7 +84,7 @@ def heavy_sky(rgb, d, to_sun, seed=5):
     sky = rgb + np.array([1.0, 0.62, 0.32], "float32") * (0.55 * s ** 10 + 0.9 * s ** 90)
     return sky * (1 - c * 0.93) + (belly + (edge - belly) * (lit[:, None] ** 1.6) * (0.35 + 0.65 * s)) * c * 0.93
 
-def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(0, 0), clouds=False, shadow=None):
+def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(0, 0), clouds=False, shadow=None, hearths=()):
     """rgb (h,w,3) linear; pos (h,w,3) world hit points, z up; cover (h,w) 1 where something was hit;
     eye (3,); rays (h,w,3) unit view directions; to_sun (3,) unit. Returns the frame in mist."""
     import numpy as np
@@ -121,4 +121,28 @@ def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(
     air = np.array(M["color"], "float32") * (full - lit * np.minimum(s, 1)) + np.array(M["glow"], "float32") * s * lit
     base = rgb.reshape(-1, 3)
     if clouds: base = np.where(cov[:, None] < 0.999, base * cov[:, None] + heavy_sky(base, d, to_sun) * (1 - cov[:, None]), base)
-    return (base * T + air).reshape(h, w, 3)
+    out = base * T + air
+    for i, h0 in enumerate(hearths):
+        if np.hypot(h0[0] - eye[0], h0[1] - eye[1]) < 160: out = _smoke(out, h0, eye, d, np.where(cov > 0.5, hit, 1e6), to_sun, M, i, gaps, shift)
+    return out.reshape(h, w, 3)
+
+def _smoke(rgb, at, eye, d, hit, to_sun, M, i, gaps, shift):
+    """A thin thread of hearth smoke: rises, leans with a breath of wind, widens, breaks up and is gone by 14 m.
+    One closest-approach per ray, so it costs a phone one small transparent quad."""
+    import numpy as np
+    at = np.asarray(at, "float32"); wind = np.array([0.55, 0.32], "float32"); flat = np.maximum((d[:, :2] ** 2).sum(1), 1e-6); s = np.full(len(d), 2.0, "float32")
+    def axis(s): 
+        k = wind * (np.maximum(s, 0) ** 1.35)[:, None] * 0.42; curl = 0.05 * np.maximum(s, 0)
+        return at[:2] + k + np.stack([np.sin(s * 0.9 + i * 2.1) * curl, np.cos(s * 0.7 + i) * curl], -1)
+    for _ in range(5):
+        t = ((axis(s) - eye[:2]) * d[:, :2]).sum(1) / flat; s = np.clip(eye[2] + d[:, 2] * t - at[2], -1, 16).astype("float32")
+    p = eye + d * t[:, None]; off = np.hypot(*(p[:, :2] - axis(s)).T); r = 0.13 + 0.085 * np.maximum(s, 0)
+    ok = (t > 1) & (t < hit + 0.2) & (s > 0) & (s < 15.9) & (off < 3 * r)
+    if not ok.any(): return rgb
+    q = p[ok]; q[:, 2] -= 1.7 * i; so, ro = s[ok], r[ok]
+    n = 0.6 * _noise(q / np.array([0.5, 0.5, 0.9], "float32"), 71 + i) + 0.4 * _noise(q / np.array([0.17, 0.17, 0.3], "float32"), 97 + i)
+    a = 1 - np.exp(-1.15 * np.exp(-(off[ok] / ro) ** 2) * np.clip(n * 2.3 - 0.55, 0, 1.4) * (0.13 / ro) ** 0.55 * np.clip(so / 0.5, 0, 1) * np.clip((15 - so) / 9, 0, 1))
+    a = (a * np.exp(-t[ok] / 180.0))[:, None]; g = (sun_through(p[ok], to_sun, gaps, shift) if gaps is not None else np.ones(ok.sum()))[:, None]
+    c = np.clip(d[ok] @ np.asarray(to_sun, "float32"), 0, 1)[:, None]
+    col = np.array(M["color"], "float32") * 1.1 + np.array(M["glow"], "float32") * (0.18 + 0.55 * c ** 3) * g
+    out = rgb.copy(); out[ok] = rgb[ok] * (1 - a) + col * a; return out
