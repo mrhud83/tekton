@@ -708,6 +708,11 @@ def land(mat):
     dry ground with straw-coloured grass in drifts and darker low scrub between the bushes, bedded rock
     on steep ground and outcrops, grey-green maquis on the bush geometry."""
     g = G(mat); w = g.attr()
+    # The file's vertex colours arrive linearised (read as sRGB). The rock weight and the bush tests were
+    # tuned on those values and keep them; the banded weights (G on the ground, B) are decoded back.
+    def decoded(ch):
+        pw = g.math("POWER", (w, ch), 1 / 2.4); return (g.math("SUBTRACT", (g.math("MULTIPLY", (pw, 0), 1.055), 0), 0.055, clamp=True), 0)
+    wG = decoded("Green"); wB = decoded("Blue")
     _, dry = g.graded("hill", g.uv(25.0)); _, dry2 = g.graded("hill", g.uv(7.0, 0.9))
     base = g.mix(0.5, (dry, 0), (dry2, 0))
     grassn = g.world_noise(0.021, 5.0); gm = g.math("SUBTRACT", (grassn, "Fac"), 0.40); gm2 = g.math("MULTIPLY", (gm, 0), 5.0, clamp=True)
@@ -764,8 +769,8 @@ def land(mat):
     rockv = g.mix((g.math("MULTIPLY", (joint, 0), 0.8), 0), (rockcol, 0), (lin(18), lin(18), lin(20), 1))
     # streaks down the fall line: narrow, long, ragged
     run = stretched(0.42, 0.028, 4.0, 0.65); runm = ramp((run, "Fac"), 0.38, 0.62)
-    pale = g.math("MULTIPLY", (g.math("MULTIPLY", (g.math("SUBTRACT", (w, "Blue"), 0.54), 0), 2.6, clamp=True), 0), runm)
-    dark = g.math("MULTIPLY", (g.math("MULTIPLY", (g.math("SUBTRACT", 0.46, (w, "Blue")), 0), 2.6, clamp=True), 0), (g.math("SUBTRACT", 1.15, runm), 0), clamp=True)
+    pale = g.math("MULTIPLY", (g.math("MULTIPLY", (g.math("SUBTRACT", wB, 0.54), 0), 2.6, clamp=True), 0), runm)
+    dark = g.math("MULTIPLY", (g.math("MULTIPLY", (g.math("SUBTRACT", 0.46, wB), 0), 2.6, clamp=True), 0), (g.math("SUBTRACT", 1.15, runm), 0), clamp=True)
     r1 = g.mix((g.math("MULTIPLY", (pale, 0), 0.5), 0), (rockv, "Result"), (lin(206), lin(202), lin(188), 1))
     r2 = g.mix((g.math("MULTIPLY", (dark, 0), 0.6), 0), (r1, "Result"), (lin(30), lin(34), lin(30), 1))
     lpatch = g.world_noise(0.035, 4.0); r3 = g.mix((g.math("MULTIPLY", ramp((lpatch, "Fac"), 0.56, 0.68), 0.4), 0), (r2, "Result"), (lich, 0))
@@ -777,8 +782,8 @@ def land(mat):
     rm = g.math("MULTIPLY", (fine, "Fac"), 0.5); rm2 = g.math("ADD", (w, "Red"), (rm, 0)); rm3 = g.math("SUBTRACT", (rm2, 0), 0.62); rmask = g.math("MULTIPLY", (rm3, 0), 4.0, clamp=True)
     # Rich volcanic soil (G on the ground itself): 0 to 0.12 how green the grass is; 0.14 to 0.2 worked
     # land; 0.25 to 0.45 woodland. B above 0.6 off the rock is black sand and bare ash.
-    notbush = (g.math("LESS_THAN", (w, "Green"), 0.6), 0)
-    lushm = g.math("MULTIPLY", (g.math("MULTIPLY", ramp((w, "Green"), 0.01, 0.11), (g.math("ADD", ramp((grassn, "Fac"), 0.2, 0.6), 0.75, clamp=True), 0)), 0), notbush)
+    notbush = (g.math("LESS_THAN", wG, 0.6), 0)
+    lushm = g.math("MULTIPLY", (g.math("MULTIPLY", ramp(wG, 0.01, 0.11), (g.math("ADD", ramp((grassn, "Fac"), 0.2, 0.6), 0.75, clamp=True), 0)), 0), notbush)
     ANCHOR.setdefault("soil", (104, 112, 66)); SRC.setdefault("soil", "brown_mud_03")
     _, soil = g.graded("soil", g.uv(9.0, 0.4)); greenc0 = g.mix((scrub, "Fac"), (lin(96), lin(124), lin(62), 1), (lin(136), lin(140), lin(78), 1))
     greenc = g.mix(0.4, (greenc0, "Result"), (soil, 0))
@@ -802,15 +807,15 @@ def land(mat):
     cropc = g.mix(ramp((crop, 0), 0.86, 0.9), (cropb, "Result"), (lin(70), lin(98), lin(52), 1))
     cropv = g.mix((g.math("MULTIPLY", (fine, "Fac"), 0.5), 0), (cropc, "Result"), (c1b, "Result"))
     fieldc = g.mix((g.math("MULTIPLY", (wallm, 0), 0.85), 0), (cropv, "Result"), (lin(46), lin(44), lin(44), 1))
-    workm = g.math("MULTIPLY", ramp((g.math("ADD", (w, "Green"), (g.math("MULTIPLY", (g.math("SUBTRACT", (fine, "Fac"), 0.5), 0), 0.02), 0)), 0), 0.13, 0.15), (g.math("LESS_THAN", (w, "Green"), 0.23), 0))
+    workm = g.math("MULTIPLY", ramp((g.math("ADD", wG, (g.math("MULTIPLY", (g.math("SUBTRACT", (fine, "Fac"), 0.5), 0), 0.02), 0)), 0), 0.13, 0.15), (g.math("LESS_THAN", wG, 0.23), 0))
     c1w = g.mix((workm, 0), (c1b, "Result"), (fieldc, "Result"))
     # black sand and ash
-    ashg = g.math("MULTIPLY", ramp((g.math("ADD", (w, "Blue"), (g.math("MULTIPLY", (g.math("SUBTRACT", (fine, "Fac"), 0.5), 0), 0.2), 0)), 0), 0.62, 0.85), notbush)
+    ashg = g.math("MULTIPLY", ramp((g.math("ADD", wB, (g.math("MULTIPLY", (g.math("SUBTRACT", (fine, "Fac"), 0.5), 0), 0.2), 0)), 0), 0.62, 0.85), notbush)
     ashc = g.mix((grassn, "Fac"), (lin(44), lin(42), lin(44), 1), (lin(82), lin(70), lin(64), 1))
     c1a = g.mix((ashg, 0), (c1w, "Result"), (ashc, "Result"))
     # the woods: crowns in clumps, each clump its own green, the wood's edge ragged
     crown = g.world_noise(0.085, 3.0); stand = g.world_noise(0.012, 2.0)
-    wedge = g.math("ADD", (w, "Green"), (g.math("MULTIPLY", (g.math("SUBTRACT", (crown, "Fac"), 0.5), 0), 0.16), 0)); wm = (g.math("MULTIPLY", ramp((wedge, 0), 0.27, 0.36), notbush), 0)
+    wedge = g.math("ADD", wG, (g.math("MULTIPLY", (g.math("SUBTRACT", (crown, "Fac"), 0.5), 0), 0.10), 0)); wm = (g.math("MULTIPLY", ramp((wedge, 0), 0.27, 0.36), notbush), 0)
     woodc0 = g.mix(ramp((stand, "Fac"), 0.35, 0.65), (lin(44), lin(66), lin(40), 1), (lin(78), lin(98), lin(52), 1))
     woodc = g.mix(ramp((crown, "Fac"), 0.3, 0.7), (lin(26), lin(38), lin(26), 1), (woodc0, "Result"))
     c1c = g.mix(wm, (c1a, "Result"), (woodc, "Result"))

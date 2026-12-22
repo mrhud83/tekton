@@ -289,6 +289,10 @@ namespace Tekton
                     double margin = 1e9; var to = new V2(target.X - p.X, target.Z - p.Y); double len = to.Len;
                     for (double t = 12; t < Math.Min(len, 6000); t *= 1.1) margin = Math.Min(margin, h + (target.Y - h) * t / len - Height(p + to * (t / len)));
                     double score = Math.Min(margin, 25) - 0.012 * d - 0.08 * Math.Abs(k);
+                    // a place to stand: near level underfoot, and the ground ahead falling away, not rising into the lens
+                    score -= 60 * (1 - Normal(p, Height(p), 4).Y);
+                    foreach (double off in new[] { -0.5, -0.25, 0, 0.25, 0.5 }) foreach (double t in new[] { 20.0, 60, 150, 320 })
+                        { double ca = Math.Cos(off), sa = Math.Sin(off); var dd = new V2(to.X * ca - to.Y * sa, to.X * sa + to.Y * ca) * (1 / len); score -= 0.6 * Math.Max(0, Height(p + dd * t) - (h - 1.2 - 0.02 * t)); }
                     if (score > bestScore) { bestScore = score; inlandAt = p; }
                 }
             keepClear.Add(inlandAt);

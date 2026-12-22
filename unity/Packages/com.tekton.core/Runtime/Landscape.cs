@@ -648,7 +648,7 @@ namespace Tekton
         public void Citadel(MeshBuilder mb)
         {
             var keep = mb.Weights; mb.Weights = p => new V3(0, 0, 0);
-            var rc = Rng.For("citadel", seed, Purpose.Structure); var green = new List<V3>(); var land = mb.Of("land");
+            var rc = Rng.For("citadel", seed, Purpose.Structure); var green = new List<V3>(); var land = mb.Of("land"); int citTri0 = land.Tri.Count;
             int n = 30; var ring = new List<V2>(); var angs = new List<double>(); double top = CitadelTop;
             for (int i = 0; i < n; i++) { double a = 2 * Math.PI * (i + rc.Range(-0.22, 0.22)) / n - Math.PI; angs.Add(a); ring.Add(CragPoint(a, rc.Range(0.9, 0.96))); }
             // ---- the broken ring: runs in pieces of uneven height, most down to a few courses, many gone ----
@@ -797,6 +797,7 @@ namespace Tekton
                 Q(mb, "ashlar", V3.Plan(o0 - w2 * 0.7, hs[k] - 0.2), V3.Plan(o1 - w2 * 0.7, hs[k + 1] - 0.2), V3.Plan(o1 - w2 * 0.7, hs[k + 1] + 0.7), V3.Plan(o0 - w2 * 0.7, hs[k] + 0.7), V3.Plan(w2, 0) * -1);
             }
             mb.Weights = p => new V3(0, 0, 0);
+            FixWinding(mb.Of("land"), citTri0);   // the crag's own growth and stones, as the rest of the land
         }
     }
 }
