@@ -18,14 +18,14 @@ def srgb8(c):  # sRGB 0-255 -> linear
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 LIGHT = {
-    "sun_color": (1.0, 0.867, 0.779),
-    "sun_strength": 4.217,                       # Blender sun strength = irradiance on a facing surface
+    "sun_color": (1.0, 0.882, 0.833),
+    "sun_strength": 4.252,                       # Blender sun strength = irradiance on a facing surface
     "sky_horizon": tuple(srgb8(c) for c in (186, 195, 216)),
     "sky_zenith": tuple(srgb8(c) for c in (104, 144, 206)),
     "sky_ground": tuple(srgb8(c) for c in (150, 135, 115)),
     "sky_power": 1.2,
     "sky_strength": 1.0,
-    "ambient_tint": (0.853, 0.727, 0.62),           # the sky as a light = the sky's colour times this
+    "ambient_tint": (0.931, 0.763, 0.631),           # the sky as a light = the sky's colour times this
     "exposure": 1.0,
     "knee": 0.8,
 }
