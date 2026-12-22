@@ -55,7 +55,7 @@ namespace Tekton
             foreach (var b in slice.Around)
             {
                 // stoas, sanctuaries, agoras and large footprints are their own kinds of building, not big houses
-                var civic = Civic.Make(mb, plan, plan.Site(b), seed);
+                var civic = b.Id == slice.HomeId ? null : Civic.Make(mb, plan, plan.Site(b), seed);   // the player's home is always a house
                 if (civic != null)
                 {
                     res.Houses++;
@@ -181,6 +181,8 @@ namespace Tekton
             Props.Stall(mb, stallAt, slice.Dir.Perp * sideSign, gf.Height, Rng.For("stall:" + st.Id, seed, Purpose.Props));
             Underfoot(mb, slice, seed, gf);
             res.KeepOut.Add((olive, 1.1)); res.KeepOut.Add((stallAt, 2.4)); foreach (var q in boulders) res.KeepOut.Add((q, 0.45));
+            Dream.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);
+            Overgrowth.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);   // trees, climbers, undergrowth (Overgrowth.cs)
             Growth(mb, plan, slice, seed, gf, res, density);
 
             // ---- props at doors: a jar on its own flat stone, a basket ----

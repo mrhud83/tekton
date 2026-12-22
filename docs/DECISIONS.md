@@ -156,3 +156,52 @@ your home but drift far from it eventually".
 - The player starts at home, grows over time, and goes on missions far across the archipelago. The
   generator must be able to build places with no real map beneath them.
 - The look still comes first; nothing built now may rule this out.
+
+## Order of work, forces and the journey (owner, 2026-12-22)
+
+The owner: "yes, everything needs a kind of simulation for all the basic forces"; "while we also nail
+down the look"; "the question is how we handle terrain and how far does your map go or should go. i
+figure it's a starting point and over time you go out on your journey and sleep in different
+environments perhaps"; "but we need to nail down the map and your home first"; "stop worrying about old
+town, just use my address for now".
+
+- First: the map and the player's home, together with the look. The owner's own home is the scene we
+  design and judge by, kept private. Old Town stays only as the public sample for tests.
+- Fire, water, wind, gravity, heat, growth and decay follow simple shared rules that magic pushes on.
+- Proposal for terrain: real ground for one to two kilometres around home, then our own coast, so the
+  map becomes one island. Beyond it, islands are generated from the seed as you near them. The size is
+  to be measured on a phone.
+
+## A whole world, every look a wonder (owner, 2026-12-22)
+
+The owner: "an incredibly expansive island (make the world bigger than we've had it), with unbelievable
+detail. The terrain should be accurate where you are but have mountainous regions far away as well as
+the ocean surrounding the whole thing. the complete map should be a whole world essentially, just like
+earthsea with many destinations and backstories. You will travel to most of them just like a novel. As
+you progress in the story, you will be taken on an epic voyage. We will need a whole mechanics for
+travel, first boat, then flying or something. We will need teachers, alleys, enemies, monsters, etc.";
+"but the point is to make my humble origins feel incredible both in realistic detail and as if I'm
+transported to Earthsea myself"; "make sure it's less generic and repetitive. every look around is a
+wonder to behold"; on the chart: "incredibly tasteful, real, and straight out of a real illustration";
+"nothing should look like it was done by a computer"; on play: "a range of ways to practice and
+challenge others. a mixture of exciting games and more mindful challenges".
+
+- The home and its lane get the most care. Every frame answers two questions: would you believe you
+  could touch it, and are you carried off to an island where magic is real?
+- No repeated pieces in sight of each other. Judge by turning a full circle at the doorstep.
+- The chart follows the craft of the classic pen-and-ink fantasy-book map, with our own coasts, names
+  and lettering. Destinations stay easy to move, rename or swap.
+
+## Humble island style, true fog, all about mystery (owner, 2026-12-22)
+
+The owner: "humble origins, do not feel stuck to the greek look"; "this should be all about vibes and
+mystery and magic in the air"; "nothing fake. everything ultra real"; "capture the way fog really works
+and how it interacts with light"; "must also have different weather patterns and times of day of course.
+do not reuse previous UI. this should feel like it's straight out of Wizard of Earthsea. Organic,
+humble, but full of potential and magic".
+
+- The Greek manner is no longer a rule. We build our own island style: low rough stone, thatch and
+  turf, driftwood, net sheds, smoke and moss.
+- Fog takes light and shadow: it lies low, glows towards the sun, and walls and trees cast shadows in it.
+- Later: dawn, noon, dusk, lamplit night, rain, storm and still fog, following real local time and
+  weather. Any interface is designed fresh and nearly invisible; nothing from the earlier UI is reused.

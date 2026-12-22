@@ -1,0 +1,159 @@
+// Where a person would stand. The views of a player's own home, and a check that no eye-level view
+// stands inside a building, a trunk, a stall or a boulder. Views are found by trying standing places on
+// the finished ground and scoring them, so they hold on a 3 m lane and on a wide suburban road alike.
+// Views never change what is built.
+using System;
+using System.Collections.Generic;
+
+namespace Tekton
+{
+    public static class Views
+    {
+        const double Eye = 1.62;
+
+        /// Adds `home`, `door`, `yard`, `out` and `above` for a slice made by Slicer.Home, first in the list.
+        public static void Home(TownResult res, Plan plan, Slice slice)
+        {
+            var home = slice.Around.Find(b => b.Id == slice.HomeId); if (home == null) return;
+            var site = plan.Site(home); var outF = slice.HomeOut; var front = slice.HomeFront; var list = new List<Camera>();
+            var g = new Ground(res, slice, home);
+            double wallTop = 3.0;
+
+            // home: three quarters on, from across the lane, 12-18 m away; nearer and steeper where walls leave no room
+            V2 at = front + outF * 6; double best = double.NegativeInfinity;
+            for (double a = -80; a <= 80; a += 5)
+                for (double d = 4; d <= 18; d += 1)
+                {
+                    var p = front + Turn(outF, a) * d; double room = g.Room(p); if (room < 0.5) continue;
+                    double across = Math.Max(0, slice.Street.Width / 2 - V2.Dot(p - Near(slice.Street, front), outF));   // metres short of the lane's far side
+                    double s = -Math.Abs(Math.Abs(a) - 35) / 12 - (d < 12 ? (12 - d) * 0.6 : Math.Abs(d - 14.5) * 0.12) - across * 0.25 - Math.Max(0, 1.2 - room) * 2 - 6 * g.Blocked(p, front, 0.35) - 1.5 * g.Leaves(p, front);
+                    if (s > best + 1e-9) { best = s; at = p; }
+                }
+            list.Add(new Camera { Name = "home", At = g.Stand(at), Look = V3.Plan(front, res.Ground(front) + wallTop * 0.75), Fov = 50 });
+
+            // the front door: the one nearest the middle of the front that faces the same way
+            (V3 at, V3 outward, double width, string id)? door = null; double bd = 1e9;
+            foreach (var d in res.Doors)
+            {
+                if (d.id != home.Id) continue;
+                double s = (new V2(d.at.X, d.at.Z) - front).Len + 12 * (1 - V2.Dot(new V2(d.outward.X, d.outward.Z), outF)) + Math.Abs(d.at.Y - res.Ground(front)) * 2;   // a door on the gallery is not the front door
+                if (s < bd) { bd = s; door = d; }
+            }
+            if (door is var (dAt, dOut3, _, _))
+            {
+                var d2 = new V2(dAt.X, dAt.Z); var o = new V2(dOut3.X, dOut3.Z).Norm; best = double.NegativeInfinity; at = d2 + o * 2;
+                for (double a = -60; a <= 60; a += 5)
+                    for (double d = 2; d <= 4.6; d += 0.25)
+                    {
+                        var p = d2 + Turn(o, a) * d; double room = g.Room(p); if (room < 0.4) continue;
+                        double s = -Math.Abs(d - 4) * 1.5 - Math.Abs(Math.Abs(a) - 18) / 20 - Math.Max(0, 0.8 - room) - 6 * g.Blocked(p, d2, 0.25) - g.Leaves(p, d2);
+                        if (s > best + 1e-9) { best = s; at = p; }
+                    }
+                list.Add(new Camera { Name = "door", At = g.Stand(at), Look = new V3(dAt.X, dAt.Y + 1.15, dAt.Z), Fov = 55 });
+
+                // out: on the doorstep, looking where the view runs longest, along the lane rather than square across it
+                var step = d2 + o * 0.75; double y = Math.Max(res.Ground(step), dAt.Y - 0.13) + Eye; best = double.NegativeInfinity; var way = o;
+                for (double a = -55; a <= 55; a += 5)
+                {
+                    var w = Turn(o, a); double far = 0; while (far < 45 && g.Free(step + w * (far + 1), 0.2)) far += 1;
+                    double s = far / 12 - Math.Abs(Math.Abs(a) - 30) / 30; if (s > best + 1e-9) { best = s; way = w; }
+                }
+                var to = step + way * 15; list.Add(new Camera { Name = "out", At = V3.Plan(step, y), Look = V3.Plan(to, res.Ground(to) + 1.7), Fov = 60 });
+                // turn0..turn4: a full circle from just off the doorstep; every way you look should hold something
+                var mid = step + way * 3.5; if (!g.Free(mid, 0.5)) mid = step;
+                for (int k = 0; k < 5; k++) { var w = Turn(way, 36 + 72 * k); var q = mid + w * 14; list.Add(new Camera { Name = "turn" + k, At = g.Stand(mid), Look = V3.Plan(q, res.Ground(mid) + 1.9), Fov = 66 }); }
+            }
+
+            // yard: behind or beside, looking back at the home
+            best = double.NegativeInfinity; at = slice.HomeYard; V2 wall = Geo.Centroid(home.Ring);
+            foreach (var e in site.Edges)
+            {
+                if (e.Kind == EdgeKind.Party || e.Length < 2) continue;
+                double facing = V2.Dot(e.Out, outF); if (facing > 0.5) continue;   // that is the front again
+                var m = V2.Lerp(e.A, e.B, 0.5);
+                for (double a = -50; a <= 50; a += 10)
+                    for (double d = 2; d <= 11; d += 1)
+                    {
+                        var p = m + Turn(e.Out, a) * d; double room = g.Room(p); if (room < 0.5) continue;
+                        double s = -Math.Abs(d - 8.5) * 0.35 - facing - Math.Abs(Math.Abs(a) - 25) / 40 - Math.Max(0, 1.5 - room) - 6 * g.Blocked(p, m, 0.3) - 1.5 * g.Leaves(p, m) - (g.OnStreet(p) ? 1.5 : 0) + Math.Min(e.Length, 10) * 0.05;
+                        if (s > best + 1e-9) { best = s; at = p; wall = m; }
+                    }
+            }
+            if (best > double.NegativeInfinity) list.Add(new Camera { Name = "yard", At = g.Stand(at), Look = V3.Plan(wall, res.Ground(wall) + 1.9), Fov = 58 });
+
+            // above: 45 m up, from over the lane's side, the home within its streets
+            {
+                var c = Geo.Centroid(home.Ring); double y = plan.World.Height.At(c); var p = c + Turn(outF, 25) * 38;
+                list.Add(new Camera { Name = "above", At = V3.Plan(p, y + 45), Look = V3.Plan(c, y + 1), Fov = 50 });
+            }
+            res.Cameras.InsertRange(0, list);
+        }
+
+        /// Moves every eye-level view that stands in a wall, a trunk or a prop to the nearest free standing place.
+        public static void Clear(TownResult res, Slice slice)
+        {
+            var g = new Ground(res, slice, null);
+            foreach (var cam in res.Cameras)
+            {
+                var p = new V2(cam.At.X, cam.At.Z); double up = cam.At.Y - res.Ground(p);
+                if (up > 3 || cam.Name == "out" || g.Room(p) >= 0.35) continue;
+                for (double r = 0.25; r <= 12; r += 0.25)
+                {
+                    V2 best = p; double room = 0.5; bool found = false;
+                    for (int k = 0; k < 24; k++) { var q = p + Turn(new V2(1, 0), k * 15) * r; double m = g.Room(q); if (m > room) { room = m; best = q; found = true; } }
+                    if (found) { cam.At = V3.Plan(best, res.Ground(best) + up); break; }
+                }
+            }
+        }
+
+        /// How much free ground is round a standing place, for reports and tests: 0 inside a building, a trunk or a prop.
+        public static double Room(TownResult res, Slice slice, V2 p) => new Ground(res, slice, null).Room(p);
+
+        static V2 Turn(V2 v, double deg) { double a = deg * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a); return new V2(v.X * c - v.Y * s, v.X * s + v.Y * c); }
+        static V2 Near(Street st, V2 p) { Geo.LineDist(p, st.Line, out int seg, out double t); return V2.Lerp(st.Line[seg], st.Line[seg + 1], t); }
+
+        sealed class Ground
+        {
+            readonly TownResult res; readonly Slice slice; readonly Building home;
+            public Ground(TownResult r, Slice s, Building h) { res = r; slice = s; home = h; }
+            public V3 Stand(V2 p) => V3.Plan(p, res.Ground(p) + Eye);
+            public bool OnStreet(V2 p) => Geo.LineDist(p, slice.Street.Line, out _, out _) < slice.Street.Width / 2;
+            public bool Free(V2 p, double clear) => Room(p) >= clear;
+            /// Metres to the nearest wall, trunk or prop.
+            public double Room(V2 p)
+            {
+                double m = 50;
+                foreach (var b in slice.Around)
+                {
+                    if (Geo.Inside(b.Ring, p)) return 0;
+                    for (int i = 0; i < b.Ring.Count; i++) m = Math.Min(m, Geo.SegDist(p, b.Ring[i], b.Ring[(i + 1) % b.Ring.Count], out _));
+                }
+                foreach (var t in slice.Trees) m = Math.Min(m, (t.At - p).Len - 0.5);
+                foreach (var k in res.KeepOut) m = Math.Min(m, (k.at - p).Len - k.radius);
+                return Math.Max(0, m);
+            }
+            /// The share of the line of sight that runs through other buildings, trunks and props.
+            public double Blocked(V2 from, V2 to, double clear)
+            {
+                int n = Math.Max(2, (int)Math.Ceiling((to - from).Len / 0.5)), hit = 0;
+                for (int k = 1; k < n; k++)
+                {
+                    var p = V2.Lerp(from, to, (double)k / n); bool bad = false;
+                    foreach (var b in slice.Around) if (Geo.Inside(b.Ring, p)) { bad = true; break; }
+                    if (!bad) foreach (var t in slice.Trees) if ((t.At - p).Len < clear + 0.3) { bad = true; break; }
+                    if (!bad) foreach (var q in res.KeepOut) if (q.radius > 0.6 && (q.at - p).Len < q.radius) { bad = true; break; }
+                    if (bad) hit++;
+                }
+                return hit == 0 ? 0 : 0.5 + (double)hit / n;
+            }
+            /// 0-1: how much a tree's crown hangs in the view.
+            public double Leaves(V2 from, V2 to)
+            {
+                double m = 0;
+                foreach (var t in slice.Trees) { double d = Geo.SegDist(t.At, from, to, out _); m = Math.Max(m, 1 - d / 2.6); }
+                foreach (var q in res.KeepOut) if (q.radius > 0.6) m = Math.Max(m, 1 - Geo.SegDist(q.at, from, to, out _) / 3.0);
+                return Math.Max(0, m);
+            }
+        }
+    }
+}
