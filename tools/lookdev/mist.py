@@ -59,12 +59,12 @@ def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7):
     for k in range(n):
         b = t0 * np.exp(span * (k + 1) / n); za, zb = eye[2] + d[:, 2] * a, eye[2] + d[:, 2] * b
         od += M["air"] * _layer(za, zb, 900.0)[0] * (b - a)
-        w, f = _layer(za, zb, sh); p = eye + d * (a + (b - a) * f)[:, None]; t = a + (b - a) * f
-        od += sd * w * (0.3 + 1.1 * _breaks(p, ss, 11, 0.25, 0.75)) * np.clip((t - 18) / 110, 0, 1) * (b - a)
-        w, f = _layer(za, zb, dh); near = (w > 1e-3) & (a < 900)
+        lw, f = _layer(za, zb, sh); p = eye + d * (a + (b - a) * f)[:, None]; t = a + (b - a) * f
+        od += sd * lw * (0.3 + 1.1 * _breaks(p, ss, 11, 0.25, 0.75)) * np.clip((t - 18) / 110, 0, 1) * (b - a)
+        lw, f = _layer(za, zb, dh); near = (lw > 1e-3) & (a < 900)
         if near.any():
             t = (a + (b - a) * f)[near]; p = eye + d[near] * t[:, None]
-            od[near] += dd * w[near] * _breaks(p, ds, 23, 0.36, 0.72) * np.clip((t - 5) / 14, 0, 1) * (b - a)[near]
+            od[near] += dd * lw[near] * _breaks(p, ds, 23, 0.36, 0.72) * np.clip((t - 5) / 14, 0, 1) * (b - a)[near]
         a = b
     T = np.exp(-od)[:, None]
     s = np.clip(d @ np.asarray(to_sun, "float32"), 0, 1)[:, None] ** M["glow_power"] * M["glow_amount"]
