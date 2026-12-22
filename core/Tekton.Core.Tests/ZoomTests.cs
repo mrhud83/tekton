@@ -163,6 +163,53 @@ namespace Tekton.Tests
             }
         }
 
+        static readonly Free Moved = new Free(new V2(140, -90), 35, -20, 6);
+
+        [Theory] [InlineData(Tall)] [InlineData(Wide)]
+        public void OpensOverHomeWithTheHorizonInSight(double aspect)
+        {
+            var z = Make(aspect); var (at, free) = z.Open(70); var v = z.At(at, default, null, free); Assert.Equal(Zoom.OpeningTilt, v.Tilt, 6); Assert.Equal(70, (v.Heading + 720) % 360, 6); Assert.Equal(Zoom.Opening, v.Distance, 1); Assert.Equal(0, v.Drawn);
+            var home = v.Project(v.Focus); Assert.True(Math.Abs(home.X) < 1e-9 && Math.Abs(home.Y) < 1e-9 && (new V2(v.Focus.X, v.Focus.Z) - new V2(Look.X, Look.Z)).Len < 1); Assert.True(v.Tilt < v.Fov / 2, "sky in the frame");
+        }
+
+        [Theory] [InlineData(Tall)] [InlineData(Wide)]
+        public void TheGroundStaysUnderTheFinger(double aspect)
+        {
+            var z = Make(aspect);
+            for (int i = 0; i <= 20; i++)
+            {
+                double at = i / 20.0; var free = Moved; V2 pan = default; var v = z.At(at, pan, null, free); var held = Zoom.Under(v, 0.2, -0.3, 0);
+                // a drag: slide by the gap between what was held and what lies there now
+                var by = held - Zoom.Under(v, 0.18, -0.26, 0); (pan, free) = z.Slide(at, pan, free, by); var w = z.At(at, pan, null, free); Assert.True((Zoom.Under(w, 0.18, -0.26, 0) - held).Len < 1e-6 * w.Across + 1e-6, $"slips at {at}");
+                // a pinch about the same point
+                double closer = z.Pinch(at, 1.3); for (int k = 0; k < 4; k++) (pan, free) = z.Slide(closer, pan, free, held - Zoom.Under(z.At(closer, pan, null, free), 0.18, -0.26, 0)); w = z.At(closer, pan, null, free); 
+                // coming down out of the chart far from home, the view is held to the living island and may slip
+                Assert.True(free.Pan.Len > z.Chart.R * 1.099 || (Zoom.Under(w, 0.18, -0.26, 0) - held).Len < 1e-4 * w.Across, $"slips in a pinch at {at}");
+            }
+        }
+
+        [Theory] [InlineData(Tall, 0, 0)] [InlineData(Wide, 60, 35)] [InlineData(Tall, 300, -200)]
+        public void AFlightIsSmoothAndEndsWhereItShould(double aspect, double x, double y)
+        {
+            var z = Make(aspect); var (from, a) = z.Open(70); var b = new Free(new V2(x, y), -110, 0, 1); var s = z.Fly(from, a, Zoom.Street, b, 0); Assert.True(Math.Abs(s.z - from) < 1e-9 && (s.free.Pan - a.Pan).Len < 1e-6);
+            var e = z.Fly(from, a, Zoom.Street, b, 1); Assert.True(Math.Abs(e.z - Zoom.Street) < 1e-7 && (e.free.Pan - b.Pan).Len < 1e-6 && Math.Abs((e.free.Turn - b.Turn) % 360) < 1e-9);
+            double T = z.Seconds(from, a, Zoom.Street, b), was = 0; const int n = 900; var p = z.At(from, default, null, a); Assert.InRange(T, 1.6, 7.5);
+            for (int i = 1; i <= n; i++) { var f = z.Fly(from, a, Zoom.Street, b, (double)i / n); var v = z.At(f.z, default, null, f.free); double speed = ((v.Focus - p.Focus).Len / p.Across + Math.Abs(Math.Log(v.Across / p.Across))) * n / T; Assert.True(Math.Abs(speed - was) < 0.09, $"a jolt at {(double)i / n}: {was} then {speed}"); was = speed; p = v; }
+            Assert.True(was < 0.02);
+        }
+
+        [Fact]
+        public void TheBrowsersHandIsTheSame()
+        {
+            foreach (var row in Json.Arr(Json.Parse(File.ReadAllText(Path.Combine(Fix.Repo, "tools", "zoom", "data", "hand.json")))))
+            {
+                var r = Json.Arr(row).Select(q => Json.Num(q)).ToArray(); var z = Make(r[0]); double[] mine;
+                if (r[1] == 0) { var v = z.At(r[2], new V2(500, 900), null, Moved); var s = z.Slide(r[2], new V2(500, 900), Moved, new V2(40, -25)); var u = Zoom.Under(v, 0.4, 0.7, 5); mine = new[] { v.Eye.X, v.Eye.Y, v.Eye.Z, v.Tilt, v.Heading, u.X, u.Y, s.pan.X, s.pan.Y, s.free.Pan.X, s.free.Pan.Y }; }
+                else { var o = z.Open(70); var to = new Free(new V2(60, 35), -110, 0, 1); var h = z.Fly(o.z, o.free, Zoom.Street, to, r[2]); mine = new[] { h.z, h.free.Pan.X, h.free.Pan.Y, h.free.Turn, h.free.Lean, h.free.Rise, z.Seconds(o.z, o.free, Zoom.Street, to), o.z, o.free.Turn, o.free.Lean }; }
+                for (int k = 0; k < mine.Length; k++) Assert.True(Math.Abs(mine[k] - r[k + 3]) <= 2e-6 * Math.Max(1, Math.Abs(mine[k])), $"at {r[1]} {r[2]}, value {k}: {mine[k]} here, {r[k + 3]} there");
+            }
+        }
+
         [Fact]
         public void TheBrowserLandsTheSame()
         {

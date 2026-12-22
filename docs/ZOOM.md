@@ -5,9 +5,32 @@ One pinch from the great chart down over the island and the village to standing 
 ![strip](zoom/strip.jpg)
 
 Serve the folder and open it: `python3 -m http.server 8000`, then `http://localhost:8000/tools/zoom/`. Nothing is asked
-of any other site. Scroll or pinch to go down or up; drag to move about the chart. In the street, drag to look round and
-hold still to walk (or W A S D); walls stop you. `?play` goes down and back, `?meter` shows frame time, triangles, calls
+of any other site. It opens in the sky over home. `?play` goes down and back, `?meter` shows frame time, triangles, calls
 and memory, `?z=0.8` opens part way (`?z=-0.2` in the street). It is Old Town, seed 1.
+
+![opening, names, and a press down to a street](zoom/open.jpg)
+
+## Hands (`hands.js`, `over.js`)
+
+| | Phone | Computer |
+|---|---|---|
+| Move | one finger; the ground stays under it, and glides on after a flick | drag, or arrows |
+| Zoom | pinch about the fingers; double-tap in, two-finger tap out; double-tap and slide | wheel or trackpad pinch at the cursor, double-click, + and - |
+| Turn, tip | twist; two fingers up or down | right-drag or ctrl-drag |
+| Fly down | press a street or house | the same |
+| On foot | drag to look, hold to walk, pinch in to rise | the same, or W A S D |
+
+- **Free and authored views.** `Zoom.At` still gives the authored view for a zoom. A hand's changes are kept beside it (`Free`:
+  slid, turned, tipped, raised) and added, less and less from 6 km across, so the chart is always square to you and nothing jumps.
+- **A press** flies along one smooth path (`Zoom.Fly`) to the open ground nearest the press, 1.5 m or more from any wall, and faces
+  you where there is room and, if it can be had, the mountain. Only the ground within 48 m of the door has a street level: a press
+  farther off lands at the nearest place inside that.
+- **The ember** stands over the door and goes out as you land. Press it to come down by the door itself.
+- **Street names** are off until the small A (or N) is pressed. The letters are the chart's own (`tools/chart/letters.py`), set along
+  each street, upright to the reader, few at a time, gone below 130 m across and above 4.6 km.
+- **The map credit** shows in the opening smoke and on the help page, with its link.
+
+`node tools/zoom/hands.test.js` tries every gesture in a real page, with touches sent as a phone sends them.
 
 ## How it works
 
@@ -34,6 +57,7 @@ and memory, `?z=0.8` opens part way (`?z=-0.2` in the street). It is Old Town, s
 
     dotnet run -c Release --project core/Tekton.Cli -- zoom samples/old-town --out tools/zoom/bake
     python3 tools/zoom/bake.py samples/old-town --places tools/chart/places.json
+    python3 tools/zoom/names.py samples/old-town
     node tools/zoom/table.js            # the browser's maths, for ZoomTests
     node tools/zoom/shoot.js out 0 0.3 0.52 0.68 0.77 0.795 0.83 1      # add --time to time frames
 
@@ -49,6 +73,7 @@ Another place, kept out of git (`private/` is ignored; a real home's folder must
     dotnet run -c Release --project core/Tekton.Cli -- zoom $W --home-reach 40 --out $P/bake
     dotnet run -c Release --project core/Tekton.Cli -- near $W --home-reach 40 --out $P/bake/near
     python3 tools/zoom/bake.py $W --places tools/chart/places.json --bake $P/bake --out $P/data
+    python3 tools/zoom/names.py $W --out $P/data
     node tools/zoom/near.js --in $P/bake/near --place $P/bake/place.json --out $P/data      # --sun azimuth,height to choose the light
 
 then serve the repo's root and open `/tools/zoom/?data=../../private/zoom/data`.

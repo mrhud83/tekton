@@ -50,6 +50,14 @@ namespace Tekton
     /// Someone standing in the street: their eye, which way they look (degrees, from north toward east, and down from level) and how wide.
     public struct Walker { public V3 Eye; public double Heading, Tilt, Fov; }
 
+    /// What a hand has changed of the authored view while in the sky: the ground slid under it, metres; turned and tipped,
+    /// degrees; and how much higher the ground is there than at home. All are differences, so letting them go never jumps.
+    public struct Free
+    {
+        public V2 Pan; public double Turn, Lean, Rise;
+        public Free(V2 pan, double turn = 0, double lean = 0, double rise = 0) { Pan = pan; Turn = turn; Lean = lean; Rise = rise; }
+    }
+
     public sealed class Zoom
     {
         public readonly ChartPlace Chart; public readonly double Aspect;
@@ -83,7 +91,7 @@ namespace Tekton
 
         /// pan: how far the chart has been dragged, in plan metres. It counts only on the chart and is let go on the way down.
         /// who: where to land, for z below 0.
-        public ZoomView At(double z, V2 pan = default, Walker? who = null)
+        public ZoomView At(double z, V2 pan = default, Walker? who = null, Free free = default)
         {
             double A = across0 * Math.Pow(across1 / across0, z), inkTo = island * InkTo, end = Math.Max(across1, inkTo * 1.5); var v = new ZoomView { Z = z, Across = A, Aspect = Aspect };
             v.Drawn = Ease(island * InkFrom, inkTo, A);
@@ -93,15 +101,17 @@ namespace Tekton
             v.Told = Math.Max(0, Math.Min(1, Math.Log(A / (island * 0.95)) / Math.Log(end * 0.94 / (island * 0.95))));
 
             // the lens narrows as it climbs, so the island stands as a pen draws it, without near and far
-            v.Fov = fov0 + (24 - fov0) * Ease(150, 13000, A);
+            v.Fov = fov0 + (24 - fov0) * Ease(1200, 13000, A);
             // the tilt settles on the one the island is drawn from, holds through the change, and only a flat sheet is turned to face us
             double hold = Math.Atan(1 / Chart.Shear) * Deg;
             v.Tilt = tilt0 + (hold - tilt0) * Ease(100, 5000, A) + (90 - hold) * sheet;
             double turn = -heading0; while (turn > 180) turn -= 360; while (turn < -180) turn += 360;
             v.Heading = heading0 + turn * Ease(60, 7000, A);
 
-            var look = new V2(look0.X, look0.Z); var at = look + (Chart.Mid - look) * Ease(3000, 30000, A) + (rest + pan - Chart.Mid) * Ease(inkTo * 0.8, end, A);
-            v.Focus = V3.Plan(at, look0.Y * (1 - Ease(100, 6000, A)));
+            double hand = Hand(A), sheetward = Sheetward(A); v.Heading += free.Turn * hand; v.Tilt = Math.Max(Math.Min(v.Tilt, Lowest), Math.Min(Math.Max(v.Tilt, Highest), v.Tilt + free.Lean * hand));
+
+            var look = new V2(look0.X, look0.Z); var at = look + (Chart.Mid - look) * Ease(3000, 30000, A) + (rest + pan - Chart.Mid) * sheetward + free.Pan * (1 - sheetward);
+            v.Focus = V3.Plan(at, look0.Y * (1 - Ease(100, 6000, A)) + free.Rise * hand);
             v.Distance = A / small / (2 * Math.Tan(v.Fov / 2 / Deg));
             V3 eye = default; if (z < 0 && who is Walker w)
             {
@@ -117,6 +127,53 @@ namespace Tekton
             double h = v.Heading / Deg, t = v.Tilt / Deg, sh = Math.Sin(h), ch = Math.Cos(h), st = Math.Sin(t), ct = Math.Cos(t);
             v.Forward = new V3(sh * ct, -st, ch * ct); v.Right = new V3(ch, 0, -sh); v.Up = new V3(sh * st, ct, ch * st);
             return v.Focus - v.Forward * v.Distance;
+        }
+
+        // ---- a hand on the map ----
+        /// How flat and how steep a hand may tip the view, degrees down from level; and the opening view, metres back from home.
+        public const double Lowest = 12, Highest = 86, Opening = 2300, OpeningTilt = 13;
+        /// How much of a turn or a tip still counts: all of it over the island, none once the pen has begun to settle the ground onto the sheet.
+        public double Hand(double across) => 1 - Ease(6000, island * InkFrom * 2, across);
+        double Sheetward(double across) { double inkTo = island * InkTo; return Ease(inkTo * 0.8, Math.Max(across1, inkTo * 1.5), across); }
+
+        /// Slide the ground by this many metres at zoom z: shared between the sky's pan and the chart's so the whole of it is seen.
+        public (V2 pan, Free free) Slide(double z, V2 pan, Free free, V2 by)
+        {
+            double k = Sheetward(across0 * Math.Pow(across1 / across0, z)), all = k * k + (1 - k) * (1 - k);
+            if (k > 0) pan = Drag(pan, by * (k / all)); free.Pan = free.Pan + by * ((1 - k) / all);
+            // the living island is all there is under the sky: the view does not leave it
+            double far = free.Pan.Len, most = Chart.R * 1.1; if (far > most) free.Pan = free.Pan * (most / far); return (pan, free);
+        }
+        /// The place on the level at height h under a point of the screen (-1..1 across and up); near or over the horizon, a far place that way.
+        public static V2 Under(ZoomView v, double sx, double sy, double h)
+        {
+            double t = Math.Tan(v.Fov / 2 / Deg); var d = v.Forward + v.Right * (sx * t * v.Aspect) + v.Up * (sy * t); double k = d.Y < -1e-6 ? (h - v.Eye.Y) / d.Y : 1e18, most = v.Distance * 9 / Math.Sqrt(d.X * d.X + d.Z * d.Z + 1e-12);
+            k = Math.Max(0, Math.Min(k, most)); return new V2(v.Eye.X + d.X * k, v.Eye.Z + d.Z * k);
+        }
+
+        /// One flight between two views as a plain function of t, 0 to 1: it climbs only as high as the way is long, then comes down
+        /// (the smooth path of van Wijk and Nuij, 2003). `Seconds` is how long it should take.
+        public (double z, Free free) Fly(double z0, Free a, double z1, Free b, double t)
+        {
+            var (S, r0, d, w0) = Way(z0, a, z1, b); double u = Math.Max(0, Math.Min(1, t)), k = u * u * u * (u * (u * 6 - 15) + 10), s = S * k, w, along, turn = (b.Turn - a.Turn) % 360; if (turn > 180) turn -= 360; if (turn < -180) turn += 360;
+            if (d < 1e-3 * w0) { w = w0 * Math.Pow(across1 / across0, (z1 - z0) * k); along = k; }
+            else { w = w0 * Math.Cosh(r0) / Math.Cosh(Bold * s + r0); along = w0 / (Bold * Bold) * (Math.Cosh(r0) * Math.Tanh(Bold * s + r0) - Math.Sinh(r0)) / d; }
+            return (ZFor(w), new Free(a.Pan + (b.Pan - a.Pan) * along, a.Turn + turn * k, a.Lean + (b.Lean - a.Lean) * k, a.Rise + (b.Rise - a.Rise) * along));
+        }
+        public double Seconds(double z0, Free a, double z1, Free b) => Math.Max(1.6, Math.Min(7.5, 1.4 + 0.92 * Way(z0, a, z1, b).S));
+        const double Bold = 1.3;
+        (double S, double r0, double d, double w0) Way(double z0, Free a, double z1, Free b)
+        {
+            double w0 = across0 * Math.Pow(across1 / across0, z0), w1 = across0 * Math.Pow(across1 / across0, z1), d = (b.Pan - a.Pan).Len, q = Bold * Bold; if (d < 1e-3 * w0) return (Math.Abs(Math.Log(w1 / w0)) / Bold, 0, d, w0);
+            double R(double e) => e > 0 ? -Math.Log(Math.Sqrt(e * e + 1) + e) : Math.Log(Math.Sqrt(e * e + 1) - e); double r0 = R((w1 * w1 - w0 * w0 + q * q * d * d) / (2 * w0 * q * d)), r1 = R((w1 * w1 - w0 * w0 - q * q * d * d) / (2 * w1 * q * d));
+            return ((r1 - r0) / Bold, r0, d, w0);
+        }
+
+        /// The view the game opens on: home in the middle of the frame, the way it faces and as far back as given above.
+        public (double z, Free free) Open(double heading)
+        {
+            double z = ZFor(2 * Opening * Math.Tan(fov0 / 2 / Deg) * small); for (int i = 0; i < 12; i++) { var w = At(z); z = ZFor(w.Across * Opening / w.Distance); }
+            var v = At(z); double turn = (heading - v.Heading) % 360; if (turn > 180) turn -= 360; if (turn < -180) turn += 360; return (z, new Free(default, turn, OpeningTilt - v.Tilt));
         }
 
         // ---- past the edge of the chart ----

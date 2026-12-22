@@ -8,13 +8,21 @@ window.STREET = (gl, h) => {
 
   // ---------- on foot ----------
   // a wall is a wall: nobody comes nearer than this to one, and a slide along it is as good as a step
-  const ROOM = 0.42, LEASH = 40, walls = meta.buildings.filter(([, r]) => r.some(q => Math.hypot(q[0] - D[0], q[1] - D[1]) < 90)).map(b => b[1]);
+  const ROOM = 0.42, LEASH = 48, walls = meta.buildings.filter(([, r]) => r.some(q => Math.hypot(q[0] - D[0], q[1] - D[1]) < 90)).map(b => b[1]);
   const posts = NEAR.trees.map(t => [t[1], t[3], 0.55]).concat(NEAR.placed.filter(p => ['rock', 'bench', 'firewood', 'shrub'].includes(p[0])).map(p => [p[1], p[3], 0.4]));
   me.clear = (x, z) => {
     let m = 1e9; for (const r of walls) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const ax = r[j][0], az = r[j][1], dx = r[i][0] - ax, dz = r[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(ax + dx * t - x, az + dz * t - z)); if ((r[i][1] > z) !== (az > z) && x < (ax - r[i][0]) * (z - r[i][1]) / (az - r[i][1]) + r[i][0]) c = !c; } if (c) return -m; }
     for (const p of posts) m = Math.min(m, Math.hypot(p[0] - x, p[1] - z) - p[2] + ROOM); return m; };
   me.ground = (x, z) => { if (!me.floor) return NEAR.base; const u = Math.max(0, Math.min(size - 1.001, (x - D[0] + FH) / NEAR.floor.step)), v = Math.max(0, Math.min(size - 1.001, (D[1] + FH - z) / NEAR.floor.step)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * size + i, q = me.floor; return (q[k] * (1 - a) + q[k + 1] * a) * (1 - b) + (q[k + size] * (1 - a) + q[k + size + 1] * a) * b; };
   me.walker = { at: [...NEAR.stand.at], heading: NEAR.stand.heading, tilt: -5, foot: null, speed: [0, 0], stride: 0 };
+  me.put = s => { Object.assign(me.walker, { at: [...s.at], heading: s.heading, tilt: -5, foot: null, speed: [0, 0] }); };
+  // the open ground nearest a place, and the way to face there: room ahead, the mountain if it can be had, else the way you came
+  me.spot = (x, z, way) => {
+    let best = null; const dx = x - D[0], dz = z - D[1], l = Math.hypot(dx, dz), most = LEASH - 1; if (l > most) { x = D[0] + dx / l * most; z = D[1] + dz / l * most; }
+    for (let r = 0; r < 60 && !best; r += .8) for (let i = 0, n = Math.max(1, Math.ceil(r * 5)); i < n; i++) { const a = i / n * 6.2832, p = [x + Math.cos(a) * r, z + Math.sin(a) * r]; if (Math.hypot(p[0] - D[0], p[1] - D[1]) > most) continue; const c = me.clear(...p); if (c > 1.5 && (!best || c > best.c)) best = { c, at: p }; }
+    if (!best) return NEAR.stand; const peak = Math.atan2(NEAR.peak[0] - best.at[0], NEAR.peak[2] - best.at[1]), off = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))); let top = -1e9, h = 0;
+    for (let i = 0; i < 48; i++) { const a = i / 48 * 6.2832, room = b => { let t = 1; while (t < 16 && me.clear(best.at[0] + Math.sin(b) * t, best.at[1] + Math.cos(b) * t) > .5) t += .7; return t; }, s = Math.min(room(a), room(a + .3), room(a - .3)) + room(a + Math.PI) * .15 - off(a, peak) * 3.2 - off(a, way / 57.2958) * 1.6; if (s > top) { top = s; h = a; } }
+    return { at: best.at, heading: h * 57.2958 }; };
   me.step = (dt, go) => {      // go: [aside, ahead], 0 to 1; slow to start, soft to stop, about a stroll
     const w = me.walker, a = w.heading * Math.PI / 180, want = [Math.sin(a) * go[1] + Math.cos(a) * go[0], Math.cos(a) * go[1] - Math.sin(a) * go[0]], k = 1 - Math.exp(-dt * 6); for (let i = 0; i < 2; i++) w.speed[i] += (want[i] * 1.9 - w.speed[i]) * k;
     let left = Math.hypot(...w.speed) * dt; w.stride += left; const parts = Math.max(1, Math.ceil(left / 0.12));
