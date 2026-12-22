@@ -65,7 +65,7 @@ namespace Tekton
                     continue;
                 }
                 bool gal = b == galleryHouse || Rng.For(b.Id, seed, Purpose.Structure, 77).Chance(0.15);
-                var r = House.Build(mb, plan, plan.Site(b), seed, gallery: gal);
+                var r = House.Build(mb, plan, plan.Site(b), seed, gallery: gal && b.Id != slice.HomeId, home: b.Id == slice.HomeId);
                 foreach (var d in r.Doors) { doors.Add((d.at, d.outward, d.width, b)); res.Doors.Add((d.at, d.outward, d.width, b.Id)); }
                 if (r.Gallery is V2 ga && Math.Abs(V2.Dot(r.GalleryOut, slice.Dir)) < 0.5 && V2.Dot(ga - c, slice.Dir.Perp) * sideSign > 0 && Geo.LineDist(ga, st.Line, out _, out _) < w / 2 + 8
                     && (galleryAt == null || (ga - target).Len < (galleryAt.Value - target).Len)) galleryAt = ga;

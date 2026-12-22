@@ -271,9 +271,9 @@ def wall(mat):
     wadd = g.node("ShaderNodeVectorMath", operation="ADD"); g.link(tc, "Object", wadd, 0); g.link(wv, 0, wadd, 1)
     pats = g.node("ShaderNodeTexVoronoi", feature="SMOOTH_F1", in_Scale=5.5); pats.inputs["Smoothness"].default_value = 0.8
     g.link(wadd, 0, pats, "Vector")
-    b1 = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.16); g.link(lumps, "Fac", b1, "Height"); g.link(nm, 0, b1, "Normal")
+    b1 = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=0.16); g.link(lumps, "Fac", b1, "Height"); g.link(nm, 0, b1, "Normal")
     b1b = g.node("ShaderNodeBump", in_Distance=0.03, invert=True); g.link(pats, "Distance", b1b, "Height"); g.link(b1, 0, b1b, "Normal")
-    pvar = _ramp(g, (mid, "Fac"), 0.3, 0.7); pv2 = g.math("MULTIPLY", (pvar, 0), 0.75); pv3 = g.math("ADD", (pv2, 0), 0.15); g.link(pv3, 0, b1b, "Strength")
+    pvar = _ramp(g, (mid, "Fac"), 0.3, 0.7); pv2 = g.math("MULTIPLY", (pvar, 0), 0.38); pv3 = g.math("ADD", (pv2, 0), 0.07); g.link(pv3, 0, b1b, "Strength")
     b2a = g.node("ShaderNodeBump", in_Strength=0.4, in_Distance=0.015); g.link(drag, "Fac", b2a, "Height"); g.link(b1b, 0, b2a, "Normal")
     relief0 = g.math("SUBTRACT", (skim, "Result"), (crack, 0)); relief1 = g.math("ADD", (relief0, 0), (flake, "Result"))
     sc3 = g.math("MULTIPLY", (scar, "Result"), 3.0); relief2 = g.math("SUBTRACT", (relief1, 0), (sc3, 0))
@@ -358,6 +358,33 @@ def roof(mat):
     nsrc = g.bsdf.inputs["Normal"].links[0].from_socket
     th = g.math("MULTIPLY", (fine, "Fac"), (tfac, 0)); b = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.05); g.link(th, 0, b, "Height"); g.l.new(nsrc, b.inputs["Normal"])
     g.link(b, 0, g.bsdf, "Normal")
+
+def thatch(mat):
+    """Old thatch (or turf, weight B = 1): grey-brown straw in streaks down the slope, dark and damp at
+    the eave (G), moss along the ridge (R) and on the north side."""
+    g = G(mat); w = _weights(g)
+    streak = _obj_noise(g, 26.0, 4.0, (1, 1, 0.12), 0.6); blot = g.world_noise(1.3, 5.0)
+    c = g.mix((streak, "Fac"), (lin(92), lin(82), lin(64), 1), (lin(156), lin(140), lin(108), 1))
+    c = g.mix((g.math("MULTIPLY", (_ramp(g, (blot, "Fac"), 0.4, 0.7), "Result"), 0.45), 0), (c, "Result"), (0.7, 0.66, 0.6, 1), blend="MULTIPLY")
+    c = g.mix((g.math("MULTIPLY", (w, "Green"), 0.5), 0), (c, "Result"), (0.62, 0.56, 0.48, 1), blend="MULTIPLY")
+    geo = g.node("ShaderNodeNewGeometry"); sep = g.node("ShaderNodeSeparateXYZ"); g.link(geo, "Normal", sep, "Vector")
+    north = _ramp(g, (sep, "Y"), 0.0, 0.6); mn = g.world_noise(2.6, 5.0)
+    grow = g.math("ADD", g_out(g.math("MULTIPLY", (w, "Red"), 0.45)), g_out(g.math("MULTIPLY", (north, "Result"), 0.3)))
+    turf = g.math("GREATER_THAN", (w, "Blue"), 0.9); grow2 = g.math("ADD", (grow, 0), g_out(g.math("MULTIPLY", (turf, 0), 0.5)))
+    thr = g.math("SUBTRACT", 1.0, (grow2, 0)); moss = g.math("GREATER_THAN", (mn, "Fac"), (thr, 0))
+    fine = g.world_noise(55.0, 3.0); mc = g.mix((fine, "Fac"), (lin(70), lin(82), lin(44), 1), (lin(132), lin(134), lin(78), 1))
+    c = g.mix((g.math("MULTIPLY", (moss, 0), 0.85), 0), (c, "Result"), (mc, "Result"))
+    col = macro(g, (c, "Result"), 0.08)
+    g.link(col, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.95; g.bsdf.inputs["Specular IOR Level"].default_value = 0.1
+    b1 = g.node("ShaderNodeBump", in_Strength=0.9, in_Distance=0.05); g.link(streak, "Fac", b1, "Height")
+    b2 = g.node("ShaderNodeBump", in_Strength=0.6, in_Distance=0.04); g.link(fine, "Fac", b2, "Height"); g.link(b1, 0, b2, "Normal")
+    g.link(b2, 0, g.bsdf, "Normal")
+
+def ember(mat):
+    """Firelight seen deep inside a door or window: warm and dim, a little above the level of open shade."""
+    g = G(mat); g.bsdf.inputs["Base Color"].default_value = (0.02, 0.012, 0.008, 1)
+    fl = g.world_noise(2.0, 2.0); st = g.math("MULTIPLY", (fl, "Fac"), 1.2); st2 = g.math("ADD", (st, 0), 0.5)
+    g.bsdf.inputs["Emission Color"].default_value = (1.0, 0.42, 0.12, 1); g.link(st2, 0, g.bsdf, "Emission Strength")
 
 def stone(mat):
     """Steps, slabs and copings: the rock scan with the ground's dust in its lower faces."""
@@ -764,6 +791,8 @@ def apply(objs, far, paint=0.0):
         "timber": lambda m: timber(m),
         "door": lambda m: simple_scan(m, "door", 1.6, 0.8, 1.0, rot=1.5708),
         "stone": lambda m: stone(m),
+        "thatch": lambda m: thatch(m),
+        "ember": lambda m: ember(m),
         "ground": lambda m: ground(m),
         "interior": lambda m: flat(m, (14, 11, 9), 0.95),
         "pottery": lambda m: pottery(m),

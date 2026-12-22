@@ -21,7 +21,7 @@ namespace Tekton
 {
     public static class Mat
     {
-        public const string Wall = "wall", Roof = "roof", Timber = "timber", Door = "door", Stone = "stone", Dark = "interior", Ground = "ground",
+        public const string Wall = "wall", Roof = "roof", Thatch = "thatch", Ember = "ember", Timber = "timber", Door = "door", Stone = "stone", Dark = "interior", Ground = "ground",
             Pottery = "pottery", Basket = "basket", Linen = "linen", Bark = "bark", Leaf = "leaf", Grass = "grass", Reed = "reed";
     }
 
@@ -38,7 +38,7 @@ namespace Tekton
         public double SplitArea = 45, EaveChance = 0.6, PergolaChance = 0.5, OpenDoorChance = 0.35, OpenShutterChance = 0.3, GroundWindowChance = 0.5;
     }
 
-    public sealed class Opening { public double U0, U1, V0, V1; public bool Door, Open, Gallery; }
+    public sealed class Opening { public double U0, U1, V0, V1; public bool Door, Open, Gallery, Ember; }
 
     public sealed class HouseResult
     {
@@ -48,7 +48,7 @@ namespace Tekton
         public V2? Gallery; public V2 GalleryOut;
     }
 
-    sealed class Volume { public double Floor0, BaseY; public List<V2> Ring; public List<Edge> Edges = new List<Edge>(); public int Floors; public double Eave, Parapet; public bool Front, Pergola, Open; }
+    sealed class Volume { public double Floor0, BaseY; public List<V2> Ring; public List<Edge> Edges = new List<Edge>(); public int Floors; public double Eave, Parapet; public bool Front, Pergola, Open, Cottage; }
 
     /// A rounded exposed corner at one end of a facade: radius, tangent length and half the turn.
     sealed class Corner { public double R, T, Phi; }
@@ -81,11 +81,12 @@ namespace Tekton
             hp ??= new HouseParams();
             var b = site.B; var res = new HouseResult(); var hf = plan.World.Height;
             var rw = Rng.For(b.Id, seed, Purpose.Wear);
-            var vols = Massing(site, hf, seed, hp, out int floors, out double floorH);
+            var vols = Massing(site, hf, seed, hp, out int floors, out double floorH, home, gallery);
+            bool cottage = vols[0].Cottage; if (cottage) gallery = false;
             var rs = Rng.For(b.Id, seed, Purpose.Structure, 1);
             double footH = rw.Range(hp.FootMin, hp.FootMax);
             res.Floor = vols[0].Floor0; res.Floors = floors;
-            foreach (var v in vols) if (!v.Open && v.Floors == 1 && Math.Abs(Geo.Area(v.Ring)) > 16) v.Pergola = rs.Chance(floors == 2 && vols.Count > 1 ? hp.PergolaChance : 0.25);
+            foreach (var v in vols) if (!v.Open && !v.Cottage && v.Floors == 1 && Math.Abs(Geo.Area(v.Ring)) > 16) v.Pergola = rs.Chance(floors == 2 && vols.Count > 1 ? hp.PergolaChance : 0.25);
             res.Eave = vols[0].Eave;
 
             var noise = new ValueNoise(Rng.Hash(b.Id + seed));
@@ -103,6 +104,7 @@ namespace Tekton
                 double th = 0.95 - 0.2 * wear + 0.06 * Clamp01(above / 4);
                 return 0.5 + 0.5 * Math.Max(g1, (patch + n3 * 0.05 - th) * 14);
             };
+            Func<V3, double> bare = p => 1.0;   // a cottage's walls are fieldstone, never rendered
             // a wide soft zone round every loss, where the render is thin, flaking and discoloured (0..1)
             Func<V3, double> halo = p =>
             {
@@ -131,7 +133,7 @@ namespace Tekton
                     if (e.Length < 0.05) continue;
                     var r = Rng.For(b.Id, seed, Purpose.Structure, 10 + e.Index * 7 + vols.IndexOf(v) * 101);
                     var ops = new List<Opening>();
-                    bool eave = e.Kind == EdgeKind.Front && r.Chance(hp.EaveChance) && !v.Open;
+                    bool eave = e.Kind == EdgeKind.Front && r.Chance(hp.EaveChance) && !v.Open && !cottage;
                     if (e.Kind == EdgeKind.Front) ops = FrontOpenings(e, v.Floors, floorH, hp, r, e == galleryEdge, hf.At(e.B) - hf.At(e.A));
                     else if (e.Kind == EdgeKind.Side && e.Length > 3.6 && !v.Open)
                     {
@@ -148,7 +150,7 @@ namespace Tekton
                     if (home && !homeDone) foreach (var op in ops) if (op.Door && !op.Gallery)
                             {
                                 // the player's home: lived in. The door stands open, and a bench waits beside it
-                                op.Open = true; homeDone = true; var rh = Rng.For(b.Id, seed, Purpose.Props, 90);
+                                op.Open = true; op.Ember = true; homeDone = true; foreach (var o2 in ops) if (!o2.Door) { o2.Open = true; o2.Ember = true; break; } var rh = Rng.For(b.Id, seed, Purpose.Props, 90);
                                 double left = op.U0, right = e.Length - op.U1, bl = rh.Range(1.1, 1.5);
                                 double bu = right > left ? op.U1 + 0.45 : op.U0 - 0.45 - bl; if (bu < 0.3 || bu + bl > e.Length - 0.3) break;
                                 var o3 = V3.Plan(e.Out, 0); var d3 = V3.Plan(e.Dir, 0); var upv = new V3(0, 1, 0);
@@ -156,6 +158,13 @@ namespace Tekton
                                 foreach (var t in new[] { 0.14, 0.86 }) Block(mb, Mat.Stone, Bp(bu + bl * t, 0.05, 0.3), d3, upv, o3, 0.13, 0.26, 0.17, rh, 0.02, 0.015);
                                 Beam(mb, Mat.Timber, Bp(bu - 0.08, 0.35, 0.3), Bp(bu + bl + 0.08, 0.35, 0.3), o3, 0.17, 0.035, rh, 0.008);
                                 Props.Jar(mb, Bp(right > left ? bu + bl + 0.45 : bu - 0.45, -0.05, 0.4), rh.Range(0.8, 1.0), rh);
+                                // firewood stacked against the wall on the door's other side
+                                double fu = right > left ? op.U0 - 0.5 : op.U1 + 0.5, fs = right > left ? -1 : 1;
+                                for (int row = 0; row < 4; row++) for (int k = 0; k < 6 - row; k++)
+                                    {
+                                        double lu = fu + fs * (0.09 + k * 0.17 + row * 0.085 + rh.Range(-0.02, 0.02)); if (lu < 0.3 || lu > e.Length - 0.3) continue;
+                                        Beam(mb, Mat.Timber, Bp(lu, 0.16 + row * 0.15, 0.1 + rh.Range(0, 0.06)), Bp(lu + rh.Range(-0.02, 0.02), 0.16 + row * 0.15, 0.1 + rh.Range(0.4, 0.55)), d3, rh.Range(0.06, 0.085), rh.Range(0.06, 0.08), rh, 0.006);
+                                    }
                                 break;
                             }
                     double top = v.Eave + (eave ? 0.12 : e.Kind == EdgeKind.Party ? 0.1 : v.Parapet);
@@ -165,7 +174,7 @@ namespace Tekton
                         face.CA = CornerOf(v.Edges[(ei + ne - 1) % ne], e, cornerR);
                         face.CB = CornerOf(e, v.Edges[(ei + 1) % ne], cornerR);
                     }
-                    Facade(mb, face, v.BaseY, v.Floor0, top, v.Open ? v.BaseY : v.Eave, ops, hp, r, res, hf, e.Kind == EdgeKind.Party ? null : rubble, dirt, tone, halo);
+                    Facade(mb, face, v.BaseY, v.Floor0, top, v.Open ? v.BaseY : v.Eave, ops, hp, r, res, hf, e.Kind == EdgeKind.Party ? null : cottage ? bare : rubble, dirt, tone, halo);
                     if (e.Kind != EdgeKind.Party && e.Length > 2.5)
                     {
                         // the house grows out of the ground: living rock and boulders built into the wall's foot
@@ -183,12 +192,13 @@ namespace Tekton
                     if (e.Kind == EdgeKind.Front && e != galleryEdge && e.Length > 4.5 && Rng.For(b.Id, seed, Purpose.Props, 60 + e.Index).Chance(0.22))
                         DryingLine(mb, e, v.Floor0, ops, Rng.For(b.Id, seed, Purpose.Props, 61 + e.Index));
                     if (eave) Eave(mb, e, v.Eave, r);
-                    else if (e.Kind != EdgeKind.Party) Coping(mb, e, top, hp.ParapetThick, r);
+                    else if (e.Kind != EdgeKind.Party && !(cottage && !v.Open)) Coping(mb, e, top, hp.ParapetThick, r);
                     if (e == galleryEdge) { Gallery(mb, e, v.Floor0 + floorH, v.Eave, ops, r); res.Gallery = V2.Lerp(e.A, e.B, 0.5); res.GalleryOut = e.Out; }
                 }
                 if (!v.Open) RoofDeck(mb, v, noise, Rng.For(b.Id, seed, Purpose.Wear, 700 + vols.IndexOf(v)).Chance(v.Floors == 1 ? 0.3 : 0.1) ? 1 : tone * 0.8, Rng.For(b.Id, seed, Purpose.Props, 500 + vols.IndexOf(v)));
                 if (v.Pergola) Pergola(mb, v, Rng.For(b.Id, seed, Purpose.Structure, 900 + vols.IndexOf(v)));
-                if (home && v == vols[0] && !v.Open)
+                if (cottage && !v.Open) Thatch(mb, v, noise, tone, Rng.For(b.Id, seed, Purpose.Structure, 950 + vols.IndexOf(v)));
+                if (home && !cottage && v == vols[0] && !v.Open)
                 {
                     // the hearth's smoke hole: a ring of stones round a sooted opening
                     var rh = Rng.For(b.Id, seed, Purpose.Props, 91); var hc = Geo.Centroid(v.Ring); var upv = new V3(0, 1, 0);
@@ -267,7 +277,7 @@ namespace Tekton
             foreach (var t in MeshBuilder.Earcut(ring)) Add(ring[t.Item1], ring[t.Item2], ring[t.Item3], 0);
 
             // things left on the roof: a jar or two by the parapet, rolled mats, a cloth with produce drying
-            if (Math.Abs(Geo.Area(ring)) < 14) return;
+            if (Math.Abs(Geo.Area(ring)) < 14 || v.Cottage) return;   // nothing is kept under a thatch
             var c0 = Geo.Centroid(ring);
             V2 Spot(double minEdge, double maxEdge)
             {
@@ -349,6 +359,71 @@ namespace Tekton
             mb.Weights = saved;
         }
 
+        /// A cottage roof: steep and thick, rising from eaves that hang low outside the wall to a soft ridge,
+        /// sagging between; a ragged edge, and ropes over the ridge held down by hanging stones.
+        /// Weights: R height towards the ridge, G closeness to the eave, B 1 for turf.
+        static void Thatch(MeshBuilder mb, Volume v, ValueNoise nz, double tone, Rng r)
+        {
+            var ring = Geo.Ccw(v.Ring); double over = r.Range(0.3, 0.42); var outer = Inset(ring, -over); var up = new V3(0, 1, 0);
+            bool turf = r.Chance(0.3); double low = v.Eave + v.Parapet - r.Range(0.3, 0.42), cap = r.Range(1.7, 2.5), steep = r.Range(1.0, 1.35);
+            double Edge(V2 p) { double d = 1e9; for (int i = 0; i < outer.Count; i++) d = Math.Min(d, Geo.SegDist(p, outer[i], outer[(i + 1) % outer.Count], out _)); return d; }
+            double Rise(double d) => cap * (1 - Math.Exp(-d * steep / cap));
+            V3 At(V2 p)
+            {
+                double d = Edge(p);
+                return V3.Plan(p, low + Rise(d) + (nz.At(p.X * 2.3, p.Y * 2.3) - 0.5) * 0.1 + (nz.At(p.X * 0.35 + 8, p.Y * 0.35) - 0.5) * 0.3 * Clamp01(d / 1.2));
+            }
+            var part = mb.Of(Mat.Thatch);
+            V3 Wt(V2 q) { double d = Edge(q); return new V3(Clamp01(Rise(d) / cap), Clamp01(1 - d / 0.8), turf ? 1 : tone * 0.8); }
+            void Add(V2 a, V2 b, V2 c, int depth)
+            {
+                double m = Math.Max((b - a).Len, Math.Max((c - b).Len, (a - c).Len));
+                if (m > 0.6 && depth < 7)
+                {
+                    var ab = V2.Lerp(a, b, 0.5); var bc = V2.Lerp(b, c, 0.5); var ca = V2.Lerp(c, a, 0.5);
+                    Add(a, ab, ca, depth + 1); Add(ab, b, bc, depth + 1); Add(ca, bc, c, depth + 1); Add(ab, bc, ca, depth + 1); return;
+                }
+                int i0 = part.P.Count; var pa = At(a); var pc = At(c); var pb = At(b); var n = V3.Cross(pc - pa, pb - pa); if (n.Y < 0) n = n * -1;
+                foreach (var (q, p3) in new[] { (a, pa), (c, pc), (b, pb) }) { part.P.Add(p3); part.N.Add(n.Norm); part.UV.Add(new V2(q.X, q.Y)); part.W.Add(Wt(q)); }
+                part.Tri.Add(i0); part.Tri.Add(i0 + 1); part.Tri.Add(i0 + 2);
+            }
+            foreach (var t in MeshBuilder.Earcut(outer)) Add(outer[t.Item1], outer[t.Item2], outer[t.Item3], 0);
+            // the thick ragged edge and its underside
+            var saved = mb.Weights;
+            for (int i = 0; i < outer.Count; i++)
+            {
+                var a = outer[i]; var b = outer[(i + 1) % outer.Count]; double len = (b - a).Len; if (len < 0.05) continue;
+                var dir = (b - a).Norm; var o = new V2(dir.Y, -dir.X); var o3 = V3.Plan(o, 0); int n = Math.Max(1, (int)Math.Ceiling(len / 0.3));
+                V3 Low(V2 q) => At(q) - up * (0.2 + nz.At(q.X * 3.1 + 5, q.Y * 3.1) * 0.16) - o3 * 0.06;
+                for (int k = 0; k < n; k++)
+                {
+                    var q0 = V2.Lerp(a, b, (double)k / n); var q1 = V2.Lerp(a, b, (double)(k + 1) / n);
+                    mb.Weights = p => new V3(0, 1, turf ? 1 : tone * 0.8);
+                    QuadT(mb, Mat.Thatch, Low(q0), Low(q1), At(q1), At(q0), o3);
+                    var i0 = Low(q0) - o3 * (over + 0.05); var i1 = Low(q1) - o3 * (over + 0.05);
+                    QuadT(mb, Mat.Thatch, Low(q0), Low(q1), i1, i0, up * -1);
+                }
+            }
+            mb.Weights = p => new V3(0, 0, 0);
+            // ropes over the ridge, each weighted by a stone hanging at either eave
+            V2 ax = new V2(1, 0); double best = 0; foreach (var e in v.Edges) if (e.Length > best) { best = e.Length; ax = e.Dir; }
+            var cr = ax.Perp; var c0 = Geo.Centroid(ring); int ropes = Math.Max(1, (int)(best / 1.6));
+            for (int k = 0; k < ropes; k++)
+            {
+                double s = (k + 0.5 + r.Range(-0.25, 0.25)) / ropes * best - best / 2; var pts = new List<V3>();
+                for (double t = -12; t <= 12; t += 0.25) { var q = c0 + ax * s + cr * (t + s * r.Range(-0.02, 0.02)); if (Geo.Inside(outer, q)) pts.Add(At(q) + up * 0.025); }
+                if (pts.Count < 4) continue;
+                for (int i = 0; i + 1 < pts.Count; i++) Props.Bar(mb, Mat.Reed, pts[i], pts[i + 1], 0.011);
+                foreach (var end in new[] { pts[0], pts[pts.Count - 1] })
+                {
+                    double drop = r.Range(0.3, 0.55); var hang = end - up * drop + (end - V3.Plan(c0, end.Y)).Norm * 0.08;
+                    Props.Bar(mb, Mat.Reed, end, hang, 0.011);
+                    Block(mb, Mat.Stone, hang - up * 0.07, V3.Plan(ax, 0), up, V3.Plan(cr, 0), r.Range(0.06, 0.09), r.Range(0.07, 0.1), r.Range(0.05, 0.08), r, 0.018, 0.01);
+                }
+            }
+            mb.Weights = saved;
+        }
+
         static double Wide(Edge e) => e.Street != null ? e.Street.Width : 0;
 
         /// The rounding at the corner where edge `a` ends and edge `b` begins, or null where the corner is
@@ -378,7 +453,7 @@ namespace Tekton
 
         // ---- massing ----
         /// Type, storeys and volumes from the footprint and the seed; shared by the near and far builds.
-        static List<Volume> Massing(Site site, HeightField hf, ulong seed, HouseParams hp, out int floors, out double floorH)
+        static List<Volume> Massing(Site site, HeightField hf, ulong seed, HouseParams hp, out int floors, out double floorH, bool home = false, bool gallery = false)
         {
             var b = site.B; var rs = Rng.For(b.Id, seed, Purpose.Structure);
             double area = Math.Abs(Geo.Area(b.Ring));
@@ -389,6 +464,11 @@ namespace Tekton
             bool hut = b.Small || area < 30, big = area >= 400, longB = !big && !hut && len > 15 && len / width > 2.4;
             floors = hut || big ? 1 : b.Height >= 5.0 ? 2 : 1;
             floorH = hut ? rs.Range(2.25, 2.6) : rs.Range(hp.FloorMin, hp.FloorMax);
+            // the cottage: the home, most detached and end buildings, and two in three of a row. Low fieldstone
+            // walls under a steep, thick roof of thatch or turf
+            int parties = 0; foreach (var e in site.Edges) if (e.Kind == EdgeKind.Party && e.Length > 0.05) parties++;
+            bool cottage = home || (!gallery && !big && Rng.For(b.Id, seed, Purpose.Structure, 55).Chance(parties == 0 ? 0.85 : 0.66));
+            if (cottage) floors = 1;
             int n = hut ? 1 : big ? Math.Max(3, Math.Min(6, (int)Math.Round(len / 9))) : longB ? Math.Max(2, Math.Min(5, (int)Math.Round(len / 7)))
                 : area > hp.SplitArea && len > 7 ? (area > 140 && len > 14 ? 3 : 2) : 1;
             // on a slope, more volumes, so each floor can step down with the ground
@@ -429,6 +509,7 @@ namespace Tekton
                 v.Parapet = rs.Range(hp.ParapetMin, hp.ParapetMax);
                 v.Eave = v.Floor0 + v.Floors * floorH + 0.25 + (v.Front ? rs.Range(-0.3, 0.7) : rs.Range(-0.5, 0.9)) - (hut ? 0.2 : 0);
                 if (v.Open) { v.Floors = 1; v.Eave = v.Floor0 + rs.Range(1.7, 2.2); v.Parapet = 0.1; }
+                if (cottage) { v.Cottage = true; v.Floors = 1; v.Pergola = false; if (!v.Open) { v.Eave = v.Floor0 + rs.Range(2.15, 2.75); v.Parapet = 0.08; } }
             }
             return vols;
         }
@@ -761,7 +842,7 @@ namespace Tekton
                     QuadN(mb, Mat.Dark, Pt(op.U1, v0, -d), Pt(op.U1, v0, -d - deep), Pt(op.U1, v1, -d - deep), Pt(op.U1, v1, -d), along * -1);
                     QuadN(mb, Mat.Dark, Pt(op.U0, v1, -d), Pt(op.U1, v1, -d), Pt(op.U1, v1, -d - deep), Pt(op.U0, v1, -d - deep), up * -1);
                     QuadN(mb, op.Door ? Mat.Stone : Mat.Dark, Pt(op.U0, v0, -d), Pt(op.U1, v0, -d), Pt(op.U1, v0, -d - deep), Pt(op.U0, v0, -d - deep), up);
-                    QuadN(mb, Mat.Dark, Pt(op.U0 - 0.5, v0 - 0.01, -d - deep), Pt(op.U1 + 0.5, v0 - 0.01, -d - deep), Pt(op.U1 + 0.5, v1 + 0.5, -d - deep), Pt(op.U0 - 0.5, v1 + 0.5, -d - deep), outward);
+                    QuadN(mb, op.Ember ? Mat.Ember : Mat.Dark, Pt(op.U0 - 0.5, v0 - 0.01, -d - deep), Pt(op.U1 + 0.5, v0 - 0.01, -d - deep), Pt(op.U1 + 0.5, v1 + 0.5, -d - deep), Pt(op.U0 - 0.5, v1 + 0.5, -d - deep), outward);
                     if (op.Door) mb.Box(Mat.Door, Pt(op.U0 + 0.16, (v0 + v1) / 2, -d - 0.45), along, up, outward, 0.03, (v1 - v0) / 2 - 0.02, 0.45);
                     else
                     {
