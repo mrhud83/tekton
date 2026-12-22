@@ -171,3 +171,23 @@ town, just use my address for now".
 - Proposal for terrain: real ground for one to two kilometres around home, then our own coast, so the
   map becomes one island. Beyond it, islands are generated from the seed as you near them. The size is
   to be measured on a phone.
+
+## A whole world, every look a wonder (owner, 2026-12-22)
+
+The owner: "an incredibly expansive island (make the world bigger than we've had it), with unbelievable
+detail. The terrain should be accurate where you are but have mountainous regions far away as well as
+the ocean surrounding the whole thing. the complete map should be a whole world essentially, just like
+earthsea with many destinations and backstories. You will travel to most of them just like a novel. As
+you progress in the story, you will be taken on an epic voyage. We will need a whole mechanics for
+travel, first boat, then flying or something. We will need teachers, alleys, enemies, monsters, etc.";
+"but the point is to make my humble origins feel incredible both in realistic detail and as if I'm
+transported to Earthsea myself"; "make sure it's less generic and repetitive. every look around is a
+wonder to behold"; on the chart: "incredibly tasteful, real, and straight out of a real illustration";
+"nothing should look like it was done by a computer"; on play: "a range of ways to practice and
+challenge others. a mixture of exciting games and more mindful challenges".
+
+- The home and its lane get the most care. Every frame answers two questions: would you believe you
+  could touch it, and are you carried off to an island where magic is real?
+- No repeated pieces in sight of each other. Judge by turning a full circle at the doorstep.
+- The chart follows the craft of the classic pen-and-ink fantasy-book map, with our own coasts, names
+  and lettering. Destinations stay easy to move, rename or swap.
