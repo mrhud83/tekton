@@ -26,7 +26,8 @@ namespace Tekton
         // ------------------------------------------------------------------ olive
 
         /// An olive whose crown spans about `span` metres. About 150k triangles at span 6, detail 1
-        /// (some 105k leaves, one triangle each, the rest wood).
+        /// (some 105k leaves, one triangle each, the rest wood), which holds from 5 m out. From detail 1.5
+        /// the leaves are keeled four-vertex blades for views closer than that (detail 2: about 250k).
         public static void Olive(MeshBuilder mb, V3 at, double span, Rng r, double detail = 1.0)
         {
             new OliveBuilder(mb, at, span, r, Math.Max(0.08, detail)).Build();
@@ -42,7 +43,7 @@ namespace Tekton
             readonly List<(double a, double h, double da, double dh, double depth)> marks = new List<(double, double, double, double, double)>();
             double rootPhase; int roots;
             // crown character, per tree
-            double droop, openness, countK, clear;
+            double droop, openness, countK, clear; bool keeled;
 
             public OliveBuilder(MeshBuilder mb, V3 at, double span, Rng r, double detail)
             {
@@ -257,9 +258,10 @@ namespace Tekton
                 double total = 0;
                 foreach (var s in shoots) total += Length(s.path) * (1 - s.from);
                 if (total <= 0) return;
-                double target = Math.Min(112000, 104000 * k * k) * detail - 2 * shoots.Count;
+                keeled = detail >= 1.5;
+                double target = Math.Min(112000, 104000 * k * k) * detail * (keeled ? 0.5 : 1) - 2 * shoots.Count;
                 double perM = Math.Max(4, Math.Min(135, target / total));
-                double scale = Math.Max(1.3, Math.Min(4.5, 1.3 * Math.Sqrt(125 / perM)));
+                double scale = Math.Max(keeled ? 1.1 : 1.3, Math.Min(4.5, (keeled ? 1.1 : 1.3) * Math.Sqrt(125 / perM)));
                 double gap = 2 / perM;
                 foreach (var s in shoots)
                 {
@@ -289,11 +291,12 @@ namespace Tekton
             /// buys twice the leaves of a keeled quad, and the count is what makes the crown read as olive.
             void Leaf(V3 b, V3 d, V3 twig, double len, double shootRnd)
             {
+                if (keeled) { LeafQuad(b, d, twig, len, shootRnd); return; }
                 var n = twig - d * V3.Dot(twig, d); if (n.Len < 1e-3) n = V3.Cross(d, new V3(0.3, 1, 0.2));
                 n = n.Norm; var s = V3.Cross(d, n).Norm;
                 double roll = r.Range(-0.8, 0.8); double cr = Math.Cos(roll), sr = Math.Sin(roll);
                 var n2 = n * cr + s * sr; var s2 = s * cr - n * sr;
-                double w = len * r.Range(0.22, 0.3); bool flip = r.Chance(0.5);
+                double w = len * r.Range(0.19, 0.26); bool flip = r.Chance(0.5);
                 var tip = b + d * len - n2 * (len * r.Range(0.0, 0.16));
                 var sidep = b + d * (len * 0.42) + s2 * (flip ? -w : w) * 0.62 + n2 * (len * 0.03);
                 var b2 = b - s2 * ((flip ? -w : w) * 0.38 * 0.3);
@@ -303,6 +306,23 @@ namespace Tekton
                 var wv = new V3(rnd, age * age, shootRnd);
                 for (int q = 0; q < 3; q++) { leaf.N.Add(n2); leaf.W.Add(wv); }
                 leaf.Tri.Add(i); if (flip) { leaf.Tri.Add(i + 2); leaf.Tri.Add(i + 1); } else { leaf.Tri.Add(i + 1); leaf.Tri.Add(i + 2); }
+            }
+
+            /// The close-range blade (detail 1.5 and up): four vertices, lance-shaped, keeled along the midrib.
+            void LeafQuad(V3 b, V3 d, V3 twig, double len, double shootRnd)
+            {
+                var n = twig - d * V3.Dot(twig, d); if (n.Len < 1e-3) n = V3.Cross(d, new V3(0.3, 1, 0.2));
+                n = n.Norm; var s = V3.Cross(d, n).Norm;
+                double roll = r.Range(-0.7, 0.7); double cr = Math.Cos(roll), sr = Math.Sin(roll);
+                var n2 = n * cr + s * sr; var s2 = s * cr - n * sr;
+                double w = len * r.Range(0.1, 0.135);
+                var mid = b + d * (len * 0.46);
+                int i = leaf.P.Count; double rnd = r.Next(), age = r.Next();
+                leaf.P.Add(b); leaf.P.Add(mid + s2 * w - n2 * (w * 0.3)); leaf.P.Add(b + d * len - n2 * (len * r.Range(0.0, 0.14))); leaf.P.Add(mid - s2 * w - n2 * (w * 0.3));
+                leaf.UV.Add(new V2(0.5, 0)); leaf.UV.Add(new V2(1, 0.46)); leaf.UV.Add(new V2(0.5, 1)); leaf.UV.Add(new V2(0, 0.46));
+                var wv = new V3(rnd, age * age, shootRnd);
+                for (int q = 0; q < 4; q++) { leaf.N.Add(n2); leaf.W.Add(wv); }
+                leaf.Tri.Add(i); leaf.Tri.Add(i + 1); leaf.Tri.Add(i + 2); leaf.Tri.Add(i); leaf.Tri.Add(i + 2); leaf.Tri.Add(i + 3);
             }
         }
 
@@ -341,7 +361,7 @@ namespace Tekton
                 double len = h * (0.3 + 1.0 * Math.Pow(r.Next(), 0.7)) * (1 - 0.45 * rho * rho);
                 double a = r.Range(0, 2 * Math.PI);
                 var lean = new V3(Math.Cos(a), 0, Math.Sin(a)) * (0.05 + 1.05 * Math.Pow(r.Next(), 1.6)) + wind;
-                Blade(part, basep, lean, len, r.Range(0.0022, 0.0042) * (0.6 + 0.4 / Math.Sqrt(detail)), r.Next(), clump, 0);
+                Blade(part, basep, lean, len, r.Range(0.003, 0.0052) * (0.6 + 0.4 / Math.Sqrt(detail)), r.Next(), clump, 0);
             }
             int stalks = (int)((3 + r.Int(5)) * Math.Min(1, detail * 1.5));
             for (int sI = 0; sI < stalks; sI++)

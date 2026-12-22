@@ -82,7 +82,7 @@ namespace Tekton
             var rv = Rng.For(st.Id, seed, Purpose.Vegetation);
             V2 olive = OnLine(slice.S0 + 8, -sideSign * (w / 2 + 1.0));
             for (int t = 0; t < 12 && !Free(slice, olive, 2.0); t++) olive = olive + slice.Dir.Perp * (-sideSign * 0.8);
-            Plants.Olive(mb, new V3(olive.X, hf.At(olive), olive.Y), rv.Range(5.5, 6.8), rv);
+            Plants.Olive(mb, new V3(olive.X, hf.At(olive), olive.Y), rv.Range(5.5, 6.8), rv, 2.0);
             foreach (var tr in slice.Trees)
             {
                 if ((tr.At - olive).Len < 5 || !Free(slice, tr.At, 1.5) || Geo.LineDist(tr.At, st.Line, out _, out _) < w / 2 + 0.5) continue;
