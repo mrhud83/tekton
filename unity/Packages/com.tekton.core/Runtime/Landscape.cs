@@ -89,7 +89,8 @@ namespace Tekton
             // the gate looks to the landward saddle: round the open side, away from the sea
             // (crag angles: 0 along `tang`, -90 degrees toward the eye)
             gateAng = Math.Atan2(-0.3, V2.Dot(side, tang) > 0 ? 0.95 : -0.95);
-            sunTo = toSun; SetInland(); Erode(); MakeIsles(); FindHarbour(); FindMagic(); Magic.Add(("steam", Vent)); FindViews();
+            sunTo = toSun; SetInland(); Erode(); MakeIsles(); FindHarbour(); ShoreStacks(); FindMagic(); Magic.Add(("steam", Vent)); FindViews();
+            if (Environment.GetEnvironmentVariable("TEKTON_SHORE_OUT") is string shoreFile) WriteShore(shoreFile);
             if (Environment.GetEnvironmentVariable("TEKTON_LAND_DEBUG") != null)
             {
                 for (int deg = -8; deg <= 34; deg += 2) Console.Error.WriteLine($"skyline {deg}: {Skyline(deg * Deg) / Deg:0.0}");
@@ -285,8 +286,8 @@ namespace Tekton
         {
             var r = Rng.For("inland", seed, Purpose.Structure);
             double mid = (CitadelBearing + 5 * Deg + 220 * Deg) / 2 + r.Range(-0.12, 0.12);
-            rangeDir = Dir(mid); rangeAt = c + rangeDir * r.Range(7400, 8200);
-            coneR = r.Range(5400, 6200); coneH = r.Range(1350, 1600); calR = r.Range(560, 760); calDeep = r.Range(190, 280); breach = r.Range(0, 2 * Math.PI);
+            rangeDir = Dir(mid); rangeAt = c + rangeDir * r.Range(6000, 6600);
+            coneR = r.Range(5000, 5600); coneH = r.Range(1750, 2050); calR = r.Range(560, 760); calDeep = r.Range(190, 280); breach = r.Range(0, 2 * Math.PI);
             for (int k = 0; k < 2; k++) { double a = r.Range(0, 2 * Math.PI), d = coneR * r.Range(0.4, 0.62); sideCones.Add((rangeAt + new V2(Math.Cos(a), Math.Sin(a)) * d, r.Range(520, 820), r.Range(170, 300))); }
             lakeAt = rangeAt; lakeR = 0; inlandOn = true;
             // the crater lake: still water lying on the caldera's floor
@@ -307,7 +308,7 @@ namespace Tekton
             if (t < 1)
             {
                 land = Lerp(land, g0 + 55, 0.7 * w * S(1.0, 0.5, t));   // the cone's own flows have buried the older hills
-                const double k = 2.7; double cone = coneH * (Math.Exp(-k * t) - Math.Exp(-k)) / (1 - Math.Exp(-k));
+                const double k = 3.3; double cone = coneH * (Math.Exp(-k * t) - Math.Exp(-k)) / (1 - Math.Exp(-k));
                 // old flows: broad low ribs down the flanks, each its own length
                 cone *= 1 + 0.16 * (Ridged(wx + 300, wy - 8000, 1900, 3) - 0.45) * S(0.03, 0.3, t);
                 double rimR = calR * (1 + 0.35 * (nz.At(81 + 1.7 * ca, 1.7 * sa) - 0.5));
@@ -399,7 +400,7 @@ namespace Tekton
             double shade = -(n.X * sunTo.X + n.Z * sunTo.Y) / Math.Max(0.05, Math.Sqrt(n.X * n.X + n.Z * n.Z)) * S(0.01, 0.08, steep);
             double gully = S(4.5, 7.5, flow) * S(700, 2200, x);
             double wood = grown * S(600, 1400, x) * (1 - high) * S(0.5, 0.26, steep) * Math.Max(0.9 * gully, S(0.5, 0.68, 0.5 * belt + 0.3 * S(-0.3, 0.5, shade) + 0.25 * nz.At(p.X / 1700 + 5, p.Y / 1700)) * S(60, 200, alt));
-            double green = grown * (1 - high) * (0.55 + 0.45 * nz.At(p.X / 330 + 8, p.Y / 330));
+            double green = S(-30, 90, x) * (1 - high) * (0.55 + 0.45 * nz.At(p.X / 330 + 8, p.Y / 330));
             double worked = grown * S(560, 380, alt) * S(0.30, 0.17, steep) * S(0.40, 0.56, 0.6 * nz.At(p.X / 1300 + 60, p.Y / 1300) + 0.4 * nz.At(p.X / 380, p.Y / 380 + 30)) * (1 - gully);
             rock = Math.Max(rock, S(950, 1250, alt + 140 * (belt - 0.5)) * 0.8);
             double ash = Math.Max(high * (1 - rock), S(Sea + 3.2 + 2 * nz.At(p.X / 40, p.Y / 40), Sea + 1.0, h));   // and the black sand of the beaches
@@ -648,7 +649,7 @@ namespace Tekton
         public void Citadel(MeshBuilder mb)
         {
             var keep = mb.Weights; mb.Weights = p => new V3(0, 0, 0);
-            var rc = Rng.For("citadel", seed, Purpose.Structure); var green = new List<V3>(); var land = mb.Of("land");
+            var rc = Rng.For("citadel", seed, Purpose.Structure); var green = new List<V3>(); var land = mb.Of("land"); int citTri0 = land.Tri.Count;
             int n = 30; var ring = new List<V2>(); var angs = new List<double>(); double top = CitadelTop;
             for (int i = 0; i < n; i++) { double a = 2 * Math.PI * (i + rc.Range(-0.22, 0.22)) / n - Math.PI; angs.Add(a); ring.Add(CragPoint(a, rc.Range(0.9, 0.96))); }
             // ---- the broken ring: runs in pieces of uneven height, most down to a few courses, many gone ----
@@ -711,6 +712,7 @@ namespace Tekton
                 if (rc.Chance(0.5)) Bush(land, g + new V3(rc.Range(-1.5, 1.5), -0.2, rc.Range(-1.5, 1.5)), rc.Range(0.6, 1.3), rc.Next() * 0.6, rc.Range(0, 6.28), true, rc, eyeD);
             }
             mb.Weights = keep;
+            FixWinding(mb.Of("land"), citTri0);   // the crag's own growth and stones, as the rest of the land
         }
 
         /// A tree the wind has bent: the trunk leans and curves downwind, the crown is swept out flat behind it.

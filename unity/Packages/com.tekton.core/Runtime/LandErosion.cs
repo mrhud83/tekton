@@ -121,10 +121,11 @@ namespace Tekton
             {
                 Route();
                 // lowest first: each cell is drawn down toward the cell it drains to, the more water the more
+                // (a cell that gathers no water but its own is all but spared, so crests keep their height and stay sharp)
                 for (int t = nn - 1; t >= 0; t--)
                 {
                     int q = idx[t], r = rec[q]; if (r < 0) continue;
-                    float f = (float)(cut * hard[q] * Math.Pow(area[q], 0.46) / rd[q]);
+                    float f = (float)(cut * hard[q] * Math.Pow(Math.Max(0.06, area[q] - 0.92), 0.5) / rd[q]);
                     h[q] = (h[q] + f * h[r]) / (1 + f);
                 }
                 // slopes steeper than rock will stand shed their load to the cell below
@@ -276,6 +277,48 @@ namespace Tekton
             }
         }
 
+        /// The home island's shore as a closed polyline in plan metres (x east, y north), `points` points,
+        /// counted round the island from its middle: on each bearing the outermost place where the land
+        /// stands out of the sea. For the drawn chart, so the zoom out from the doorstep ends on the true shape.
+        public List<V2> ShoreOutline(int points = 200)
+        {
+            var mid = c + rangeDir * 6800; var ring = new List<V2>();
+            for (int i = 0; i < points; i++)
+            {
+                double a = 2 * Math.PI * i / points; var d = new V2(Math.Cos(a), Math.Sin(a)); double t = 17000;
+                while (t > 0 && Height(mid + d * t) < Sea) t -= 50;
+                double lo = t, hi = t + 50; for (int k = 0; k < 7; k++) { double m = (lo + hi) / 2; if (Height(mid + d * m) < Sea) hi = m; else lo = m; }
+                ring.Add(mid + d * lo);
+            }
+            return ring;
+        }
+        /// Writes the shore and the isles in the form tools/chart reads with --home-outline (x east, y south).
+        public void WriteShore(string file)
+        {
+            var ci = System.Globalization.CultureInfo.InvariantCulture; var polys = new List<string>();
+            string Poly(List<V2> r) => "[" + string.Join(",", r.ConvertAll(q => string.Format(ci, "[{0:0.#},{1:0.#}]", q.X, -q.Y))) + "]";
+            polys.Add(Poly(ShoreOutline()));
+            foreach (var s in isles)
+            {
+                var r = new List<V2>(); double ct = Math.Cos(s.Turn), st = Math.Sin(s.Turn);
+                for (int k = 0; k < 14; k++) { double a = 2 * Math.PI * k / 14, wob = 0.75 + 0.4 * s.N.At(2 + 1.3 * Math.Cos(a), 5 + 1.3 * Math.Sin(a)), lx = Math.Cos(a) * s.R * s.Long * wob, ly = Math.Sin(a) * s.R * wob; r.Add(s.At + new V2(lx * ct - ly * st, lx * st + ly * ct)); }
+                polys.Add(Poly(r));
+            }
+            System.IO.File.WriteAllText(file, "{\"note\": \"Home island shore from the terrain (Landscape.WriteShore). Each polygon is a closed list of [x, y] in plan metres from the world's origin: x east, y south. The first is the island, the rest its isles and stacks.\", \"polygons\": [\n" + string.Join(",\n", polys) + "\n]}\n");
+        }
+
+        /// Stacks standing in the shallows off the cove's beach, a stone's throw out, so that someone on the
+        /// sand stands among them even in thick mist. Each is its own size and shape.
+        void ShoreStacks()
+        {
+            if (!HarbourOn) return; var rs = Rng.For("shore-stacks", seed, Purpose.Structure); var al = HarbourOut.Perp; double sgn = rs.Chance(0.5) ? 1 : -1;
+            foreach (var (o, a, rad, tall) in new[] { (62.0, 62.0, 13.0, 31.0), (112, 118, 21, 54), (205, 52, 27, 72), (88, -92, 12, 24), (150, -150, 17, 40) })
+            {
+                var at = HarbourAt + HarbourOut * (o * rs.Range(0.9, 1.15)) + al * (sgn * a * rs.Range(0.9, 1.15)); if (Height(at) > Sea - 1.5) continue;
+                isles.Add(new Isle { Kind = IsleKind.Stack, At = at, R = rad * rs.Range(0.85, 1.2), H = tall * rs.Range(0.85, 1.2), Long = rs.Range(1, 1.5), Turn = rs.Range(0, Math.PI), N = new ValueNoise(rs.NextU()) });
+            }
+        }
+
         V2 inlandAt; readonly List<V2> keepClear = new List<V2>();
         /// Where the `inland` camera stands: the first rise past the town's edge from which the whole
         /// volcano is in sight over the nearer hills. Kept clear of scrub so no bush stands in the lens.
@@ -289,6 +332,10 @@ namespace Tekton
                     double margin = 1e9; var to = new V2(target.X - p.X, target.Z - p.Y); double len = to.Len;
                     for (double t = 12; t < Math.Min(len, 6000); t *= 1.1) margin = Math.Min(margin, h + (target.Y - h) * t / len - Height(p + to * (t / len)));
                     double score = Math.Min(margin, 25) - 0.012 * d - 0.08 * Math.Abs(k);
+                    // a place to stand: near level underfoot, and the ground ahead falling away, not rising into the lens
+                    score -= 60 * (1 - Normal(p, Height(p), 4).Y);
+                    foreach (double off in new[] { -0.5, -0.25, 0, 0.25, 0.5 }) foreach (double t in new[] { 20.0, 60, 150, 320 })
+                        { double ca = Math.Cos(off), sa = Math.Sin(off); var dd = new V2(to.X * ca - to.Y * sa, to.X * sa + to.Y * ca) * (1 / len); score -= 0.6 * Math.Max(0, Height(p + dd * t) - (h - 1.2 - 0.02 * t)); }
                     if (score > bestScore) { bestScore = score; inlandAt = p; }
                 }
             keepClear.Add(inlandAt);
@@ -299,9 +346,10 @@ namespace Tekton
         public List<Camera> Cameras()
         {
             var cams = new List<Camera>();
-            // island: from out over the sea beyond the town, the stacks below, the town on its shore, the range behind
-            var isleAt = c - rangeDir * 4600 + rangeDir.Perp * 900;
-            cams.Add(new Camera { Name = "island", At = new V3(isleAt.X, g0 + 3000, isleAt.Y), Look = V3.Plan(c + rangeDir * 4200, g0 + 300), Fov = 64 });
+            // island: from out over the sea beyond the town, low enough that the volcano stands against the sky
+            // and the mist lies below it on the water and the low ground
+            var isleAt = c - rangeDir * 3600 + rangeDir.Perp * 1500;
+            cams.Add(new Camera { Name = "island", At = new V3(isleAt.X, g0 + 620, isleAt.Y), Look = V3.Plan(rangeAt - rangeDir.Perp * 600, g0 + coneH * 0.42), Fov = 58 });
             cams.Add(new Camera { Name = "inland", At = V3.Plan(inlandAt, Height(inlandAt) + 1.75), Look = V3.Plan(rangeAt, g0 + coneH * 0.42), Fov = 52 });
             if (HarbourOn)
             {
@@ -309,8 +357,9 @@ namespace Tekton
                 var stacks = isles.FindAll(q => q.Kind == IsleKind.Stack); stacks.Sort((p, q) => (p.At - HarbourAt).Len.CompareTo((q.At - HarbourAt).Len));
                 var look = stacks.Count > 1 ? V2.Lerp(stacks[0].At, stacks[1].At, 0.35) : stacks.Count > 0 ? stacks[0].At : HarbourAt + HarbourOut * 600;
                 var alongShore = HarbourOut.Perp * (V2.Dot(HarbourOut.Perp, look - HarbourAt) > 0 ? 1 : -1);
-                var stand = HarbourAt + alongShore * 46; for (int k = 0; k < 80 && Height(stand) < Sea + 0.55; k++) stand = stand - HarbourOut * 1.0;
-                for (int k = 0; k < 80 && Height(stand) > Sea + 0.75; k++) stand = stand + HarbourOut * 0.5;
+                // on the wet black sand at the water's edge
+                var stand = HarbourAt + alongShore * 105 - HarbourOut * 70; for (int k = 0; k < 400 && Height(stand) > Sea + 0.4; k++) stand = stand + HarbourOut * 0.4;
+                stand = stand - HarbourOut * 1.5;
                 cams.Add(new Camera { Name = "shore", At = V3.Plan(stand, Height(stand) + 1.6), Look = V3.Plan(look, Sea + (stacks.Count > 0 ? stacks[0].H * 0.42 : 20)), Fov = 64 });
                 // coast: above the last roofs, the sea filling the frame beyond them
                 var inl = HarbourAt - HarbourOut * 260 - alongShore * 60;
