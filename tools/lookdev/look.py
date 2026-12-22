@@ -778,9 +778,11 @@ def land(mat):
     # Rich volcanic soil (G on the ground itself): 0 to 0.12 how green the grass is; 0.14 to 0.2 worked
     # land; 0.25 to 0.45 woodland. B above 0.6 off the rock is black sand and bare ash.
     notbush = (g.math("LESS_THAN", (w, "Green"), 0.6), 0)
-    lushm = g.math("MULTIPLY", (g.math("MULTIPLY", ramp((w, "Green"), 0.01, 0.11), (g.math("ADD", ramp((grassn, "Fac"), 0.2, 0.6), 0.35, clamp=True), 0)), 0), notbush)
-    greenc = g.mix((scrub, "Fac"), (lin(96), lin(124), lin(62), 1), (lin(136), lin(140), lin(78), 1))
-    c1b = g.mix((g.math("MULTIPLY", (lushm, 0), 0.86), 0), (c1, "Result"), (greenc, "Result"))
+    lushm = g.math("MULTIPLY", (g.math("MULTIPLY", ramp((w, "Green"), 0.01, 0.11), (g.math("ADD", ramp((grassn, "Fac"), 0.2, 0.6), 0.75, clamp=True), 0)), 0), notbush)
+    ANCHOR.setdefault("soil", (104, 112, 66)); SRC.setdefault("soil", "brown_mud_03")
+    _, soil = g.graded("soil", g.uv(9.0, 0.4)); greenc0 = g.mix((scrub, "Fac"), (lin(96), lin(124), lin(62), 1), (lin(136), lin(140), lin(78), 1))
+    greenc = g.mix(0.4, (greenc0, "Result"), (soil, 0))
+    c1b = g.mix((g.math("MULTIPLY", (lushm, 0), 0.94), 0), (c1, "Result"), (greenc, "Result"))
     # worked land: terraces following the contours where the ground slopes (a wall every 3.4 m of height,
     # wavering), and irregular plots where it lies level; each strip and plot its own crop, green, gold
     # or turned dark earth; the walls are the island's own dark stone

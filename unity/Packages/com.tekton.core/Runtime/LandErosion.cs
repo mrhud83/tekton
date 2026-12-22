@@ -282,13 +282,13 @@ namespace Tekton
         void FindViews()
         {
             double baseB = Math.Atan2(V2.Dot(rangeDir, side), V2.Dot(rangeDir, ax)), bestScore = -1e9; inlandAt = c + rangeDir * (Rim(rangeDir) + 120);
-            var target = new V3(rangeAt.X, g0 + coneH * 0.25, rangeAt.Y);
-            for (double d = 70; d <= 900; d += 45) for (int k = -9; k <= 9; k++)
+            var target = new V3(rangeAt.X, g0 + coneH * 0.3, rangeAt.Y);
+            for (double d = 60; d <= 1500; d += 20) for (int k = -24; k <= 24; k++)
                 {
-                    var dir = Dir(baseB + k * 5 * Deg); var p = c + dir * (Rim(dir) + d); double h = Height(p) + 1.75; if (h < Sea + 4 || CragE(p, out _) < 2.2) continue;
+                    var dir = Dir(baseB + k * 2.5 * Deg); var p = c + dir * (Rim(dir) + d); double h = Height(p) + 1.75; if (h < Sea + 4 || CragE(p, out _) < 2.2) continue;
                     double margin = 1e9; var to = new V2(target.X - p.X, target.Z - p.Y); double len = to.Len;
-                    for (double t = 25; t < Math.Min(len, 5000); t *= 1.18) margin = Math.Min(margin, h + (target.Y - h) * t / len - Height(p + to * (t / len)));
-                    double score = Math.Min(margin, 30) - 0.03 * d - 0.2 * Math.Abs(k);
+                    for (double t = 12; t < Math.Min(len, 6000); t *= 1.1) margin = Math.Min(margin, h + (target.Y - h) * t / len - Height(p + to * (t / len)));
+                    double score = Math.Min(margin, 25) - 0.012 * d - 0.08 * Math.Abs(k);
                     if (score > bestScore) { bestScore = score; inlandAt = p; }
                 }
             keepClear.Add(inlandAt);
