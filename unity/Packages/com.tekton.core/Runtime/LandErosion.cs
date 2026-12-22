@@ -228,7 +228,7 @@ namespace Tekton
             V2 Jog(int i, int j) { uint g = (uint)(i * 73856093 ^ j * 19349663); g = (g ^ (g >> 13)) * 1274126177u; g ^= g >> 16; return eOrg + new V2((i + 0.5 * ((g & 0xffff) / 65535.0 - 0.5)) * eCell, (j + 0.5 * ((g >> 16) / 65535.0 - 0.5)) * eCell); }
             Parallel.For(0, n, j =>
             {
-                for (int i = 0; i < n; i++) { var p = Jog(i, j); int q = j * n + i; keep[q] = (p - c).Len - Rim(p - c) > GridFrom; hh[q] = keep[q] ? Height(p) : 0; }
+                for (int i = 0; i < n; i++) { var p = Jog(i, j); int q = j * n + i; keep[q] = (p - c).Len - Rim(p - c) > GridFrom && (!standOn || (p - Stand).Len > StandCut); hh[q] = keep[q] ? Height(p) : 0; }
             });
             var id = new int[nn]; for (int q = 0; q < nn; q++) id[q] = -1;
             bool Quad(int i, int j) { int q = j * n + i; return keep[q] && keep[q + 1] && keep[q + n] && keep[q + n + 1] && !(hh[q] < Sea - 12 && hh[q + 1] < Sea - 12 && hh[q + n] < Sea - 12 && hh[q + n + 1] < Sea - 12); }
@@ -365,6 +365,10 @@ namespace Tekton
             var isleAt = c - rangeDir * 3600 + rangeDir.Perp * 1500;
             cams.Add(new Camera { Name = "island", At = new V3(isleAt.X, g0 + 620, isleAt.Y), Look = V3.Plan(rangeAt - rangeDir.Perp * 600, g0 + coneH * 0.42), Fov = 58 });
             cams.Add(new Camera { Name = "inland", At = V3.Plan(inlandAt, Height(inlandAt) + 1.75), Look = V3.Plan(rangeAt, g0 + coneH * 0.42), Fov = 52 });
+            // lookout: high on the mountain at the end of the climb, turned back toward the village and the sea past it
+            if (AscentOn) cams.Add(new Camera { Name = "lookout", At = V3.Plan(Lookout, WildHeight(Lookout) + 1.75), Look = V3.Plan(c, g0 + 40), Fov = 40 });
+            // rim: at the crater's lip, looking along it and down into the bowl
+            if (standOn && (Stand - Lookout).Len > 1) { var along = (Stand - rangeAt).Norm; var toward = rangeAt + along.Perp * (calR * 0.75) - along * (calR * 0.25); cams.Add(new Camera { Name = "stand", At = V3.Plan(Stand, WildHeight(Stand) + 1.75), Look = V3.Plan(toward, WildHeight(Stand) - 90), Fov = 62 }); }
             if (HarbourOn)
             {
                 // shore: at the water's edge beside the cove, looking out between the two nearest stacks

@@ -1,160 +1,62 @@
-# The interface
+# Interface
 
-A first design, 2026-12-22. Nothing from any earlier interface is reused. Everything here is a **proposal**
-until the owner has seen it; the open questions are at the end. Prototype: `tools/ui/`. Frames: `docs/ui/`.
+Owner, first: "straight out of Wizard of Earthsea. Organic, humble, but full of potential and magic", "nothing should look like it was done by a computer". Owner, on the first sheet: "Way too wordy. Simplify. Make it feel real, organic", and loading "a smoky animation, mythical. With a short poem or wisdom that alludes to awakening." Only the feeling is taken: no name, art, text or layout from any book, game or film.
 
-The owner: "do not reuse previous UI. this should feel like it's straight out of Wizard of Earthsea. Organic,
-humble, but full of potential and magic"; "nothing should look like it was done by a computer"; "i hate any
-feel of patterns or anything"; no corny things buzzing about. We take the feeling only: no name, picture,
-wording or layout comes from those books or from any game or film.
+Prototype: `tools/ui/index.html` (plain HTML, canvas, one WebGL shader; no build step). Pictures: `node tools/ui/shots.mjs` writes `docs/ui/*.jpg`. Film of the loading: [`ui/loading.webm`](ui/loading.webm).
 
-| | | |
-|---|---|---|
-| ![first launch](ui/01-first-launch.jpg) | ![the island being made](ui/03-loading-roofs.jpg) | ![out of doors](ui/09-outdoors-bare.jpg) |
-| ![indoors](ui/08-indoors-attending.jpg) | ![the leaf](ui/12-leaf.jpg) | ![who you are](ui/05-figure.jpg) |
+![Six moments of the making of the island](ui/loading.jpg)
 
-## Principles
+## Rules
 
-1. **The world is the interface.** Out of doors the screen holds the picture and one small ring. No bars,
-   meters, markers, map or buttons. What you need to know, the place itself shows (`docs/GAMES.md`).
-2. **Words, not widgets.** Where the game must speak it uses a sentence, set in type like a line in a book.
-   A choice is a row of words; the chosen one is inked and underlined by a pen. There is no switch, slider,
-   panel, icon set, rounded box or drop shadow anywhere.
-3. **Made by a hand.** Every mark (underline, ring, torn edge, colour dab, the island drawing) is drawn through
-   one pen that wanders, swells and runs dry (`tools/ui/js/pen.js`), seeded by what it marks, so no two are the
-   same and none is ruled. Vellum is made to the size of the screen and never tiled.
-4. **Quiet magic.** Attending adds nothing to the picture: the edges of sight draw in, the mist stops drifting,
-   and the thing itself answers. Nothing glows, floats, sparkles, pulses or counts.
-5. **Honest.** The loading page shows real stages and real counts. The first page says plainly what leaves the
-   phone. Placeholders are labelled.
-
-## Upright or on its side
-
-**Recommended: design for upright, and never lock it.** Upright is how a phone is held in one hand, and the
-game is walked with one thumb; it shows more of the lane ahead of the figure; and the written pages read as
-pages. The room indoors and the chart are wider than tall and are better on the side, so turning the phone is
-always allowed and works like turning a map. Nothing is fixed to an edge that turning would break: the ring
-keeps to the thumb's corner, and the leaf comes from the foot when upright and from the thumb's side when
-turned (`16`, `17`, `18` in `docs/ui`).
+1. **Almost no words.** Out of doors and indoors there are none. The whole game holds one hint, once: "Touch and stay."
+2. **Words sit on smoke, a dark wall or mist.** No panels, boxes, bars, icons or badges. Paper appears only where something truly is on paper: the chart.
+3. **Pictures before words.** A choice is shown as the thing itself or a dab of its colour; a word is used only where no picture can say it.
+4. **Nothing pretends.** What is not yet real is a dark shape, never a cartoon of the real thing.
+5. **Upright.** Portrait is the design: one thumb reaches everything, and the walker has more lane ahead. Landscape works and is laid out, but nothing depends on it.
 
 ## The screens
 
-| Screen | What is on it |
+| | |
 |---|---|
-| **First launch** | Night sea, the island far off, one hearth alight. Four sentences: what the game will do, what it must learn, what leaves the phone. Two choices in words. |
-| **The island being made** | A sheet of vellum on which the island is drawn in ink as it is built: first your own streets, close up, then the ground, the shore, each roof outward from home, trees, sea and mist, and last one rust ring round your hearth. Beneath it a written account, one line per stage, with true counts, and a plain estimate of the time left. If the network fails the page says so and keeps what is drawn (`20`). You may choose your figure meanwhile. |
-| **Who you are** | A sketchbook page: a study of the figure in a doorway, the same figure as seen from above, and the choices as words and dabs of pigment: girl or boy, four ways of hair, its colour, four sets of clothes, the dye, skin. Changed later at the chest by your door. |
-| **Indoors** | Your own eyes. Nothing on screen but the ring. |
-| **Out of doors** | From above, your figure a little below the middle. Nothing on screen but the ring, which fades while you walk. |
-| **The leaf** | Touch the ring: a torn leaf of vellum rises with what is on your mind (never more than two sentences, never a list of chores) and four ways on: the chart, who you are, how to touch the world, settings. |
-| **Settings**, **How to touch the world** | Written pages. The way back sits at the foot, under the thumb. |
+| First launch ([01](ui/01-first-launch.jpg)) | The name, one line, "Begin here", and the smaller "Begin elsewhere" (two numbers, north and east). On dark smoke. |
+| Permission ([02](ui/02-permission.jpg)) | The phone's own question. Our one sentence is its purpose text: "The map is asked only for your neighbourhood. Where you stand stays on this phone." The build must keep that true: the map request is rounded to the neighbourhood and the exact position never leaves the phone. |
+| The making ([03](ui/03-loading-dark.jpg) [04](ui/04-loading-mountain.jpg) [05](ui/05-loading-shore.jpg) [06](ui/06-loading-hearths.jpg) [07](ui/07-loading-parting.jpg)) | Below. |
+| Failure ([08](ui/08-loading-failed.jpg)) | "The map cannot be reached." and "Try again". The smoke keeps what was made. |
+| Indoors ([09](ui/09-indoors.jpg) [10](ui/10-indoors-attending.jpg)) | First person, no words. Touch the door to go out, the chest to change your figure. |
+| Figure ([11](ui/11-figure.jpg) [12](ui/12-figure-other.jpg) [23](ui/23-figure-landscape.jpg)) | Shown the first time you touch the door. A dark shape in your own doorway, from behind, the fire along one side. Two words (girl, boy), small shapes for hair and clothes, dabs for hair, dye and skin, one action. |
+| Outdoors ([13](ui/13-outdoors.jpg) [14](ui/14-outdoors-hint.jpg) [15](ui/15-outdoors-attending.jpg) [20](ui/20-outdoors-landscape.jpg)) | From above, your figure walking, and one hand-drawn ring. Touch walks; touch and stay attends (the edges of sight draw in, the place itself answers); two fingers draw back towards the chart. |
+| The ring ([16](ui/16-leaf.jpg)) | Three words: Chart, Figure, Settings. |
+| Settings ([17](ui/17-settings.jpg) [18](ui/18-settings-large-plain-left.jpg)) | One screen, no explanations: Words (four sizes of "a"), Letters, Motion, Touch, Hand, Sound, Tick, Nights, "Forget this place", credits, Back. |
+| Adrift ([21](ui/21-adrift.jpg) [22](ui/22-adrift-returning.jpg)) | Below. |
 
-**The chart has no screen.** Drawing back from the figure goes on through the island to the chart, in one
-movement that another piece of work is building. The interface leaves it alone: place names belong to the chart
-and are lettered on it; the ring fades out as the ground falls away; the loading page ends on the same island
-drawing, so the first descent to your door can be that zoom run backwards.
+## The making of the island
 
-## Touch
+A full-screen smoke, drawn live by one fragment shader (`tools/ui/js/smoke.js`): a field bent through itself twice and carried slowly upward, lit from low on one side by comparing its thickness towards the light, with a fine grain. Its noise is gradient noise computed in the shader, so there is no texture to repeat.
 
-| The hand | The game |
-|---|---|
-| touch a place | you walk there; a far place, quicker. Indoors, touch the door to go out |
-| touch and stay | you attend to that place (the core act of `docs/GAMES.md`) |
-| the pace of the finger while attending | slow tends, fast forces |
-| trace along what is there | turns a thing that way |
-| slide (indoors) | look about |
-| two fingers together or apart | draw back towards the chart, or come down |
-| touch twice and slide on the second touch | the same, with one hand |
-| touch the ring | the leaf; touch anywhere off it to put it away |
+- **Progress is the island and nothing else.** The build's true progress (0 to 1) is the only input. The great mountain gathers first, then the nearer ridges, then shore and sea, and last a few hearths; the smoke goes from dark to pale with it. All of it is thicker or thinner smoke: no line, no edge. No bar, count, stage name or minutes.
+- **The poem.** One of six, taken in turn, two to four short lines about waking. Each line comes out of the smoke as far through the making as it is through the poem, and goes back into it. All six are written for this game (`POEMS` in `smoke.js`).
+- **Waking.** When the island is made the smoke parts from where the fire is, and you are in your hut. No button.
+- **Screen readers** get one quiet status that changes five times ("The mountain has come." and so on). The poem is ordinary text.
+- **Less motion** (the phone's setting, or Motion: gentle): the smoke holds still; island, lines and room arrive by slow cross-fades ([24](ui/24-loading-gentle.jpg)).
+- **Map credit.** "© OpenStreetMap contributors" stays small at the foot of the making, and again in Settings. The making is where the map data is first used, and the credit should be where the data is used and readable without hunting; Settings alone would hide it. This is my reading of OpenStreetMap's attribution guidance, not legal advice.
+- If the phone cannot keep 30 frames a second the smoke is drawn coarser, never slower.
 
-A touch that moves is never taken for a stay. With "steadied" on, a stay may wander 22 points and takes a
-little longer to begin. Every touch target is at least 44 points tall.
+## Adrift
 
-## Type
+Owner: "when one travels beyond their world on the map, it should say you have drifted off course and might be lost" and "give them the option to look over their home".
 
-- **Old type** (default): IM Fell English for text, IM Fell Double Pica for titles: revivals of seventeenth
-  century punches, uneven as cut. On screen it is given a slight bite, as ink into paper.
-- **Plain letters**: Atkinson Hyperlegible, clean, no bite, no italics carrying meaning.
-- Text 17 pt, notes 14.5 pt, titles 34 pt, words over the world 19 pt; four sizes: 0.88, 1, 1.2, 1.42.
-- Lines are ragged right, never justified, never in capitals. Italic is for what is not chosen and for asides.
-- All three are under the SIL Open Font License; files and sources are in `ASSETS.md`.
+Past the edge of your own world the chart goes to smoke, closing from the far side; home is the last thing left clear. When you are more than half adrift one line gathers at the foot, "You have drifted off course. You might be lost.", with one action, "Look over your home". Travelling back in clears it. No box, no icon, no second button. The zoom helper owns the chart and gives two things: how far adrift (0 to 1) and the look-over-home call. Here both are acted: the sheet is a stand-in, and a dragged finger stands in for travelling.
 
-## Colour
+## Type and colour
 
-Taken from the island, and few. `tools/ui/ui.css` holds the values.
+IM Fell English and IM Fell Double Pica for the old letters, Atkinson Hyperlegible for plain ones (all SIL OFL 1.1, in `ASSETS.md`). Every word is mist `#f1ead8`; what is not chosen is `#cfc6b2`. What you chose is underlined by a nib stroke that is never the same twice. Contrast measured from the pictures (text against the 90th-percentile background behind it): poem 12:1, credit 9:1, settings 11:1, hint about 6:1, adrift 14:1.
 
-| Name | Value | Used for | Contrast on vellum |
-|---|---|---|---|
-| vellum | `#e7ddc4` | pages, the leaf | |
-| basalt ink | `#2a1e15` | text | 12.0 : 1 |
-| faded ink | `#57493b` | what is not chosen, notes | 6.4 : 1 (measured on the page: 6.2) |
-| rust | `#7c3016` | the pen's own marks: underline, ring, the line now being written | measured on the page: 7.0 |
-| mist | `#f1ead8` | words and the ring over the world | on its shade, measured: 6.3 to 12.5 : 1 |
+## Reach
 
-Ember orange is never an interface colour: it appears only where there is a fire.
+Text in four sizes (settings still fit one screen at the largest), plain letters, gentle motion, left or right hand, a steadier reading of touch (longer hold, more slack), every target 44 points or more, every choice a labelled radio button.
 
-## What is never shown
+## What is placeholder, and what is not proven
 
-Bars, meters, numbers for health, skill, mana or progress; points, levels, ranks; a compass, a small map, a
-marker over a door or a person, an arrow to follow; a clock, a countdown, a list of tasks; a spinner or a
-progress bar; a badge, a banner, a pop-up; a shop, coins, an advertisement, a request to rate the game;
-runes or invented script; a glow, sparkle, floating light or moving ornament; a button with a frame, an
-icon in a circle, a panel, a tab bar; anything repeated as a border or a background.
-
-## For every player
-
-- **Size of the words**: four sizes; pages scroll and re-flow (`14`), words over the world re-wrap (`19`).
-- **Contrast**: page text is 6 : 1 or better. Words over the world always lie on a soft shade and carry their
-  own shadow; "firm" makes the shade much darker. A choice is never shown by colour alone: it is also upright
-  against italic and underlined.
-- **Less motion**: "gentle" (taken at first from the phone's own setting) holds the mist still, moves the view
-  without easing, fades nothing slowly, and shows the island stage by stage with no moving pen.
-- **One hand**: the ring, the leaf, the way back and every first choice lie in the lower half; the ring moves
-  to the left thumb on request; no act needs two fingers.
-- **Hearing and touch**: nothing depends on sound; whatever the hand is told by a tick is also shown.
-- **Screen readers**: choices are real radio groups with spoken names, including the colours.
-- **Dark nights**: "lighter, so I can see" (not built).
-
-## The prototype
-
-Plain HTML, canvas and script; no build step. Open `tools/ui/index.html` in a browser (it shows an upright
-phone; add `?land=1` for one on its side), or go straight to a screen:
-`index.html?screen=outdoors&at=baker&say=baker`. The top of `js/app.js` lists every switch.
-
-    node tools/ui/make-sample.mjs     # packs samples/old-town into tools/ui/data/old-town.js
-    node tools/ui/shots.mjs           # retakes docs/ui/*.jpg (Playwright Chromium, deviceScaleFactor 2)
-
-The scenes are **placeholders painted in the browser**: the outdoor ground uses the Old Town sample's own
-footprints, lanes and trees; the room, the night sea and the figures are drawn by the scripts. They are there
-to give the interface something true to scale to sit on, and are not a proposal for the look of the world.
-
-## Not proven
-
-- Nothing has run on a phone: no real touch, haptics, sound, notch or frame rate. The tick in the hand is one
-  line of code that desktop browsers ignore.
-- Contrast over the world was measured on these misty frames only. Clear noon, snowless bright ground and
-  firelit night each need measuring on real renders.
-- The loading clock is acted (48 seconds). The stages are our reading of the build; the real pipeline must
-  report its own, and its true time on a phone is not known.
-- VoiceOver was not tried; only the roles and names were checked.
-- The pen and vellum are written for a browser. In Unity they need writing again (a shader or baked strokes).
-- Pace of the finger, tracing, and two fingers resting to raise the leaf are described but not built.
-
-## Questions for the owner
-
-1. **Upright first, turning always allowed**: is that right, or should the game be held on its side?
-2. **The ring** is the only standing sign, and on the loading drawing it marks your hearth. The chart at
-   present rings the harbour. Should the ring always mean home?
-3. **The telling**: may the game speak at all in sentences over the picture ("The baker's oven is cold...")?
-   If yes, how often? We propose: only when you stop, one or two sentences, and never an instruction after
-   the first minute.
-4. **The figure**: we assumed a real figure, seen from about 16 m of lane across the screen. Skin tone is
-   offered though not asked for. Should the figure have a name?
-5. **Another place**: with no service to look up an address, a place other than where you stand is given as
-   two numbers. Is that acceptable for players, or should they point on a plain map?
-6. **What the first page promises** ("nothing nearer than that leaves this phone") must be true of the game
-   as shipped. Is it?
-7. **The sky**: always the real hour and weather, with only "lighter nights" as a help? Or may a player choose?
-8. **The old type**: is Fell the right voice, or too antique? A plainer old-style face is an easy swap.
-9. **Waking at your own hearth** after the island is made, and choosing your figure while it is made: agreed?
-10. **Other players** have no interface yet; it waits on how they appear.
+- The room, the village painting, the walking figure, the figure shape and the chart sheet are placeholders painted in the browser. The island in the smoke is the same each time; in the game its outline should come from the island being made.
+- The smoke runs at about 5 frames a second in the headless test browser, which has no graphics chip. It has not been run on an iPhone, and has to be rewritten as a Unity shader.
+- Sound, the tick in the hand and lighter nights are kept as settings but do nothing here. The permission alert is a stand-in for the phone's own.

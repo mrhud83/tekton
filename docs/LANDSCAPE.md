@@ -101,3 +101,15 @@ The owner: "We are on a kind of volcanic magical island"; "an ancient humble tow
   read smoothly and a little astray (`Eroded`), and mesh nodes stand off their places (`Jog`).
 - **The great isles** (`GreatIsles`): beside the lone peak, up to six far isles of different make: a long range, twin peaks, a
   drowned crater, a land tipped on edge, spires, a tableland. The seed sets which stand where and how high (170 to 1,500 m).
+
+## The way up, and full detail wherever you stand
+
+- `LandAscent.cs`. `Ascent` is a walked way from the village's edge to a ledge 400 m or more up, found by cost on foot, so it winds on steep ground; small cairns mark it at unequal distances. `Lookout` is the ledge: the ground falls away and the whole village lies open below. Camera `lookout`. Both seeds tested find one.
+- `WildHeight` is the ground as feet find it: smooth turf and ash, with bedrock breaking out in ledges. It depends on place alone, so `WorldStream` can build any chunk of the mountain at the hero ring's 0.5 m cells (tested at ten places on the climb). In the look frames `BuildStand` does the same about one point; `TEKTON_STAND=rim` or a share of the climb (0 to 1) moves it (camera `stand`).
+- Arriving far from home may show the loading smoke; walking there from the village streams.
+- The crater's floor lies below its lowest saddle, and `FillCrater` sets the lake after erosion, so it can't hang in the air.
+- Not built: rock faces and plants of the high ground at the phone's budget, and the mage.
+
+## The old temple
+
+`tools/lookdev/ruin.py` is a look study, not yet placed on the island: a court among standing basalt columns, paved with their broken ends, a still pool, and a stair into the hill. No carving, no writing. Its stair (`--cam below`) is unfinished.

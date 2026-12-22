@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="ui.css">
 </head>
 <body>
-<!-- Printed type is never quite even: the old type is given a slight bite into the paper. Plain letters are left clean. -->
+<!-- Printed type is never quite even: the old type is given a slight unevenness. Plain letters are left clean. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <filter id="inked" x="-2%" y="-10%" width="104%" height="120%">
     <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="7" result="n"/>
@@ -16,11 +16,13 @@
 </svg>
 <div id="stage">
   <canvas id="scene" aria-hidden="true"></canvas>
+  <canvas id="smoke" aria-hidden="true"></canvas>
   <canvas id="marks" aria-hidden="true"></canvas>
   <p id="say" aria-live="polite"></p>
   <main id="page" hidden></main>
-  <nav id="leaf" hidden aria-label="What is on your mind"></nav>
-  <button id="ringbtn" aria-label="Open the leaf: what is on your mind, the chart, your figure, settings"></button>
+  <nav id="leaf" hidden aria-label="Chart, figure, settings"></nav>
+  <button id="ringbtn" aria-label="Chart, figure, settings"></button>
+  <p id="status" role="status" aria-live="polite"></p>
   <div id="proto"></div>
 </div>
 <script src="data/old-town.js"></script>
@@ -28,7 +30,7 @@
 <script src="js/outdoors.js"></script>
 <script src="js/indoors.js"></script>
 <script src="js/figures.js"></script>
-<script src="js/loading.js"></script>
+<script src="js/smoke.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

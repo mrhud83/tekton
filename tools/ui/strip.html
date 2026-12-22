@@ -1,0 +1,9 @@
+<!doctype html>
+<!-- Six moments of the making of the island, side by side, for docs/ui/loading.jpg (see shots.mjs). -->
+<meta charset="utf-8"><title>Tekton: the making of the island, six moments</title>
+<body style="margin:0;background:#060606;display:flex;gap:4px">
+<script>
+for (const q of ['t=0.04&line=9', 't=0.26&poem=0&line=0', 't=0.5&poem=0&line=1', 't=0.76&poem=0&line=2', 't=1&line=9', 't=1&open=0.36&line=9']) {
+  const f = document.createElement('iframe'); f.src = 'index.html?screen=loading&still=1&' + q; f.style.cssText = 'border:0;width:393px;height:852px;flex:none'; document.body.appendChild(f);
+}
+</script>

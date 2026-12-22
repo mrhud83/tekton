@@ -299,3 +299,10 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
   falling apart here and there. deep mysterious places to explore." The ruins stand "just beyond the village", outside the map.
 - Past the edge of the player's world: "it should say you have drifted off course and might be lost ... and give them the
   option to look over their home."
+
+## The mountain, arriving, and the hut on a phone (owner, 2026-12-22)
+
+- "There should be a way to eventually explore the mountain and the surrounding region. And to see your village from the mountain", "once you've climbed it with the mage". So the climb is a journey with the teacher, not open from the start.
+- "The mountains need to render in full detail when you get there. Need to have a way to obviously render full detail wherever you are. Ok to reload if outside your neighborhood."
+- "When loading into your home, you can have a bit of wisdom or mysterious ancient lines of text. The smoke should morph and into your current view."
+- "Mobile view inside your home needs to look a lot more realistic. Find ways to optimize without sacrificing so much quality. Keep it humble and detailed."

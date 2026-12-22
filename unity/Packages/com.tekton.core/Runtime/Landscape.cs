@@ -89,7 +89,7 @@ namespace Tekton
             // the gate looks to the landward saddle: round the open side, away from the sea
             // (crag angles: 0 along `tang`, -90 degrees toward the eye)
             gateAng = Math.Atan2(-0.3, V2.Dot(side, tang) > 0 ? 0.95 : -0.95);
-            sunTo = toSun; SetInland(); Erode(); MakeIsles(); FindHarbour(); ShoreStacks(); FindMagic(); Magic.Add(("steam", Vent)); FindViews();
+            sunTo = toSun; SetInland(); Erode(); FillCrater(); MakeIsles(); FindHarbour(); ShoreStacks(); FindMagic(); Magic.Add(("steam", Vent)); FindViews(); FindAscent(); FindStand();
             if (Environment.GetEnvironmentVariable("TEKTON_SHORE_OUT") is string shoreFile) WriteShore(shoreFile);
             if (Environment.GetEnvironmentVariable("TEKTON_LAND_DEBUG") != null)
             {
@@ -321,10 +321,19 @@ namespace Tekton
             for (int k = 0; k < 2; k++) { double a = r.Range(0, 2 * Math.PI), d = coneR * r.Range(0.4, 0.62); sideCones.Add((rangeAt + new V2(Math.Cos(a), Math.Sin(a)) * d, r.Range(520, 820), r.Range(170, 300))); }
             lakeAt = rangeAt; lakeR = 0; inlandOn = true;
             // the crater lake: still water lying on the caldera's floor
-            lakeH = Height(rangeAt) + 16; lakeR = calR * 0.3;
+            lakeH = Height(rangeAt) + 16; lakeR = calR * 0.3; peakY = lakeH + 200;
+        }
+        double peakY; double[] lakeEdge = new double[0]; public double CraterLake => lakeH;
+        /// The crater lake, once the rain has cut the rim: water stands a little below the lowest saddle, never above it,
+        /// and reaches just into the ground on every side.
+        void FillCrater()
+        {
+            const int n = 180; double low = 1e9, floor = 1e9; for (int k = 0; k < n; k++) { double a = 2 * Math.PI * k / n, top = -1e9; for (double r = 0; r < calR * 1.8; r += 12) { double h = Height(rangeAt + new V2(Math.Cos(a), Math.Sin(a)) * r); top = Math.Max(top, h); floor = Math.Min(floor, h); } low = Math.Min(low, top); }
+            lakeH = Math.Min(low - 25, floor + 40); lakeEdge = new double[n]; if (lakeH < floor + 6) return;      // a rim broken to the floor holds no water
+            for (int k = 0; k < n; k++) { double a = 2 * Math.PI * k / n, r = 0; while (r < calR * 1.8 && Height(rangeAt + new V2(Math.Cos(a), Math.Sin(a)) * r) < lakeH) r += 4; lakeEdge[k] = r + 14; }
         }
         /// The mountain's summit, for views that should hold it.
-        public V3 Peak => new V3(rangeAt.X, lakeH + 200, rangeAt.Y);
+        public V3 Peak => new V3(rangeAt.X, peakY, rangeAt.Y);
         /// Where the volcano breathes: the caldera's floor. A thread of steam may be drawn there; nothing is built.
         public V3 Vent => new V3(rangeAt.X + calR * 0.3 * Math.Cos(breach + 2), lakeH + 4, rangeAt.Y + calR * 0.3 * Math.Sin(breach + 2));
         /// Beyond the near hills: foothills, then the volcano itself. Its slopes are concave, gentle at the
@@ -346,9 +355,14 @@ namespace Tekton
                 cone *= 1 + 0.16 * (Ridged(wx + 300, wy - 8000, 1900, 3) - 0.45) * S(0.03, 0.3, t);
                 double rimR = calR * (1 + 0.35 * (nz.At(81 + 1.7 * ca, 1.7 * sa) - 0.5));
                 // the rim: teeth and saddles all round, and one side fallen away
-                double notch = 0.20 * nz.At(93 + 3.1 * ca, 3.1 * sa) + 0.10 * nz.At(11 + 8 * ca, 8 * sa) + 0.30 * S(0.75, 0.1, Math.Abs(AngDiff(ang, breach)));
+                double notch = 0.16 * nz.At(93 + 3.1 * ca, 3.1 * sa) + 0.10 * nz.At(11 + 8 * ca, 8 * sa) + 0.17 * S(0.75, 0.1, Math.Abs(AngDiff(ang, breach)));
                 cone *= 1 - notch * S(3.0 * rimR, rimR, rr);
-                if (rr < rimR) cone -= calDeep * (0.75 + 0.5 * nz.At(p.X / 300 + 4, p.Y / 300)) * S(rimR, rimR * 0.5, rr) + (Math.Exp(-k * t) - Math.Exp(-k * rimR / (coneR * wob))) * coneH / (1 - Math.Exp(-k)) * (1 - notch);
+                // inside the rim the walls fall to one level floor, below the lowest saddle, with fans of fallen rock at their feet
+                if (rr < rimR)
+                {
+                    double level = coneH * (Math.Exp(-k * calR * 0.85 / coneR) - Math.Exp(-k)) / (1 - Math.Exp(-k)) * 0.66 - calDeep * 0.5 + 26 * (nz.At(p.X / 150 + 4, p.Y / 150) - 0.5), u = rr / rimR + 0.10 * (Ridged(wx + 11, wy - 5, 170, 3) - 0.45) * S(1.0, 0.8, rr / rimR);
+                    cone = Lerp(level, cone, Math.Pow(S(0.42, 1.0, u), 1.35));
+                }
                 land += w * cone;
             }
             foreach (var sc in sideCones)
@@ -399,17 +413,17 @@ namespace Tekton
                 for (int t = t0; t + 2 < part.Tri.Count; t += 3, n++) { var a = part.P[part.Tri[t]]; var g = V3.Cross(part.P[part.Tri[t + 1]] - a, part.P[part.Tri[t + 2]] - a); var vn = part.N[part.Tri[t]] + part.N[part.Tri[t + 1]] + part.N[part.Tri[t + 2]]; if (g.X * vn.X + g.Y * vn.Y + g.Z * vn.Z < 0) bad++; }
                 Console.Error.WriteLine($"winding {name}: {bad} of {n} against their normals"); t0 = part.Tri.Count;
             }
-            Stage("rings"); BuildGrid(part); Stage("grid"); Crag(part); Stage("crag"); Scrub(mb); Copses(mb); Stage("scrub"); Boulders(mb); Stage("boulders"); BuildIsles(mb); Stage("isles"); Harbour(mb); Stage("harbour"); BuildMagic(mb); Stage("magic");
+            Stage("rings"); BuildGrid(part); Stage("grid"); Crag(part); Stage("crag"); Scrub(mb); Copses(mb); Stage("scrub"); Boulders(mb); Stage("boulders"); BuildIsles(mb); Stage("isles"); Harbour(mb); Stage("harbour"); BuildMagic(mb); BuildCairns(mb); BuildStand(mb); Stage("magic");
             FixWinding(part, tri0); t0 = tri0; Stage("all, after the fix"); BuildRivers(mb);
             // the sea, to beyond the horizon of the highest camera
             var sp = mb.Of("sea"); int j0 = sp.P.Count; double big = 60000;
             foreach (var (x, y) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }) { sp.P.Add(new V3(c.X + x * big, Sea, c.Y + y * big)); sp.N.Add(new V3(0, 1, 0)); sp.UV.Add(new V2(x * big, y * big)); sp.W.Add(new V3(0, 0, 0)); }
             sp.Tri.Add(j0); sp.Tri.Add(j0 + 2); sp.Tri.Add(j0 + 1); sp.Tri.Add(j0); sp.Tri.Add(j0 + 3); sp.Tri.Add(j0 + 2);
             // the lake's water
-            if (inlandOn)
+            if (inlandOn && lakeEdge.Length > 0 && lakeEdge[0] > 0)
             {
-                int l0 = sp.P.Count, ln = 40; sp.P.Add(new V3(lakeAt.X, lakeH, lakeAt.Y)); sp.N.Add(new V3(0, 1, 0)); sp.UV.Add(lakeAt); sp.W.Add(new V3(0, 0, 0));
-                for (int k = 0; k < ln; k++) { double a = 2 * Math.PI * k / ln; var q = lakeAt + new V2(Math.Cos(a), Math.Sin(a)) * (lakeR * 2.0); sp.P.Add(new V3(q.X, lakeH, q.Y)); sp.N.Add(new V3(0, 1, 0)); sp.UV.Add(q); sp.W.Add(new V3(0, 0, 0)); }
+                int l0 = sp.P.Count, ln = lakeEdge.Length; sp.P.Add(new V3(lakeAt.X, lakeH, lakeAt.Y)); sp.N.Add(new V3(0, 1, 0)); sp.UV.Add(lakeAt); sp.W.Add(new V3(0, 0, 0));
+                for (int k = 0; k < ln; k++) { double a = 2 * Math.PI * k / ln; var q = lakeAt + new V2(Math.Cos(a), Math.Sin(a)) * lakeEdge[k]; sp.P.Add(new V3(q.X, lakeH, q.Y)); sp.N.Add(new V3(0, 1, 0)); sp.UV.Add(q); sp.W.Add(new V3(0, 0, 0)); }
                 for (int k = 0; k < ln; k++) { sp.Tri.Add(l0); sp.Tri.Add(l0 + 1 + (k + 1) % ln); sp.Tri.Add(l0 + 1 + k); }
             }
         }
@@ -435,7 +449,7 @@ namespace Tekton
             double wood = grown * S(600, 1400, x) * (1 - high) * S(0.5, 0.26, steep) * Math.Max(0.9 * gully, S(0.5, 0.68, 0.5 * belt + 0.3 * S(-0.3, 0.5, shade) + 0.25 * nz.At(p.X / 1700 + 5, p.Y / 1700)) * S(60, 200, alt));
             double green = S(-30, 90, x) * (1 - high) * (0.55 + 0.45 * nz.At(p.X / 330 + 8, p.Y / 330));
             double worked = grown * S(560, 380, alt) * S(0.30, 0.17, steep) * S(0.40, 0.56, 0.6 * nz.At(p.X / 1300 + 60, p.Y / 1300) + 0.4 * nz.At(p.X / 380, p.Y / 380 + 30)) * (1 - gully);
-            rock = Math.Max(rock, S(950, 1250, alt + 140 * (belt - 0.5)) * 0.8);
+            rock = Math.Max(rock, S(950, 1250, alt + 140 * (belt - 0.5)) * 0.8 * S(0.05, 0.16, steep));      // high up, what does not hold ash is bare
             double ash = Math.Max(high * (1 - rock), S(Sea + 3.2 + 2 * nz.At(p.X / 40, p.Y / 40), Sea + 1.0, h));   // and the black sand of the beaches
             double streak = 0.5 + 0.5 * (nz.At(p.X / 260 + 3, p.Y / 260) - 0.5);
             if (x < 40 && dist > R + 12)

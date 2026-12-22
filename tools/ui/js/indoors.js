@@ -34,7 +34,7 @@
       const tone = [132 + r() * 30, 122 + r() * 24, 108 + r() * 22];
       const p = blobPts(x, y, rr, 'ws' + k, 0.2, 7 + (r() * 4 | 0));
       for (const q of p) q[1] = y + (q[1] - y) * (0.5 + r() * 0.2);
-      wx.fillStyle = 'rgba(0,0,0,0.55)'; tracePts(wx, p.map(q => [q[0] + 1.5, q[1] + 2.5]), true); wx.fill();     // the joint below it
+      wx.fillStyle = 'rgba(0,0,0,0.3)'; tracePts(wx, p.map(q => [q[0] + 1.5, q[1] + 2.5]), true); wx.fill();     // the joint below it
       const c0 = lit(tone, x, y, 0.34 + r() * 0.2);
       wx.fillStyle = rgb(c0); tracePts(wx, p, true); wx.fill();
       // the side of the stone that faces the fire, or the door, is a little lighter
@@ -45,9 +45,9 @@
       tracePts(wx, blobPts(x + Math.cos(ang) * rr * 0.75, y + Math.sin(ang) * rr * 0.5, rr * 0.62, 'wl' + k, 0.3, 8), true); wx.fill();
       wx.restore();
     }
-    ctx.save(); ctx.filter = 'blur(' + (0.9 * u).toFixed(2) + 'px)'; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(wall, 0, 0); ctx.restore();
+    ctx.save(); ctx.filter = 'blur(' + (3.2 * u).toFixed(2) + 'px)'; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(wall, 0, 0); ctx.restore();
     // smoke-browned lime clinging in patches, and damp low down
-    for (let k = 0; k < 12; k++) { const x = r() * PW, y = top + r() * (floorY - top) * 0.8; wash(ctx, x, y, (40 + r() * 70) * u, rgb(lit([170, 150, 122], x, y, 0.7)), 'lm' + k, { alpha: 0.16, rough: 0.5 }); }
+    for (let k = 0; k < 12; k++) { const x = r() * PW, y = top + r() * (floorY - top) * 0.8; wash(ctx, x, y, (40 + r() * 70) * u, rgb(lit([170, 150, 122], x, y, 0.7)), 'lm' + k, { alpha: 0.05, rough: 0.5 }); }
     const dg = ctx.createLinearGradient(0, floorY - 90 * u, 0, floorY + 8 * u); dg.addColorStop(0, 'rgba(0,0,0,0)'); dg.addColorStop(1, 'rgba(0,0,0,0.5)');
     ctx.fillStyle = dg; ctx.fillRect(0, floorY - 90 * u, PW, 100 * u);
 
@@ -88,7 +88,7 @@
     for (let k = 0; k < 34; k++) pen(ctx, [[bx + (r() - 0.5) * 7, by + 30 * u], [bx + (r() - 0.5) * 44 * u, by + (72 + r() * 46) * u]], { w: 1 + r() * 1.6, color: rgb(lit([70, 74, 46], bx + 30, by + 80, 0.55)), seed: 'hb' + k, wobble: 0.7 });
 
     // ---- the door, ajar: the only daylight
-    const dt = h * 0.2, db = floorY + 9 * u, dw = 62 * u;
+    const dt = h * 0.2, db = floorY + 9 * u, dw = 78 * u;
     const dq = [[dx - dw * 0.5, dt + 5 * u], [dx + dw * 0.5, dt], [dx + dw * 0.52, db], [dx - dw * 0.47, db + 3 * u]];
     ctx.save();
     ctx.beginPath(); dq.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.clip();
@@ -96,9 +96,11 @@
     og.addColorStop(0, '#ccd2cf'); og.addColorStop(0.55, '#b3bbb5'); og.addColorStop(1, '#8f9689');
     ctx.fillStyle = og; ctx.fillRect(dx - dw, dt - 5, dw * 2, db - dt + 12);
     // outside, through the mist: a wall, a roof, the lane going off
-    wash(ctx, dx + 6 * u, dt + (db - dt) * 0.5, 48 * u, '#7f8a86', 'far-roof', { alpha: 0.4, sy: 0.4, rough: 0.2 });
-    wash(ctx, dx - 12 * u, dt + (db - dt) * 0.66, 56 * u, '#69736c', 'far-wall', { alpha: 0.5, sy: 0.3, rough: 0.2 });
-    wash(ctx, dx, db - 10 * u, 60 * u, '#5c5f52', 'lane', { alpha: 0.6, sy: 0.26, rough: 0.3 });
+    ctx.filter = 'blur(' + (7 * u).toFixed(1) + 'px)';
+    wash(ctx, dx + 16 * u, dt + (db - dt) * 0.6, 60 * u, '#8a9490', 'far-roof', { alpha: 0.3, sy: 0.5, rough: 0.3 });
+    wash(ctx, dx - 22 * u, dt + (db - dt) * 0.76, 66 * u, '#737c75', 'far-wall', { alpha: 0.36, sy: 0.34, rough: 0.3 });
+    wash(ctx, dx, db + 4 * u, 80 * u, '#62665a', 'lane', { alpha: 0.5, sy: 0.3, rough: 0.3 });
+    ctx.filter = 'none';
     ctx.restore();
     // the door leaf, swung in to the right, its edge catching the light
     const leaf = [[dx + dw * 0.5, dt], [dx + dw * 1.25, dt + 14 * u], [dx + dw * 1.22, db + 20 * u], [dx + dw * 0.52, db]];
@@ -106,7 +108,7 @@
     for (let k = 1; k < 5; k++) pen(ctx, [[dx + dw * (0.5 + k * 0.15), dt + k * 3 * u], [dx + dw * (0.52 + k * 0.14), db + k * 4 * u]], { w: 1.1, color: '#030202', seed: 'pl' + k, wobble: 0.5 });
     pen(ctx, [[dx + dw * 0.5, dt + 3], [dx + dw * 0.52, db - 2]], { w: 2.4 * u, color: '#aeb6b2', alpha: 0.8, seed: 'rim', wobble: 0.5, taper: 0.1 });
     // jamb stones standing proud of the light
-    for (let k = 0; k < 15; k++) { const t = k / 14, y = lerp(dt, db, t), x = dx - dw * 0.5 + (r() - 0.6) * 9 * u; ctx.fillStyle = rgb([14 + r() * 8, 13 + r() * 6, 12]); tracePts(ctx, blobPts(x - 2 * u, y, (8 + r() * 9) * u, 'jb' + k, 0.3, 7).map(q => [q[0], y + (q[1] - y) * (0.7 + r() * 0.5)]), true); ctx.fill(); if (k % 3 === 1) pen(ctx, [[x + 6 * u, y - 5 * u], [x + 7 * u, y + 4 * u]], { w: 1, color: '#8a928e', alpha: 0.3, seed: 'jr' + k, wobble: 0.4, taper: 0.5 }); }
+    for (let k = 0; k < 15; k++) { const t = k / 14, y = lerp(dt, db, t), x = dx - dw * 0.5 + (r() - 0.6) * 9 * u; ctx.fillStyle = rgb([14 + r() * 8, 13 + r() * 6, 12]); tracePts(ctx, blobPts(x - 5 * u, y, (7 + r() * 5) * u, 'jb' + k, 0.3, 7).map(q => [q[0], y + (q[1] - y) * (0.7 + r() * 0.5)]), true); ctx.fill(); if (k % 3 === 1) pen(ctx, [[x + 6 * u, y - 5 * u], [x + 7 * u, y + 4 * u]], { w: 1, color: '#8a928e', alpha: 0.3, seed: 'jr' + k, wobble: 0.4, taper: 0.5 }); }
     pen(ctx, [[dx - dw * 0.62, dt - 2 * u], [dx + dw * 0.66, dt - 8 * u]], { w: 15 * u, color: '#15100c', seed: 'lintel', wobble: 0.5, taper: 0 });
     // light on the floor: a soft-sided wedge, broken by the unevenness of the earth
     ctx.save(); ctx.filter = 'blur(' + (12 * u).toFixed(1) + 'px)'; ctx.globalCompositeOperation = 'lighter';
