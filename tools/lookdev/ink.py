@@ -16,14 +16,17 @@ position, so it sits on the surfaces and does not swim when the camera moves.
            Lines break up where the light is strong, fade with distance and go with the mist. Warm brown,
            laid as a stain, never black. A few hatch strokes in the deepest shade only.
 
-Cost on a phone: pass 1, 5 taps of the position/normal/id buffers and 2 noise reads, writes the line mask
-(one 8-bit channel). Pass 2, 3 frame taps (pixel and two dab middles), 2 id taps, 4 mask taps (bilinear,
-so the line is smooth), 2 noise reads. No loops, no blur. The two can be one pass with a harder line.
+Cost on a phone: pass 1, 5 taps of the depth/normal/id buffers and 2 noise taps, writes the line mask
+(one 8-bit channel). Pass 2, 3 frame taps (pixel and two dab middles), 2 id/depth taps, 4 mask taps
+(bilinear, so the line is smooth) and about 8 taps of a small RGBA 3D noise texture (each tap gives four
+of the noise values used here). No loops, no blur. The two can be one pass with a harder line.
+Materials come in three ink classes by id: firm (default), "rough" (bark, rubble: creases drawn faintly)
+and "soft" (leaves, grass, reeds: painted but never lined). See docs/INK.md for the shader recipe.
 """
 import math
 
 INK = {
-    "dab_px": 7.0, "dab_aspect": 1.6, "dab_mix": (0.6, 0.92),     # length on screen, length/width, gather in light / in shade
+    "dab_px": 7.0, "dab_aspect": 1.6, "dab_mix": (0.6, 0.92),      # length on screen at 960 wide, length/width, gather in light / in shade
     "dab_load": 0.17, "dab_tint": 0.035, "dab_seam": (0.05, 0.10),
     "dab_bend": 1.5, "dab_edge": (0.5, 0.2), "dab_keep": (0.3, 0.6),      # bend of the grid in dabs; width of a dab's soft edge in light / in shade
     "grain": 0.05, "grain_size": 0.012,            # pigment per dab, grain depth, grain size in metres at 1 m
@@ -70,11 +73,11 @@ def lines(pos, nrm, ident, cover, eye, lum, T=None, K=INK, seed=3):
     wy = (_noise(P / K["wobble_size"] + 23.0, seed + 3).reshape(h, w) - 0.5) * 2 * K["wobble_px"] * res
     cy, cx = ys + wy, xs + wx
     pc, nc, ic, dc, hc = _take(pos, cy, cx), _take(nrm, cy, cx), _take(ident, cy, cx), _take(dist, cy, cx), _take(hit, cy, cx)
-    sil = np.zeros((h, w), "float32"); cre = np.zeros((h, w), "float32"); mat = np.zeros((h, w), "float32")
+    sil = np.zeros((h, w), "float32"); cre = np.zeros((h, w), "float32"); mat = np.zeros((h, w), "float32"); soft = np.isin(ic, K["soft"])
     for oy, ox in ((0, 1), (0, -1), (1, 0), (-1, 0)):
         y, x = cy + oy * r, cx + ox * r
         pn, nn, i_n, dn, hn = _take(pos, y, x), _take(nrm, y, x), _take(ident, y, x), _take(dist, y, x), _take(hit, y, x)
-        firm = ~np.isin(i_n, K["soft"])                                   # nothing is drawn against a leaf or a blade of grass
+        firm = ~np.isin(i_n, K["soft"]); soft |= ~firm                    # nothing is drawn on or beside a leaf or a blade of grass
         # the neighbour lies behind this surface's own plane by more than `step` of the distance: a silhouette,
         # drawn on the near side only so the line is one line and sits on the thing itself
         behind = np.where(hn, -np.einsum("ijk,ijk->ij", nc, pn - pc), 1e4) / np.maximum(dc, 0.5)
@@ -82,7 +85,6 @@ def lines(pos, nrm, ident, cover, eye, lum, T=None, K=INK, seed=3):
         same = hn & (np.abs(dn - dc) < 0.03 * dc + 0.02)
         cre = np.maximum(cre, _smooth(1 - np.einsum("ijk,ijk->ij", nc, nn), K["crease"] * 0.6, K["crease"]) * same)
         mat = np.maximum(mat, ((i_n != ic) & hn & (i_n < ic) & firm).astype("float32"))
-    soft = np.isin(ic, K["soft"])
     cre = cre * np.where(np.isin(ic, K["rough"]), K["rough_crease"], 0.8)
     edge = np.where(soft, 0.0, np.maximum(np.maximum(sil, cre), mat * K["material"])) * hc
     # broken where the light is strong: the bright side keeps only the heavy parts of the line

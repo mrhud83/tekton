@@ -8,7 +8,7 @@ Target: the Ink-Lane reference (private). Judge it switched on and off over the 
 - the frame (linear, after mist) and the mist's transmittance T (the mist pass writes it to alpha; 1 in clear air)
 - world position (or depth + inverse view-projection), world normal, a material id (8 bits)
 - per material, one of three ink classes: firm (default), rough (bark, rubble, land), soft (leaf, grass, reed)
-- one tiling 3D value-noise texture (32^3, one channel), read at world positions
+- one tiling 3D value-noise texture (32^3, four unrelated channels), read at world positions
 
 Everything hand-made is a function of **world position**, never of screen position or time, so dabs, wobble,
 line weight and grain sit on the surfaces and do not swim when the camera moves.
@@ -21,12 +21,12 @@ line weight and grain sit on the surfaces and do not swim when the camera moves.
      Drawn on the near side only, so there is one line and it sits on the object. Sky counts as far.
    - crease: `1 - dot(n, n_tap)` over 0.25..0.42, only where depth is continuous. Weight 0.8 (rough: 0.3).
    - material: id differs; drawn on the side with the higher id only. Weight 0.55.
-   - nothing is drawn on a soft pixel or against a soft tap.
+   - if the centre or any tap is soft, nothing is drawn.
 4. Break in light: `sun = smoothstep(0.3, 1.0, luminance)`; multiply by `1 - 0.35 * sun` and by
    `smoothstep(0.3 + 0.8 * sun, 0.7 + 0.8 * sun, weight)`: in light only the heavy stretches of a line stay.
 5. Multiply by `exp(-distance / 60 m)` and by `T^1.5`: gone with distance, gone in mist.
 
-## Pass 2: paint, then ink. 3 frame taps, 2 id/depth taps, 4 mask taps, about 9 noise taps
+## Pass 2: paint, then ink. 3 frame taps, 2 id/depth taps, 4 mask taps, about 8 RGBA noise taps
 **Dabs.** Take the plane the normal faces most (ground: x,y; walls: the level axis and z). Dab length on the
 ground is `7 px * metres-per-pixel / sqrt(|n . view|)`, snapped to a power of two; do the next steps for that
 size and the next size up and cross-fade (`smoothstep(0.3, 0.7, fract(log2 size))`), so dabs keep their size
