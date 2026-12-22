@@ -289,7 +289,8 @@ namespace Tekton
             if (Math.Min(y.Hs, y.Hf) > 2.8 && r.Chance(0.7))
             {
                 var ly = Long(y); double sg = r.Chance(0.5) ? 1 : -1, d0 = ly.Hf - 0.5, d1 = ly.Hf - 2.6;
-                Portico(cx, ly.Sub(-ly.Hs + 0.7, ly.Hs - 0.7, Math.Min(sg * d0, sg * d1), Math.Max(sg * d0, sg * d1)), ly.F * -sg, fl, fl + r.Range(2.1, 2.4), r);
+                double lh = Math.Min(ly.Hs - 0.7, r.Range(2.2, 3.6)), lc = r.Range(-1, 1) * (ly.Hs - 0.7 - lh);
+                Portico(cx, ly.Sub(lc - lh, lc + lh, Math.Min(sg * d0, sg * d1), Math.Max(sg * d0, sg * d1)), ly.F * -sg, fl, fl + r.Range(2.1, 2.4), r);
             }
             if (basin && Math.Min(y.Hs, y.Hf) > 3) Basin(mb, V3.Plan(y.C, fl), 1.0);
             else if (Math.Min(y.Hs, y.Hf) > 3.4 && r.Chance(0.35)) Outcrop(cx, y.P(r.Range(-0.3, 0.3) * y.Hs, r.Range(-0.3, 0.3) * y.Hf), r.Range(0.7, 1.3), r.Range(0.4, 0.8), fl);
@@ -311,7 +312,21 @@ namespace Tekton
                 double bd = Clamp(D * r.Range(0.3, 0.5), 4.5, 8.5), sg = r.Chance(0.5) ? 1 : -1;
                 if (yardOnly) { Yard(cx, In(bay, 0.04), fl, r, basin); basin = false; yards++; continue; }
                 Barn(cx, In(sg > 0 ? bay.Sub(-bay.Hs, bay.Hs, bay.Hf - bd, bay.Hf) : bay.Sub(-bay.Hs, bay.Hs, -bay.Hf, -bay.Hf + bd), 0.32), fl, wH, rm, G.F * -sg, r);
-                Yard(cx, In(sg > 0 ? bay.Sub(-bay.Hs, bay.Hs, -bay.Hf, bay.Hf - bd) : bay.Sub(-bay.Hs, bay.Hs, -bay.Hf + bd, bay.Hf), 0.04), fl, r, basin); basin = false; yards++;
+                double y0 = sg > 0 ? -bay.Hf : -bay.Hf + bd, y1 = sg > 0 ? bay.Hf - bd : bay.Hf;
+                // a deep bay holds more: a second barn at the far end, and a third across the middle of a very deep one
+                if (D >= 20)
+                {
+                    double bd2 = Clamp(D * r.Range(0.18, 0.3), 4.5, 8.5), wH2 = r.Range(1.9, 2.7);
+                    if (sg > 0) { Barn(cx, In(bay.Sub(-bay.Hs, bay.Hs, y0, y0 + bd2), 0.32), fl, wH2, rm, G.F, r); y0 += bd2; }
+                    else { Barn(cx, In(bay.Sub(-bay.Hs, bay.Hs, y1 - bd2, y1), 0.32), fl, wH2, rm, G.F * -1, r); y1 -= bd2; }
+                }
+                if (y1 - y0 >= 26 && r.Chance(0.7))
+                {
+                    double mid = (y0 + y1) / 2 + r.Range(-2, 2), bd3 = r.Range(5, 7.5);
+                    Barn(cx, In(bay.Sub(-bay.Hs, bay.Hs, mid - bd3 / 2, mid + bd3 / 2), 0.32), fl, r.Range(2.0, 3.0), r.Chance(0.5) ? Mat.Reed : Mat.Grass, G.F, r);
+                    Yard(cx, In(bay.Sub(-bay.Hs, bay.Hs, mid + bd3 / 2, y1), 0.04), fl, r, false); y1 = mid - bd3 / 2;
+                }
+                Yard(cx, In(bay.Sub(-bay.Hs, bay.Hs, y0, y1), 0.04), fl, r, basin); basin = false; yards++;
             }
             cx.Res.Variant = "steading-" + (roofA == Mat.Reed ? "thatch" : "turf");
         }
