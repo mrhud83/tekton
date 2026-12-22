@@ -340,11 +340,11 @@ def ground(mat):
     rotations and offsets mixed by a world noise, all relief comes from the blended heights (so a
     rotated sample still lights correctly), and value and warmth drift at 3, 14 and 40 m.
     """
-    ANCHOR.setdefault("slab", (180, 160, 133)); SRC.setdefault("slab", "rock_boulder_dry")
-    ANCHOR.setdefault("earth", (160, 138, 112)); SRC.setdefault("earth", "baseball_playground")
+    ANCHOR.setdefault("slab", (150, 142, 128)); SRC.setdefault("slab", "rock_boulder_dry")
+    ANCHOR.setdefault("earth", (140, 122, 98)); SRC.setdefault("earth", "baseball_playground")
     ANCHOR.setdefault("verge2", (150, 132, 110)); SRC.setdefault("verge2", "rocks_ground_06")
     ANCHOR.setdefault("gravel", (174, 152, 128)); SRC.setdefault("gravel", "rocky_trail")
-    ANCHOR.setdefault("lane", (192, 162, 132)); SRC.setdefault("lane", "baseball_playground")
+    ANCHOR.setdefault("lane", (150, 128, 100)); SRC.setdefault("lane", "baseball_playground")
     g = G(mat); w = g.attr()
     def weight(ch):
         """The OBJ importer reads vertex colours as sRGB and hands them over linear: undo that, so
@@ -390,8 +390,15 @@ def ground(mat):
     # grit through the dust everywhere, loose stones where the mask opens
     grit = (g.math("MAXIMUM", stony, 0.42), 0)
     road = g.mix(grit, dust, agg); road_m = fmix(grit, dust_m, agg_m)
-    paths = mul(B, 0.55)
-    road = g.mix(paths, (road, "Result"), (lin(206), lin(186), lin(158), 1))
+    # A misty island: the wheel paths and the hollows hold the damp. Dark wet earth there, near-black
+    # standing patches in the deepest ruts; only the crown stays warm and dry.
+    hollow = sm(nz(0.45, 3.0, 21.0), 0.48, 0.7)
+    wet = sm(add(mul(B, 1.1), mul(hollow, 0.55), mul((g.math("SUBTRACT", nz(2.2, 4.0, 22.0), 0.5), 0), 0.5)), 0.4, 0.8)
+    wet = mul((g.math("MAXIMUM", wet, mul((g.math("SUBTRACT", 1.0, mul(crown, sm(nz(0.3, 3.0, 25.0), 0.35, 0.6))), 0), 0.75)), 0), R)
+    road = g.mix(mul(wet, 0.8), (road, "Result"), (lin(96), lin(84), lin(66), 1))
+    puddle = mul(sm(add(mul(B, 0.9), mul(nz(0.8, 2.0, 23.0), 0.6)), 0.92, 1.02), R)
+    road = g.mix(mul(puddle, 0.85), (road, "Result"), (lin(52), lin(48), lin(42), 1))
+    road_m = fmix(puddle, road_m, -0.004)
     # the verges: stony dry ground in two kinds, coming in over the lane's edge by height
     cam = g.node("ShaderNodeCameraData"); dist = (cam, "View Distance")
     vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", nz(0.045, 2.0, 14.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.3, 0.56)
@@ -402,8 +409,11 @@ def ground(mat):
     base = g.mix(vmask, (road, "Result"), (vcol, "Result")); base_m = fmix(vmask, road_m, v_m)
     # damp, shaded ground off the track (weight B there): short green-gold turf, moss in its heart
     damp = mul(B, sm(Gn, 0.75, 0.97))
+    # and turf creeps in along the lane's edges, where feet do not kill it
+    edge = mul(mul(Gn, (g.math("SUBTRACT", 1.0, Gn), 0)), 2.6)
+    damp = (g.math("MAXIMUM", damp, mul(edge, sm(nz(0.35, 3.0, 24.0), 0.38, 0.6))), 0)
     turf = sm(add(damp, mul((g.math("SUBTRACT", nz(1.4, 4.0, 18.0), 0.5), 0), 0.5)), 0.3, 0.6)
-    tcol = g.mix(nz(3.0, 3.0, 19.0), (lin(150), lin(142), lin(84), 1), (lin(118), lin(124), lin(70), 1))
+    tcol = g.mix(nz(3.0, 3.0, 19.0), (lin(128), lin(134), lin(82), 1), (lin(104), lin(120), lin(70), 1))
     moss = sm(add(damp, mul((g.math("SUBTRACT", nz(5.0, 4.0, 20.0), 0.5), 0), 0.6)), 0.72, 0.9)
     tcol = g.mix(moss, (tcol, "Result"), (lin(84), lin(98), lin(52), 1))
     base = g.mix(mul(turf, 0.85), (base, "Result"), (tcol, "Result"))
@@ -411,7 +421,7 @@ def ground(mat):
     band = mul(mul(Gn, (g.math("SUBTRACT", 1.0, Gn), 0)), 4.0)
     litter = mul(mul(band, sm(nz(1.7, 4.0, 15.0), 0.42, 0.62)), 0.45)
     base = g.mix(litter, (base, "Result"), (lin(186), lin(164), lin(122), 1))
-    drift2 = mul(mul(band, sm(nz(0.6, 3.0, 16.0), 0.4, 0.6)), 0.6)
+    drift2 = mul(mul(band, sm(nz(0.6, 3.0, 16.0), 0.4, 0.6)), 0.3)
     base = g.mix(drift2, (base, "Result"), dust)
     # rock set in the ground, the dust drifted over its low parts and its rim
     rock = (g.math("SUBTRACT", (g.math("SUBTRACT", 1.0, R), 0), Gn, clamp=True), 0)
@@ -421,7 +431,11 @@ def ground(mat):
     geo = g.node("ShaderNodeNewGeometry"); gs = g.node("ShaderNodeSeparateXYZ"); g.link(geo, "Normal", gs, "Vector")
     lit = (g.math("ADD", mul(sm((gs, "Z"), 0.45, 0.95), 0.3), 0.7), 0)
     slab_d = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(slab[0], slab[1], slab_d, 0); g.link(lit[0], lit[1], slab_d, "Scale")
-    rcol = g.mix(drift, (slab_d, 0), dust); r_m = fmix(drift, slab_m, dust_m)
+    # lichen in patches on the rock, moss low on it
+    lich = mul(sm(add(nz(2.6, 4.0, 26.0), mul(nz(11.0, 2.0, 27.0), 0.25)), 0.62, 0.72), 0.75)
+    slab_l = g.mix(lich, (slab_d, 0), (lin(150), lin(150), lin(110), 1))
+    slab_l = g.mix(mul(sm(add(B, mul(nz(4.0, 3.0, 28.0), 0.4)), 0.75, 1.0), 0.8), (slab_l, "Result"), (lin(92), lin(104), lin(58), 1))
+    rcol = g.mix(mul(drift, 0.6), (slab_l, "Result"), dust); r_m = fmix(drift, slab_m, dust_m)
     # fine grit over all the dirt: the same gravel heights at a third of the size
     fine_h = g.image(SRC["gravel"], "disp", g.uv(0.9, 1.1, (0.21, 0.47)), data=True)
     base_m = add(base_m, mul((g.math("SUBTRACT", (fine_h, "Color"), 0.5), 0), 0.014))
@@ -455,7 +469,7 @@ def ground(mat):
     lcol = macro(g, (lc1, "Result"), 0.1)
     out = g.mix(lm, (out, "Result"), (lcol, 0))
     g.link(out, "Result", g.bsdf, "Base Color")
-    rough = fmix(rmask, 0.94, 0.84); g.link(rough[0], rough[1], g.bsdf, "Roughness")
+    rough = fmix(rmask, 0.94, 0.84); rough = fmix(mul(wet, (g.math("SUBTRACT", 1.0, vmask), 0)), rough, 0.6); rough = fmix(mul(puddle, (g.math("SUBTRACT", 1.0, vmask), 0)), rough, 0.12); g.link(rough[0], rough[1], g.bsdf, "Roughness")
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.25
     # relief in metres; it fades with distance where it would only alias
     near = g.math("SUBTRACT", 1.0, sm(dist, 18.0, 60.0))

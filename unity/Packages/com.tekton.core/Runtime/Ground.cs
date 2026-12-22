@@ -112,6 +112,7 @@ namespace Tekton
             double dw = WallDist(p);
             cut *= 0.35 + 0.65 * Sm(dw / 1.5);
             double h = hf.At(p) - cut * 0.18 + dh + berm
+                + (1 - track) * Sm(dw / 2.5) * (nz.At(p.X * 0.11 + 70, p.Y * 0.11) - 0.5) * 0.55   // rises and dips off the track, level at the walls
                 + (1 - track) * ((nz.At(p.X * 0.33, p.Y * 0.33) - 0.5) * 0.2 + (nz.At(p.X * 0.7 + 3, p.Y * 0.7 + 8) - 0.5) * 0.12 + (nz.At(p.X * 1.1 + 17, p.Y * 1.1) - 0.5) * 0.06)
                 + (nz.At(p.X * 3.1, p.Y * 3.1 + 5) - 0.5) * 0.014;
             // dirt and fallen render built up against the wall bases
@@ -124,6 +125,8 @@ namespace Tekton
             // damp ground: the foot of a wall on its shaded side, and the hollows between hummocks
             double damp = 0;
             if (dw < 2.5) { double ds = WallDist(p + toSun * 1.1); if (ds < dw) damp = Sm((dw - ds) / 0.8) * Sm((2.5 - dw) / 1.5); }
+            damp = Math.Max(damp, Sm((1.3 - dw) / 0.9) * Sm(nz.At(p.X * 0.5 + 21, p.Y * 0.5) * 3 - 1.1));   // clumps along any wall foot
+            damp = Math.Max(damp, Sm((0.45 - nz.At(p.X * 0.11 + 70, p.Y * 0.11)) / 0.12) * 0.9);   // the dips hold water
             damp = Math.Max(damp, Sm((0.42 - nz.At(p.X * 0.33, p.Y * 0.33)) / 0.14) * Sm(nz.At(p.X * 0.06 + 40, p.Y * 0.06) * 2.4 - 0.9));
             return new GroundSample { H = h, Track = track, Rut = rutW, Damp = damp * (1 - fade) };
         }

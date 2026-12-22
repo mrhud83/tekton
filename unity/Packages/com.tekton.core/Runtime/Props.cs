@@ -119,7 +119,7 @@ namespace Tekton
             }
             double sx = size * r.Range(0.8, 1.3), sz = size * r.Range(0.65, 1.1), sy = size * flat * r.Range(0.75, 1.2), rot = r.Range(0, 6.28);
             double cr = Math.Cos(rot), sr = Math.Sin(rot), p1 = r.Range(0, 6.28), p2 = r.Range(0, 6.28), p3 = r.Range(0, 6.28);
-            var part = mb.Of(Mat.Ground); var centre = new V3(at2.X, gf.Height(at2) - sy * 0.3, at2.Y);
+            var part = mb.Of(Mat.Ground); var centre = new V3(at2.X, gf.Height(at2) - sy * 0.5, at2.Y);
             var pos = new V3[nu, nv + 1]; var wgt = new V3[nu, nv + 1]; var uv = new V2[nu, nv + 1];
             int Face(V3 v) { int best = -1; double rad = 1.12; for (int k = 0; k < K; k++) { double d = V3.Dot(v, pn[k]); if (d > 0.05 && pd[k] / d < rad) { rad = pd[k] / d; best = k; } } return best; }
             V3 Dir(double i, double j) { double th = 2 * Math.PI * i / nu, ph = Math.PI * j / nv - Math.PI / 2; return new V3(Math.Cos(th) * Math.Cos(ph), Math.Sin(ph), Math.Sin(th) * Math.Cos(ph)); }
@@ -130,7 +130,7 @@ namespace Tekton
                 {
                     var v = Dir(i, j); double th = 2 * Math.PI * i / nu;
                     double rad = 1.12;
-                    for (int k = 0; k < K; k++) { double d = V3.Dot(v, pn[k]); if (d > 0.05) rad = Math.Min(rad, pd[k] / d); }
+                    for (int k = 0; k < K; k++) { double d = V3.Dot(v, pn[k]); if (d > 0.05) rad = Math.Min(rad, pd[k] / d + 0.1 * (1 - d)); }   // cut faces, rounded over by weather
                     // weathering: hollows and lumps a few centimetres deep across the cut faces
                     rad *= 1 + 0.045 * Math.Sin(v.X * 6.1 + p1) * Math.Sin(v.Z * 5.3 + p2) + 0.03 * Math.Sin(v.Y * 9.7 + v.X * 4.1 + p3);
                     double x = v.X * sx * rad, z = v.Z * sz * rad;
@@ -138,35 +138,16 @@ namespace Tekton
                     if (j < nv) arc += (p - pos[i, j + 1]).Len;
                     var g = gf.At(new V2(p.X, p.Z)); double above = p.Y - g.H, t = Math.Max(0, Math.Min(1, (above - 0.01) / 0.1));
                     double dustTop = Math.Max(0, v.Y) * r.Range(0.1, 0.55);
-                    wgt[i, j] = new V3(g.Track * (1 - t), (1 - g.Track) * (1 - t), g.Rut * (1 - t) + dustTop * t);
+                    wgt[i, j] = new V3(g.Track * (1 - t), (1 - g.Track) * (1 - t), Math.Max(g.Rut, 0.9 * (1 - g.Track)) * (1 - t) + dustTop * t);   // turf holds at the foot
                     uv[i, j] = at2 + new V2(Math.Cos(th) * cr - Math.Sin(th) * sr, Math.Cos(th) * sr + Math.Sin(th) * cr) * arc;
                 }
             }
-            // a welded core just inside, so nothing shows through where the faces part
+            // one welded skin, smooth-shaded: a worn boulder, no seams
             var core = new int[nu, nv + 1];
-            for (int i = 0; i < nu; i++) for (int j = 0; j <= nv; j++) { var p = centre + (pos[i, j] - centre) * 0.985; part.P.Add(p); part.N.Add((p - centre).Norm); part.UV.Add(uv[i, j]); part.W.Add(wgt[i, j]); core[i, j] = part.P.Count - 1; }
+            for (int i = 0; i < nu; i++) for (int j = 0; j <= nv; j++) { var p = pos[i, j]; part.P.Add(p); part.N.Add((p - centre).Norm); part.UV.Add(uv[i, j]); part.W.Add(wgt[i, j]); core[i, j] = part.P.Count - 1; }
             for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++)
                 {
                     int i2 = (i + 1) % nu; int a = core[i, j], b = core[i2, j], c = core[i2, j + 1], d = core[i, j + 1];
-                    var n = V3.Cross(part.P[b] - part.P[a], part.P[d] - part.P[a]); bool flip = V3.Dot(n, (part.P[a] + part.P[c]) * 0.5 - centre) < 0;
-                    if (!flip) { part.Tri.Add(a); part.Tri.Add(b); part.Tri.Add(c); part.Tri.Add(a); part.Tri.Add(c); part.Tri.Add(d); }
-                    else { part.Tri.Add(a); part.Tri.Add(c); part.Tri.Add(b); part.Tri.Add(a); part.Tri.Add(d); part.Tri.Add(c); }
-                }
-            // Each cut face keeps its own vertices (set a hair apart), so the breaks between faces stay
-            // crisp under smooth shading while each face is smooth in itself.
-            var made = new Dictionary<long, int>();
-            int Vert(int i, int j, int face)
-            {
-                long key = ((long)(face + 1) << 40) | ((long)i << 20) | (uint)j;
-                if (made.TryGetValue(key, out int q)) return q;
-                var p = pos[i, j]; p = p - (p - centre).Norm * (0.0008 * (face + 1));
-                part.P.Add(p); part.N.Add((p - centre).Norm); part.UV.Add(uv[i, j]); part.W.Add(wgt[i, j]);
-                return made[key] = part.P.Count - 1;
-            }
-            for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++)
-                {
-                    int i2 = (i + 1) % nu, face = Face(Dir(i + 0.5, j + 0.5));
-                    int a = Vert(i, j, face), b = Vert(i2, j, face), c = Vert(i2, j + 1, face), d = Vert(i, j + 1, face);
                     var n = V3.Cross(part.P[b] - part.P[a], part.P[d] - part.P[a]); bool flip = V3.Dot(n, (part.P[a] + part.P[c]) * 0.5 - centre) < 0;
                     if (!flip) { part.Tri.Add(a); part.Tri.Add(b); part.Tri.Add(c); part.Tri.Add(a); part.Tri.Add(c); part.Tri.Add(d); }
                     else { part.Tri.Add(a); part.Tri.Add(c); part.Tri.Add(b); part.Tri.Add(a); part.Tri.Add(d); part.Tri.Add(c); }
