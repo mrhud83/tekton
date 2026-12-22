@@ -223,9 +223,11 @@ namespace Tekton
             double phiH = phi + S(700, 3500, dist) * (0.42 * (nz.At(dist / 2700 + 9, phi > 0.5 ? 3.3 : 12.7) - 0.5) + 0.14 * (nz.At(dist / 800, phi > 0.5 ? 6.1 : 17.9) - 0.5) + 0.04 * (nz.At(dist / 230, 21.1) - 0.5));
             double hills = Math.Max(S(CitadelBearing - 9 * Deg, CitadelBearing + 5 * Deg, phiH), S(-95 * Deg, -140 * Deg, phiH));
             double dc = (p - CitadelAt).Len;
+            // before the great mountain the nearer hills lie low and open, a broad valley leading the eye up to it
+            double way = rangeSet ? AngDiff(phi, rangePhi) / (15 * Deg) : 9, vale = 1 - 0.62 * Math.Exp(-way * way) * S(5200, 3800, x);
             double rise = S(0, 420, x) * (22 + 125 * near) * (0.4 + 0.6 * S(230, 1000, dc))   // kept below the citadel near it
                         + S(250, 900, x) * (30 + 150 * far);   // the island's back: one higher mass inland, no mainland ranges
-            land += hills * (rise + S(0, 260, x) * S(1.6, 3.0, CragE(p, out _)) * 16 * (Ridged(wx + 900, wy + 300, 170, 4) - 0.35)
+            land += hills * (rise * vale + S(0, 260, x) * S(1.6, 3.0, CragE(p, out _)) * 16 * (Ridged(wx + 900, wy + 300, 170, 4) - 0.35)
                 // wind-shaped ground: long uneven swells drawn out along the prevailing wind, steeper on their lee
                 + S(30, 300, x) * 13 * (Ridged((wx * windX + wy * windY) / 2.6, (wy * windX - wx * windY) * 1.0, 240, 3) - 0.4));
             // old field terraces on the lower slopes: level strips about 3 m apart, in patches
@@ -278,7 +280,7 @@ namespace Tekton
         /// The island's height at any point: the real map inside the mapped extent, our own land beyond it.
         public double HeightAt(V2 p) => Height(p);
 
-        bool inlandOn; V2 rangeAt, rangeDir, lakeAt; double lakeH, lakeR, coneR, coneH, calR, calDeep, breach;
+        bool inlandOn, rangeSet; double rangePhi; V2 rangeAt, rangeDir, lakeAt; double lakeH, lakeR, coneR, coneH, calR, calDeep, breach;
         readonly List<(V2 at, double r, double h)> sideCones = new List<(V2, double, double)>();
         /// The island is a volcano, long quiet but not dead. One great worn cone is the back of the whole
         /// island: its place, size, caldera and the side cones on its flanks are fixed here by the seed.
@@ -286,13 +288,15 @@ namespace Tekton
         {
             var r = Rng.For("inland", seed, Purpose.Structure);
             double mid = (CitadelBearing + 5 * Deg + 220 * Deg) / 2 + r.Range(-0.12, 0.12);
-            rangeDir = Dir(mid); rangeAt = c + rangeDir * r.Range(6000, 6600);
-            coneR = r.Range(5000, 5600); coneH = r.Range(1750, 2050); calR = r.Range(560, 760); calDeep = r.Range(190, 280); breach = r.Range(0, 2 * Math.PI);
+            rangePhi = mid; rangeSet = true; rangeDir = Dir(mid); rangeAt = c + rangeDir * r.Range(6000, 6600);
+            coneR = r.Range(5000, 5600); coneH = r.Range(3300, 3700); calR = r.Range(420, 560); calDeep = r.Range(190, 280); breach = r.Range(0, 2 * Math.PI);
             for (int k = 0; k < 2; k++) { double a = r.Range(0, 2 * Math.PI), d = coneR * r.Range(0.4, 0.62); sideCones.Add((rangeAt + new V2(Math.Cos(a), Math.Sin(a)) * d, r.Range(520, 820), r.Range(170, 300))); }
             lakeAt = rangeAt; lakeR = 0; inlandOn = true;
             // the crater lake: still water lying on the caldera's floor
             lakeH = Height(rangeAt) + 16; lakeR = calR * 0.3;
         }
+        /// The mountain's summit, for views that should hold it.
+        public V3 Peak => new V3(rangeAt.X, lakeH + 200, rangeAt.Y);
         /// Where the volcano breathes: the caldera's floor. A thread of steam may be drawn there; nothing is built.
         public V3 Vent => new V3(rangeAt.X + calR * 0.3 * Math.Cos(breach + 2), lakeH + 4, rangeAt.Y + calR * 0.3 * Math.Sin(breach + 2));
         /// Beyond the near hills: foothills, then the volcano itself. Its slopes are concave, gentle at the
@@ -308,7 +312,7 @@ namespace Tekton
             if (t < 1)
             {
                 land = Lerp(land, g0 + 55, 0.7 * w * S(1.0, 0.5, t));   // the cone's own flows have buried the older hills
-                const double k = 3.3; double cone = coneH * (Math.Exp(-k * t) - Math.Exp(-k)) / (1 - Math.Exp(-k));
+                const double k = 3.6; double cone = coneH * (Math.Exp(-k * t) - Math.Exp(-k)) / (1 - Math.Exp(-k));
                 // old flows: broad low ribs down the flanks, each its own length
                 cone *= 1 + 0.16 * (Ridged(wx + 300, wy - 8000, 1900, 3) - 0.45) * S(0.03, 0.3, t);
                 double rimR = calR * (1 + 0.35 * (nz.At(81 + 1.7 * ca, 1.7 * sa) - 0.5));
@@ -389,8 +393,8 @@ namespace Tekton
         /// sand and bare ash.
         V3 Weight(V2 p, V3 n, double h)
         {
-            double steep = 1 - n.Y, rock = S(0.19, 0.35, steep + 0.14 * (nz.At(p.X / 30, p.Y / 30) - 0.5) + 0.08 * (nz.At(p.X / 110, p.Y / 110 + 9) - 0.5));
-            rock = Math.Max(rock, 0.85 * S(0.66, 0.74, 0.75 * nz.At(p.X / 48 + 70, p.Y / 48) + 0.25 * nz.At(p.X / 11, p.Y / 11)));   // outcrops breaking gentle ground
+            double steep = 1 - n.Y, rock = S(0.15, 0.30, steep + 0.18 * (nz.At(p.X / 30, p.Y / 30) - 0.5) + 0.08 * (nz.At(p.X / 110, p.Y / 110 + 9) - 0.5));
+            rock = Math.Max(rock, 0.9 * S(0.59, 0.68, 0.7 * nz.At(p.X / 48 + 70, p.Y / 48) + 0.3 * nz.At(p.X / 11, p.Y / 11)));   // outcrops breaking gentle ground
             if (double.IsNaN(h)) h = Height(p);
             double dist = (p - c).Len, x = dist - Rim(p - c), alt = h - g0, belt = nz.At(p.X / 900 + 14, p.Y / 900) + 0.5 * nz.At(p.X / 210, p.Y / 210 + 8) - 0.25;
             // Volcanic soil is rich. The lower slopes are very green and worked: fields in patches wherever the

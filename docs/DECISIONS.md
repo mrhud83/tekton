@@ -284,3 +284,7 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - Ground: "let's really get the terrain right", "i hate any feel of patterns or anything". Finely shaped round the home,
   through bent noise, with tussocks and a path worn from lane to door. "when wet, the dirt should feel wetter and darker.
   when dry, it should feel lighter, more like sand": each weather has a `wet` value that drives the earth's look.
+- The mountain: "Make sure there is a huge mountain in the background somewhere. Needs to be just like Earthsea. Background
+  needs to look majestic and realistic." The island's own volcano, near twice its old height, stands square in the view from
+  the front door, bare rock above and green below, with cloud on its shoulders. No snow on it unless it is really snowing.
+- Far houses are real houses (roofs, doors, windows, varied walls, ricks, wood stacks, fences), not plain boxes.

@@ -116,7 +116,7 @@ if "cloud" in L:   # the cloud as a shadow-only sheet, its gaps from the map the
     tr.links.new(ti.outputs["Color"], tb.inputs["Color"]); tr.links.new(tb.outputs[0], to_.inputs[0]); me_.materials.append(mc)
     sheet = bpy.data.objects.new("cloudsheet", me_); scene.collection.objects.link(sheet)
     sheet.visible_camera = sheet.visible_diffuse = sheet.visible_glossy = sheet.visible_transmission = False
-LAMPS = [fire.build(scene, to_bl_(p["at"]), to_bl_(p["door"]), to_bl_(p["out"]), p["half"], p["strength"], p["size"], i) for i, p in enumerate(frames.get("lamps", []))]
+LAMPS = [fire.build(scene, to_bl_(p["at"]), to_bl_(p["door"]), to_bl_(p["out"]), p["half"], p["strength"] * L.get("fire", 1.0), p["size"], i) for i, p in enumerate(frames.get("lamps", []))]
 world = bpy.data.worlds.new("sky"); scene.world = world; world.use_nodes = True
 if GAPS is not None: world.cycles.sampling_method = "NONE"   # sky light must not be shadowed by the cloud sheet
 nt = world.node_tree; bg = nt.nodes["Background"]
@@ -229,6 +229,8 @@ for cam in frames["cameras"]:
         shadow = mist.SunShadow(np.array(mid_, "float32"), b_[:, 0].astype("float32"), b_[:, 1].astype("float32"), s3, 130.0, np.where(cs_ > 0.4, ps_ @ s3, -1e9).astype("float32"))
         scene.render.resolution_x, scene.render.resolution_y = res_; scene.camera = co; bpy.data.objects.remove(cam_)
         post = lambda lin: mist.apply(lin, pos, cover, tuple(at), r @ m.T, tuple(-travel), {**mist.MIST, **L.get("mist", {})}, gaps=GAPS, shift=SHIFT, clouds=L.get("clouds", "cloud" in L), shadow=shadow, lamps=LAMPS, hearths=[tuple(to_bl(p)) for p in frames.get("hearths", [])])
+        if L.get("collar") and "peak" in frames:
+            fog_ = post; pk_ = tuple(to_bl(frames["peak"])); post = lambda lin: mist.collar(fog_(lin), pos, cover, tuple(at), r @ m.T, tuple(-travel), pk_, L["collar"])
     # the frame itself comes last: before it no picture has been loaded, so the passes above cost little memory
     bpy.ops.render.render(write_still=True)
     for im_ in bpy.data.images: im_.buffers_free()

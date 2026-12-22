@@ -72,6 +72,24 @@ class SunShadow:
         ok = (i >= 0) & (i < n) & (j >= 0) & (j < n); out = np.ones(len(p), "float32"); ii, jj = i[ok].astype(int), j[ok].astype(int)
         out[ok] = (p[ok] @ s.s > s.first[jj, ii] - 0.3); return out
 
+def collar(rgb, pos, cover, eye, rays, to_sun, peak, amount=0.85, seed=31):
+    """The torn belt of cloud a great mountain wears on its shoulders. It lies on an upright sheet just before the
+    mountain, so it crosses the slopes and runs a little way out into the sky on either side; nearer land stands before it."""
+    import numpy as np
+    h, w = cover.shape; eye = np.asarray(eye, "float32"); to = np.asarray(peak, "float32") - eye; far = float(np.hypot(to[0], to[1])); mid = np.arctan2(to[1], to[0]); d = rays.reshape(-1, 3).astype("float32")
+    D = far * 0.78; flat = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-4); az = np.arctan2(d[:, 1], d[:, 0]) - mid; az = (az + np.pi) % (2 * np.pi) - np.pi; z = d[:, 2] / flat * D; x = az * D
+    dist = np.linalg.norm(pos.reshape(-1, 3) - eye, axis=-1); behind = np.where(cover.ravel() > 0.5, np.clip((dist - far * 0.45) / (far * 0.12), 0, 1), 1.0); top = float(to[2])
+    use = (behind > 0) & (np.abs(x) < far * 0.62) & (z > top * 0.12) & (z < top * 0.85)
+    if not use.any(): return rgb
+    x, z, a = x[use], z[use], az[use]; q = np.stack([x / 900, z / 330, np.zeros(len(x))], -1).astype("float32")
+    q[:, :2] += 0.5 * np.stack([_noise(q * 1.3 + 3, seed + 20), _noise(q * 1.3 + 13, seed + 21)], -1)
+    def fbm(p): return sum(k * _noise(p * s + o, seed + i) for i, (k, s, o) in enumerate([(0.44, 1.0, 0), (0.25, 2.2, 5.1), (0.15, 4.9, 1.7), (0.09, 10.7, 8.8), (0.05, 23.0, 2.9), (0.02, 49.0, 6.1)]))
+    n = fbm(q); line = top * (0.43 + 0.10 * (_noise(np.stack([x / 2300, x * 0, x * 0], -1) + 40, seed + 9) - 0.5)); wide = top * 0.13
+    belt = np.exp(-((z - line) / np.where(z > line, wide * 1.25, wide * 0.7)) ** 2) * np.exp(-(a / 0.30) ** 4); c = np.clip((n * 0.9 + belt * 0.62 - 0.80) / 0.26, 0, 1); c = c * c * (3 - 2 * c) * amount * behind[use]
+    s = np.asarray(to_sun, "float32"); right = np.sin(np.arctan2(s[1], s[0]) - mid); lit = np.clip((n - fbm(q + np.array([right * 0.12, 0.14, 0], "float32"))) * 4 + 0.6, 0, 1)[:, None]
+    col = np.array([0.50, 0.57, 0.66], "float32") * (1 - lit) + np.array([1.0, 0.94, 0.86], "float32") * lit
+    out = rgb.reshape(-1, 3).copy(); out[use] = out[use] * (1 - c[:, None]) + col * c[:, None]; return out.reshape(rgb.shape)
+
 def heavy_sky(rgb, d, to_sun, seed=5, edge_sun=(1.5, 1.0, 0.58), disc=(1.0, 0.62, 0.32), light=1.0):
     """Torn cloud over the plain sky: dark bellies, edges lit towards the sun. d (n, 3) view directions."""
     import numpy as np
@@ -127,8 +145,8 @@ def _rims(pos, cover, eye):
     import numpy as np
     d = np.where(cover > 0.004, np.linalg.norm(pos - np.asarray(eye, "float32"), axis=-1), np.nan); h, w = d.shape
     lo, hi, pl, ph = d.copy(), d.copy(), pos.copy(), pos.copy()
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
+    for dy in range(-2, 3):
+        for dx in range(-2, 3):
             yy = np.clip(np.arange(h) + dy, 0, h - 1)[:, None]; xx = np.clip(np.arange(w) + dx, 0, w - 1)[None]; e, q = d[yy, xx], pos[yy, xx]
             m = e < lo; lo[m] = e[m]; pl[m] = q[m]; m = e > hi; hi[m] = e[m]; ph[m] = q[m]
     mixed = (hi > lo * 1.6) & (hi > lo + 6) & (d > lo * 1.12) & (d < hi * 0.97)

@@ -1242,19 +1242,25 @@ namespace Tekton
             foreach (var v in vols)
             {
                 double baseY = v.BaseY, floor0 = v.Floor0;
-                mb.Weights = p => new V3(0, Math.Max(0, 1 - (p.Y - baseY) / 1.6) * 0.8, 0.4);
+                // its own wall stuff carries this far: bare stone, daub, lime gone grey, or upright boards
+                double bare = look.Wall == WallStuff.Boulder ? 1 : look.Wall == WallStuff.Rubble ? 0.8 : look.Wall == WallStuff.Daub ? 0.15 : 0.3, shade = look.Wall == WallStuff.Daub ? 1 : rs.Range(0.2, 0.9); string wallMat = look.Wall == WallStuff.Boards ? Mat.Timber : Mat.Wall;
+                mb.Weights = p => new V3(bare, Math.Max(0, 1 - (p.Y - baseY) / 1.6) * 0.8, shade);
                 foreach (var e in v.Edges)
                 {
                     if (e.Length < 0.05 || e.Kind == EdgeKind.Party) continue;
                     var o = V3.Plan(e.Out, 0);
-                    QuadN(mb, Mat.Wall, V3.Plan(e.A, baseY), V3.Plan(e.B, baseY), V3.Plan(e.B, v.Eave + v.Parapet), V3.Plan(e.A, v.Eave + v.Parapet), o);
+                    QuadN(mb, wallMat, V3.Plan(e.A, baseY), V3.Plan(e.B, baseY), V3.Plan(e.B, v.Eave + v.Parapet), V3.Plan(e.A, v.Eave + v.Parapet), o);
                     // the eave's shadow line
                     QuadN(mb, Mat.Timber, V3.Plan(e.A, v.Eave - 0.18) + o * 0.06, V3.Plan(e.B, v.Eave - 0.18) + o * 0.06, V3.Plan(e.B, v.Eave) + o * 0.06, V3.Plan(e.A, v.Eave) + o * 0.06, o);
                     if (e.Kind == EdgeKind.Front && e.Length > 2.5)
                     {
-                        double u = e.Length * rs.Range(0.3, 0.7), w = 1.05; var dir = e.Dir;
+                        double u = e.Length * rs.Range(0.18, 0.82), w = rs.Range(0.85, 1.35), dh = rs.Range(1.7, 2.05); var dir = e.Dir;
                         V3 P(double uu, double y) => V3.Plan(e.A + dir * uu, y) + o * 0.02;
-                        QuadN(mb, Mat.Dark, P(u - w / 2, floor0), P(u + w / 2, floor0), P(u + w / 2, floor0 + 1.95), P(u - w / 2, floor0 + 1.95), o);
+                        QuadN(mb, Mat.Dark, P(u - w / 2, floor0), P(u + w / 2, floor0), P(u + w / 2, floor0 + dh), P(u - w / 2, floor0 + dh), o);
+                        // a weathered door standing half shut in some, and a small window where there is room
+                        if (rs.Chance(0.6)) QuadN(mb, Mat.Door, P(u - w / 2, floor0) + o * 0.01, P(u + w / 2 - w * 0.12, floor0) + o * 0.01, P(u + w / 2 - w * 0.12, floor0 + dh - 0.08) + o * 0.01, P(u - w / 2, floor0 + dh - 0.08) + o * 0.01, o);
+                        double wx = u < e.Length / 2 ? u + rs.Range(1.4, 2.6) : u - rs.Range(1.4, 2.6), sill = floor0 + rs.Range(0.95, 1.25);
+                        if (rs.Chance(0.65) && wx > 0.5 && wx < e.Length - 0.5) QuadN(mb, Mat.Dark, P(wx - 0.22, sill), P(wx + 0.22, sill), P(wx + 0.22, sill + 0.5), P(wx - 0.22, sill + 0.5), o);
                         if (v.Floors == 2 && rs.Chance(0.7)) { double wu = Math.Min(e.Length - 0.6, u + rs.Range(1.2, 2.0)); QuadN(mb, Mat.Dark, P(wu - 0.25, floor0 + floorH + 1.0), P(wu + 0.25, floor0 + floorH + 1.0), P(wu + 0.25, floor0 + floorH + 1.6), P(wu - 0.25, floor0 + floorH + 1.6), o); }
                     }
                 }

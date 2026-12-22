@@ -57,7 +57,10 @@ namespace Tekton
                 for (double a = -55; a <= 55; a += 5)
                 {
                     var w = Turn(o, a); double far = 0; while (far < 45 && g.Free(step + w * (far + 1), 0.2)) far += 1;
-                    double s = far / 12 - Math.Abs(Math.Abs(a) - 30) / 30; if (s > best + 1e-9) { best = s; way = w; }
+                    double s = far / 12 - Math.Abs(Math.Abs(a) - 30) / 30;
+                    // the great mountain stands in this view, a little to one side of the middle
+                    var pk = new V2(res.Peak.X, res.Peak.Z) - step; if (pk.Len > 1000) s += 5 * Math.Exp(-Math.Pow((Math.Acos(Math.Max(-1, Math.Min(1, V2.Dot(w, pk.Norm)))) * 180 / Math.PI - 15) / 12, 2));
+                    if (s > best + 1e-9) { best = s; way = w; }
                 }
                 var to = step + way * 15; list.Add(new Camera { Name = "out", At = V3.Plan(step, y), Look = V3.Plan(to, res.Ground(to) + 1.7), Fov = 60 });
                 // turn0..turn4: a full circle from just off the doorstep; every way you look should hold something

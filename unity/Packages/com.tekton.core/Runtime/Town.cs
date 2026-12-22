@@ -35,6 +35,8 @@ namespace Tekton
         public Func<V2, double> Ground;
         /// Lays short real turf round a point, for wherever an eye turns out to stand (Views.NearGround).
         public Action<V2, double> LayTurf;
+        /// The great mountain's summit.
+        public V3 Peak;
         /// Heaps soil, moss and grass over the foot of a great tree, so its roots go down into the ground.
         public Action<V2> Settle;
         /// Fires and lamps: where, how bright (1 = a small hearth seen through a door).
@@ -90,13 +92,22 @@ namespace Tekton
             }
             mb.Weights = p => new V3(0, 0, 0);
             // the rest of the mapped town, simplified, out to the land's edge
-            foreach (var b in plan.Near(c, 450))
-                if (!slice.Around.Contains(b) && (Geo.Centroid(b.Ring) - c).Len < 450 && !Civic.Far(mb, plan, plan.Site(b), seed)) House.Far(mb, plan, plan.Site(b), seed);
+            // The nearest of them are the same houses with real doors, windows, cladding and eaves, only without every stone
+            // drawn: a plain box with a dark door is seen for what it is from a hundred metres off.
+            var rest = new List<Building>(); foreach (var b in plan.Near(c, 450)) if (!slice.Around.Contains(b) && (Geo.Centroid(b.Ring) - c).Len < 450) rest.Add(b);
+            rest.Sort((x, y) => { int k = (Geo.Centroid(x.Ring) - c).Len.CompareTo((Geo.Centroid(y.Ring) - c).Len); return k != 0 ? k : string.CompareOrdinal(x.Id, y.Id); });
+            var midHp = new HouseParams { Stones = false, StoneDetail = 0, Cell = 1.0 }; var midDoors = new List<(V3 at, V3 outward, double width, string id)>(); int mids = 0;
+            foreach (var b in rest)
+            {
+                if (Civic.Far(mb, plan, plan.Site(b), seed)) continue;
+                if (slice.HomeId == null || mids >= 40 || (Geo.Centroid(b.Ring) - c).Len > 140) { House.Far(mb, plan, plan.Site(b), seed); continue; }
+                mids++; var r = House.Build(mb, plan, plan.Site(b), seed, midHp); foreach (var d in r.Doors) midDoors.Add((d.at, d.outward, d.width, b.Id));
+            }
             FarStreets(mb, plan, c, groundRadius - 3, Landscape.Town);
 
             // ---- ground and landscape ----
             var land = new Landscape(plan, slice, seed, groundRadius, sideSign);
-            res.SeaLevel = land.Sea;
+            res.SeaLevel = land.Sea; res.Peak = land.Peak;
             var gf = new GroundField(plan, slice, seed, groundRadius, land);
             if (ListTrees) mb.Standing = new List<StandingTree>();
             gf.Build(mb); res.Ground = gf.Height;
@@ -245,6 +256,17 @@ namespace Tekton
                 foreach (var q in plots) { pools.Add((q.at, q.radius / 0.75)); res.KeepOut.Add(q); }
                 Meadow(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 0.8));
                 Bracken(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 1.2));
+                // and the yards of the houses further off
+                bool Open(V2 p, double clear)
+                {
+                    foreach (var b in plan.Near(p, 40)) { if (Geo.Inside(b.Ring, p)) return false; var q = b.Ring; for (int i = 0; i < q.Count; i++) if (Geo.SegDist(p, q[i], q[(i + 1) % q.Count], out _) < clear) return false; }
+                    foreach (var s in plan.World.Streets) if (Geo.LineDist(p, s.Line, out _, out _) < Math.Min(s.Width / 2, 2.4) + clear) return false;
+                    foreach (var cam in turfAt) if ((cam - p).Len < 9) return false;
+                    return true;
+                }
+                var yardDoors = midDoors.FindAll(d => (new V2(d.at.X, d.at.Z) - c).Len < 150);
+                Plots.Build(mb, seed, gf, c, 150, 26, yardDoors, p => Open(p, 0.5));
+                Yards.Build(mb, seed, gf, yardDoors, Open);
             }
             res.KeepOut.Add((olive, 1.1)); res.KeepOut.Add((stallAt, 2.4)); foreach (var q in boulders) res.KeepOut.Add((q, 0.45));
             Dream.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);

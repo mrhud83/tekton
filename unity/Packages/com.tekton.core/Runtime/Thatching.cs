@@ -121,7 +121,8 @@ namespace Tekton
                 foreach (var d in dips) { double q = (p - d.at).Len / d.rad; if (q < 2) y -= d.depth * Math.Exp(-q * q * 2) * f; }
                 return y;
             }
-            double Course(V2 p) => Math.Min(Run(p), R) * slopeLen / course + (nz.At(p.X * 0.7 + ragA, p.Y * 0.7) - 0.5) * 0.5 + (nz.At(p.X * 3.1, p.Y * 3.1 + ragA) - 0.5) * 0.16;
+            double Uneven(double q) => q + (nz.At(q * 0.85 + ragA, 0.5) - 0.5) * 0.75;      // no two courses the same depth
+            double Course(V2 p) => Uneven(Math.Min(Run(p), R) * slopeLen / course) + (nz.At(p.X * 0.23 + ragA, p.Y * 0.23 + 4) - 0.5) * 1.1 + (nz.At(p.X * 0.7 + ragA, p.Y * 0.7) - 0.5) * 0.6 + (nz.At(p.X * 3.1, p.Y * 3.1 + ragA) - 0.5) * 0.16;
             double Top(V2 p) { double y = Smooth(p); if (step > 0) { double c = Course(p); if (c > 0.25) y += step * (1 - (c - Math.Floor(c))); } return y; }
             res.Top = Top; res.Peak = V3.Plan(peak2, Top(peak2));
             V3 NormalAt(V2 p) { const double h = 0.09; double dx = Smooth(p + new V2(h, 0)) - Smooth(p - new V2(h, 0)), dz = Smooth(p + new V2(0, h)) - Smooth(p - new V2(0, h)); return new V3(-dx / (2 * h), 1, -dz / (2 * h)).Norm; }
@@ -340,7 +341,7 @@ namespace Tekton
                 {
                     // a driftwood pole along the ridge and stones to hold the boards down
                     for (int k = 0; k + 1 < res.Ridge.Count; k++) Props.Bar(mb, Mat.Timber, res.Ridge[k] + Up * 0.05, res.Ridge[k + 1] + Up * 0.05, 0.05);
-                    int ns = 5 + r.Int(6);
+                    int ns = s.Stuff == RoofStuff.Boards ? 5 + r.Int(6) : 0;
                     for (int k = 0; k < ns; k++) { var p = ax * r.Range(s0, s1) + cr * r.Range(t0, t1); if (Sd(p, out _, out _) + rr > 0.3 && Free(V3.Plan(p, 0), 0.4)) { var gn = NormalAt(p); var gt = V3.Cross(gn, V3.Plan(cr, 0)).Norm; House.Block(mb, Mat.Stone, On(p, 0.06), gt, gn, V3.Cross(gt, gn), r.Range(0.1, 0.2), r.Range(0.05, 0.09), r.Range(0.08, 0.16), r, 0.03, 0.02); } }
                 }
                 mb.Weights = w0;
@@ -352,7 +353,7 @@ namespace Tekton
                 int ropes = Math.Max(1, (int)((s1 - s0) / 1.7));
                 for (int k = 0; k < ropes; k++)
                 {
-                    double a = s0 + (k + 0.5 + r.Range(-0.3, 0.3)) / ropes * (s1 - s0), skew = r.Range(-0.03, 0.03); var pts = new List<V3>();
+                    double a = s0 + (k + 0.5 + r.Range(-0.3, 0.3)) / ropes * (s1 - s0), skew = r.Range(-0.12, 0.12); if (r.Chance(0.3)) continue; var pts = new List<V3>();
                     for (double b = t0 - over; b <= t1 + over; b += 0.2) { var q = ax * (a + (b - t0) * skew) + cr * b; if (Sd(q, out _, out _) + rr > 0.06 && !InHole(q)) pts.Add(V3.Plan(q, Top(q) + 0.03)); }
                     if (pts.Count < 4) continue;
                     for (int i = 0; i + 1 < pts.Count; i++) Props.Bar(mb, Mat.Reed, pts[i], pts[i + 1], 0.011);
@@ -420,7 +421,7 @@ namespace Tekton
             // lapped over the two below and lifting a little at the butt. Drawn on a flat surface it reads as tiles.
             if (lv >= 1 && (s.Stuff == RoofStuff.Shingle || s.Stuff == RoofStuff.Boards))
             {
-                var wood = mb.Of(Shake); bool plank = s.Stuff == RoofStuff.Boards; double show = plank ? r.Range(1.0, 1.35) : r.Range(0.2, 0.27), lenK = plank ? 1.25 : 2.3, wLo = plank ? 0.13 : 0.07, wHi = plank ? 0.24 : 0.17;
+                var wood = mb.Of(Shake); bool plank = s.Stuff == RoofStuff.Boards; double show = plank ? r.Range(1.0, 1.35) : r.Range(0.31, 0.4), lenK = plank ? 1.25 : 2.3, wLo = plank ? 0.13 : 0.05, wHi = plank ? 0.24 : 0.135;
                 var lay = new ValueNoise(Rng.Hash("shakes:" + s0 + ":" + t1));
                 void Q4(V3 a, V3 b, V3 c, V3 d, V3 want, V2 ta, V2 tb, V2 tc, V2 td, V3 w)
                 {
