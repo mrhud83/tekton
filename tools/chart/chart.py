@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import letters, names
+import homeland, letters, names
 
 W, H, G = 2400, 1560, 2            # chart size in px; field grid step
 SS = 2                             # ink supersampling for the PNG
@@ -107,9 +107,10 @@ def area(p):
 
 
 class Chart:
-    def __init__(self, seed, sample, places=None, home=None):
+    def __init__(self, seed, sample, places=None, home=None, land=None):
         self.seed = seed; self.sample = sample
         self.home_file = home      # the home island's outline as a polyline file, or None to draw it from the sample
+        self.land = homeland.HomeLand(land, seeded(seed, 'homeland'), contours, area) if land else None      # the island's true shore and relief
         self.places = places       # destinations from places.json, or None to invent them all
         self.placed = []           # every named place as drawn, in the shape places.json takes
         self.items = []            # ('poly', pts, ink, alpha) in drawing order; ink 'paper' erases
@@ -155,7 +156,7 @@ class Chart:
         press = 1 + 0.22 * np.interp(np.linspace(0, 1, n), np.linspace(0, 1, max(2, n // 6 + 2)), rng.randn(max(2, n // 6 + 2)))
         hw = np.maximum(0.5 * w * tap * nib * press, 0.3)[:, None]
         poly = np.vstack([q + nr * hw, (q - nr * hw)[::-1]])
-        self.items.append(('poly', poly, ink, float(min(1, a))))
+        self.items.append(('pen', poly, ink, float(min(1, a))))
         if pool and w >= 1.2 and L > 7 and rng.rand() < pool:          # ink pools where the pen stops
             e = q[-1] if rng.rand() < 0.75 else q[0]; r = min(1.15, w * (0.36 + 0.26 * rng.rand()))
             th = np.linspace(0, 2 * math.pi, 7)[:-1] + rng.rand() * 6; rr = r * (0.7 + 0.6 * rng.rand(6))
@@ -278,6 +279,8 @@ class Chart:
     def home_outline(self):
         """The player's own map as an island. The built ground is the land; the widest streets, where they
         reach the edge, are drowned into inlets; the sea rounds the corners and bites bays into the sides."""
+        if self.land:                                              # the true shore: north is up, so y turns over
+            return [(q - self.land.mid) / self.land.r * (1, -1) for q in [self.land.main] + self.land.isles]
         if self.home_file:                                         # a given outline replaces everything below
             d = json.load(open(self.home_file)); polys = [np.array(q, np.float32) for q in (d['polygons'] if isinstance(d, dict) else d)]
             main = polys[0]; mid = (main.max(0) + main.min(0)) / 2; sc = np.hypot(*(main - mid).T).max()
@@ -427,7 +430,7 @@ class Chart:
         hm = np.asarray(im.resize((gw, gh), Image.BOX), np.float32) / 255.0
         hm = blur(hm, 0.6)
         self.height = Fp - 0.40
-        self.height = np.maximum(self.height, (hm - 0.5) * 0.5)
+        self.height = np.maximum(self.height, (hm - 0.5) * 0.5); self.home_mask = hm
         self.raw = F + F2
         # where the ink gives out: mist, and the edge nobody has come back from
         fr = seeded(self.seed, 'fade')
@@ -456,6 +459,11 @@ class Chart:
         rng = seeded(self.seed, 'coast')
         cs = contours(self.height, 0.0)
         self.islands = []
+        if self.land:                                              # the home island's own line is drawn from the terrain, not from this grid
+            polys = [q * self.home_r + self.home for q in self.home_polys]
+            for q in polys:
+                self.islands.append({'c': q.mean(0), 'area': abs(area(q)), 'p': q.astype(np.float32), 'closed': True, 'r': float(np.hypot(*(q - q.mean(0)).T).max()), 'true': True, 'named': True})
+            cs = [c for c in cs if not any(np.hypot(*(q - (c * G).mean(0)).T).min() < 9 or self.inside(q, *(c * G).mean(0)) for q in polys)]
         for c in cs:
             p = chaikin(c * G, 1)
             closed = bool(np.allclose(c[0], c[-1]))
@@ -498,6 +506,7 @@ class Chart:
     def cliffs(self):
         rng = seeded(self.seed, 'cliffs')
         for isl in self.islands:
+            if isl.get('true'): continue
             p = isl['p']; reg = self.region_at(*isl['c'])['kind']
             base = {'cinder': 0.75, 'high': 0.45, 'mainland': 0.4, 'mist': 0.3}.get(reg, 0.18)
             i = 0
@@ -597,7 +606,25 @@ class Chart:
                     self.pen([(qx, qy), (qx - s * 0.09, qy + s * 0.13)], 0.85, a=0.75, taper=(0, 0.7), wob=0.1, rng=rng, step=1.2, pool=0, faded=not great)
         return tx, ty, rx, ry, gap
 
+    def sheet(self, p, h=0.0, lift=homeland.LIFT):
+        """Plan metres and height to the sheet: north is up, and a height leans up the page."""
+        k = self.home_r / self.land.r; p = np.asarray(p, float)
+        return np.stack([self.home[0] + (p[:, 0] - self.land.mid[0]) * k, self.home[1] - (p[:, 1] - self.land.mid[1] + homeland.SHEAR * lift * h) * k], 1)
+
+    def true_land(self):
+        """The home island as the terrain has it. Only strokes that are worth drawing at this scale go on the sheet."""
+        L = self.land; L.draw(); self.home_isle = min((s for s in self.islands if s.get('true')), key=lambda s: -s['area']); ink = 0
+        for s in L.strokes:
+            if s['lod'] > 1: continue
+            q = self.sheet(s['p'], s['h']); hw = (s['hw'] * np.clip((1 + homeland.SHEAR * homeland.LIFT * s['gy']) / 0.25, 0, 1))[:, None]; n = s['n'] * (1, -1)
+            if hw.max() > 0.2: self.items.append(('home', np.vstack([q + n * hw, (q - n * hw)[::-1]]), s['ink'], s['a'])); ink += 1
+        x, y = self.sheet(L.home[None])[0]; self.harbour = (float(x), float(y)); self.log['home'] = {'metres_per_px': round(L.r / self.home_r, 1), 'strokes': len(L.strokes), 'on_sheet': ink}
+
     def home_land(self):
+        if self.land: return self.true_land()
+        self.drawn_land()
+
+    def drawn_land(self):
         """The home island as the owner describes it: one great worn volcano with a broken caldera and a wisp of
         steam, old lava tongues reaching the sea, columnar cliffs, terraced fields and orchards on the lower
         slopes, and a small harbour. All of it is drawn inside whatever outline the island was given."""
@@ -718,7 +745,7 @@ class Chart:
         self.log['sisters'] = [[int(s['c'][0]), int(s['c'][1])] for s in arc]
         for s in arc: s['cone'] = True                           # the home island's sisters: one line of old fire through it
         for isl in self.islands:
-            if isl['area'] < 130 or isl is self.perch_isle or math.hypot(isl['c'][0] - self.home[0], isl['c'][1] - self.home[1]) < self.home_r * 0.8: continue
+            if isl['area'] < 130 or isl.get('true') or isl is self.perch_isle or math.hypot(isl['c'][0] - self.home[0], isl['c'][1] - self.home[1]) < self.home_r * 0.8: continue
             p = isl['p']; c = isl['c']; reg = self.region_at(*c)['kind']; hmin = hmins[reg]
             x0, y0 = np.maximum(p.min(0), 8); x1, y1 = np.minimum(p.max(0), (W - 8, H - 8))
             if x1 - x0 < 6 or y1 - y0 < 6: continue
@@ -1296,14 +1323,15 @@ class Chart:
     def generate(self):
         self.rng = seeded(self.seed, 'misc')
         self.build_field(); self.coasts(); self.cliffs(); self.uplands(); self.home_land(); self.features()
-        self.home_ring(); self.wind_mark(self.wind_at[0], self.wind_at[1], seeded(self.seed, 'wind'))
+        self.land or self.home_ring(); self.wind_mark(self.wind_at[0], self.wind_at[1], seeded(self.seed, 'wind'))
         self.lettering()                       # names take the clear water first; everything after goes round them
         self.wonders(); self.navigator(); self.waterlines(); self.sea_marks(); self.scale_bar()
         self.log['strokes'] = len(self.items)
 
     # ---------- paper and output ----------
-    def paper(self):
-        """Vellum with a sea wash, mottling, stains and folds, as an RGB float image."""
+    def paper(self, home=True):
+        """Vellum with a sea wash, mottling, stains and folds, as an RGB float image. Without `home`, the home
+        island's own washes are left out: the zoom lays them itself, from the living island's colours."""
         rng = seeded(self.seed, 'paper')
         base = np.ones((H, W, 3), np.float32) * np.array(VELLUM, np.float32) / 255.0
         up = lambda a: np.asarray(Image.fromarray(a.astype(np.float32)).resize((W, H), Image.BICUBIC))
@@ -1318,6 +1346,7 @@ class Chart:
         base *= tone[:, :, None]
         # washes: faded sea-blue pooled along the coasts, a breath of ochre on the land
         land = (self.height > 0).astype(np.float32)
+        if not home: land *= blur(self.home_mask, 2.0) < 0.004
         near = blur(land, 13)
         far = blur(land, 48)
         brush = fbm(rng, land.shape, 40, 4, 0.6)
@@ -1400,10 +1429,11 @@ def main():
     ap.add_argument('--no-svg', action='store_true')
     ap.add_argument('--places', default=None, help='a places.json: destinations to draw as given (see docs/CHART.md)')
     ap.add_argument('--home-outline', default=None, help='a JSON polyline for the home island shore, in place of the one drawn from the sample')
+    ap.add_argument('--home-land', default=None, help='a folder written by `Tekton.Cli zoom`: draw the home island from its true shore and relief')
     ap.add_argument('--write-home-outline', default=None, help='write the home outline this run used, in the form --home-outline reads')
     ap.add_argument('--write-places', default=None, help='write the places this run drew to a places.json you can edit')
     a = ap.parse_args()
-    c = Chart(a.seed, a.sample, json.load(open(a.places)) if a.places else None, a.home_outline); c.generate()
+    c = Chart(a.seed, a.sample, json.load(open(a.places)) if a.places else None, a.home_outline, a.home_land); c.generate()
     if a.write_home_outline:
         json.dump({'note': 'Home island shore for the chart. Each polygon is a closed list of [x, y]: x east, y south, any unit. The first is the island, the rest its skerries.',
                    'polygons': [[[round(float(x), 4), round(float(y), 4)] for x, y in q] for q in c.home_polys]}, open(a.write_home_outline, 'w'))

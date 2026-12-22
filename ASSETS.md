@@ -67,7 +67,8 @@ Scanned nature (cached outside git in `$TEKTON_ASSET_CACHE/polyhaven/<id>/2k/`, 
 | `polyhaven/brown_mud_03` (texture, 2k) | Poly Haven, https://polyhaven.com/a/brown_mud_03 | CC0 1.0 | Rob Tuytel |
 | `tools/chart/` (generator, `letters.py` stroke alphabet, `names.py` naming language, `places.json` with place names from `docs/VOYAGE.md`) | original; no font, map, name or symbol taken from elsewhere | project licence | Tekton |
 | `tools/chart/` (generator, `letters.py` stroke alphabet, `names.py` naming language, `places.json` with place names from `docs/VOYAGE.md`, `shore.sample.json` derived from `samples/old-town`, ODbL) | original; no font, map, name or symbol taken from elsewhere | project licence | Tekton |
-| `docs/chart/sample.png` | output of `tools/chart/chart.py samples/old-town --seed old-town --places tools/chart/places.json --scale 0.75`; home island outline derived from `samples/old-town` | ODbL 1.0 for the derived outline (© OpenStreetMap contributors); the rest original | Tekton |
+| `docs/chart/sample.png` | output of `tools/chart/chart.py samples/old-town --seed old-town --places tools/chart/places.json --home-land tools/zoom/bake --scale 0.75`; home island outline derived from `samples/old-town` | ODbL 1.0 for the derived outline (© OpenStreetMap contributors); the rest original | Tekton |
+| `tools/zoom/data/`, `docs/zoom/strip.jpg` | output of `Tekton.Cli zoom` and `tools/zoom/bake.py`: our own terrain, chart and shaders, with building outlines, lanes and ground heights derived from `samples/old-town` | ODbL 1.0 for the derived map data (© OpenStreetMap contributors); the rest original | Tekton |
 ## Look-development textures used by the landscape (not in the repo; fetched to a local cache by `tools/lookdev`)
 - `medieval_blocks_05` (rough masonry: the crag's ruin, the mole, isle towers). Poly Haven, CC0.
 - `rock_face_03` (cliff and stack rock). Poly Haven, CC0.

@@ -21,3 +21,6 @@ __pycache__/
 
 # helpers' working copies
 .claude/worktrees/
+
+# written by `Tekton.Cli zoom`, packed into tools/zoom/data
+tools/zoom/bake/
