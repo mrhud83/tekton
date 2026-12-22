@@ -754,6 +754,7 @@ namespace Tekton
             {
                 if (rubble == null) return 0;
                 double fv = rubble(Pt(u, v, 0));
+                if (fv >= 0.999) return fv;   // a wall of bare boulders was never rendered: no collar of lime round its openings, stones run to the jambs
                 foreach (var op in ops)
                 {
                     double du = Math.Max(0, Math.Max(op.U0 - u, u - op.U1)), dv = Math.Max(0, Math.Max(floor0 + op.V0 - v, v - (floor0 + op.V1)));
