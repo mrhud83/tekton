@@ -267,7 +267,13 @@ namespace Tekton
                 QuadOut(mb, roof, A - dn, B - dn, B, A, F3 * fs);
                 foreach (var sg in new[] { -1.0, 1.0 }) QuadOut(mb, roof, P(sg * S2, fs * F2, y0), P(sg * S2, 0, yr), P(sg * S2, 0, yr + t), P(sg * S2, fs * F2, y0 + t), S3 * sg);
             }
-            Segs(cx, roof, b.Sub(-S2 + 0.05, S2 - 0.05, -0.22, 0.22), yr + t - 0.06, yr + t + 0.1, 1.2, 2.4, 0.01, 0.01, false);
+            // the ridge roll in bundles of unequal length: the same pieces near and far, so the skyline matches
+            for (double s = -S2 + 0.05; s < S2 - 0.05 - 1e-6;)
+            {
+                double e = Math.Min(S2 - 0.05, s + 1.3 + 0.9 * H01(b.C.X + s, 1, b.C.Y, cx.Hk)); if (S2 - 0.05 - e < 0.6) e = S2 - 0.05;
+                Block(mb, roof, b.Sub(s + 0.005, e - 0.005, -0.22, 0.22), yr + t - 0.06, yr + t + 0.07 + 0.04 * H01(b.C.X + s, 2, b.C.Y, cx.Hk));
+                s = e;
+            }
         }
 
         /// A walled yard: beaten earth, a low broken wall of field stone with a gap, a lean-to along one side.
