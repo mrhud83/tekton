@@ -54,7 +54,10 @@ def _material(lib, item, kind, finish):
             anchor = [lin(v) for v in GRADE[kind]]; k = min(5.0, lum(anchor) / max(lum(item["mean_linear"]), 1e-3))
             tint = [1 + (a_ / lum(anchor) - 1) * (1 - keep) for a_ in anchor]
             g = nt.nodes.new("ShaderNodeMix"); g.data_type = "RGBA"; g.blend_type = "MULTIPLY"; g.inputs["Factor"].default_value = 1.0
-            g.inputs["B"].default_value = (k * tint[0], k * tint[1], k * tint[2], 1); nt.links.new(hs.outputs["Color"], g.inputs["A"]); out = g.outputs["Result"]
+            # a Mix node has float, vector and colour sockets under the same names: take the colour ones
+            ca = [i for i in g.inputs if i.name == "A" and i.type == "RGBA"][0]; cb = [i for i in g.inputs if i.name == "B" and i.type == "RGBA"][0]
+            cb.default_value = (k * tint[0], k * tint[1], k * tint[2], 1); nt.links.new(hs.outputs["Color"], ca)
+            out = [o for o in g.outputs if o.type == "RGBA"][0]
         nt.links.new(out, bsdf.inputs["Base Color"])
     rough = tex("roughness", True) or tex("rough", True)
     if rough: nt.links.new(rough.outputs["Color"], bsdf.inputs["Roughness"])
