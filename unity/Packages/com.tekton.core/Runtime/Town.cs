@@ -197,7 +197,11 @@ namespace Tekton
                 var pools = gf.Pools(mb, turfAt[1], 48, 18, p => Free(slice, p, 1.0) && !DoorWay(p, 3.0, 1.6));
                 foreach (var q in pools) res.KeepOut.Add((q.at, Math.Max(0.5, q.radius * 0.7)));
                 LaneStone(mb, slice, seed, gf, flags);
+                // worked land by the doors (Plots.cs); grass, bracken, trees and stones keep out of it
+                var plots = Plots.Build(mb, seed, gf, turfAt[1], 46, 8, res.Doors, p => { if (!Free(slice, p, 0.5) || gf.At(p).Track > 0.04 || DoorWay(p, 7.0, 0.9)) return false; foreach (var q in pools) if ((q.at - p).Len < q.radius + 0.4) return false; return true; });
+                foreach (var q in plots) { pools.Add((q.at, q.radius / 0.75)); res.KeepOut.Add(q); }
                 Meadow(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 0.8));
+                Bracken(mb, slice, seed, gf, turfAt[1], pools, p => DoorWay(p, 9.0, 1.2));
             }
             res.KeepOut.Add((olive, 1.1)); res.KeepOut.Add((stallAt, 2.4)); foreach (var q in boulders) res.KeepOut.Add((q, 0.45));
             Dream.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);
@@ -455,6 +459,28 @@ namespace Tekton
             }
         }
         static double Sm01(double x) { x = Clamp01(x); return x * x * (3 - 2 * x); }
+
+        /// Bracken in drifts off the worn track, in the lane's own width and beside it: thick and tall at the core of
+        /// each drift, low and sparse at its edge, the drifts gathered where the ground is damp or banked.
+        static void Bracken(MeshBuilder mb, Slice slice, ulong seed, GroundField gf, V2 about, List<(V2 at, double radius)> pools, Func<V2, bool> doorWay)
+        {
+            var r = Rng.For("bracken:" + slice.HomeId, seed, Purpose.Vegetation); var nz = new ValueNoise(seed ^ 0xB2AC); var part = mb.Of(Overgrowth.Herb); int drifts = 0;
+            for (int k = 0; k < 400 && drifts < 22; k++)
+            {
+                double rad = 4 + 40 * Math.Pow(r.Next(), 0.8), ang = r.Range(0, 6.2832), spread = r.Range(1.2, 3.2), tall = r.Range(0.55, 1.0); int n = 9 + r.Int(18); var c0 = about + new V2(Math.Cos(ang), Math.Sin(ang)) * rad;
+                if (nz.At(c0.X * 0.07, c0.Y * 0.07) < 0.52) continue;
+                var g0 = gf.At(c0); if (g0.Track > 0.02 || !Free(slice, c0, 0.8) || doorWay(c0)) continue;
+                drifts++;
+                for (int q = 0; q < n; q++)
+                {
+                    double gx = (r.Next() + r.Next() + r.Next() - 1.5) / 1.5, gy = (r.Next() + r.Next() + r.Next() - 1.5) / 1.5, sz = r.Range(0.75, 1.15), det = rad < 14 ? 1 : 0.5; var p = c0 + new V2(gx, gy * 0.7) * spread;
+                    var g = gf.At(p); if (g.Track > 0.05 || !Free(slice, p, 0.25) || doorWay(p)) continue;
+                    bool wet = false; foreach (var pl in pools) if ((pl.at - p).Len < pl.radius * 0.8) { wet = true; break; }
+                    if (wet) continue;
+                    Overgrowth.Fern(part, new V3(p.X, g.H - 0.02, p.Y), tall * sz * (1 - 0.45 * Math.Min(1, Math.Sqrt(gx * gx + gy * gy))), r, det, null);
+                }
+            }
+        }
 
         static void FarStreets(MeshBuilder mb, Plan plan, V2 c, double r0, double r1)
         {

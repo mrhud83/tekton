@@ -142,8 +142,10 @@ namespace Tekton
                 double sk = Sm((tw + 2.8 + wob * 2 - ax) / 3.4); if (sk > sink) sink = sk;
                 if (form != 0)
                 {   // a bank thrown up, or a ditch dug, along one side of the track, coming and going
-                    double off = x * lside - (tw + 1.5 + wob); double e = Math.Exp(-Sq(off / (form > 0 ? 0.8 : 0.55))) * (0.55 + 0.9 * nz.At(s * 0.17, k + 71));
-                    double fv = form > 0 ? 0.42 * e : -0.34 * e; if (Math.Abs(fv) > Math.Abs(edgeForm)) edgeForm = fv;
+                    // its line wanders and it comes and goes, so it is never a ruled trench or a graded mound
+                    double off = x * lside - (tw + 1.7 + wob + (nz.At(p.X * 0.16 + 51, p.Y * 0.16) - 0.5) * 2.6 + (nz.At(p.X * 0.6, p.Y * 0.6 + 77) - 0.5) * 0.8);
+                    double e = Math.Exp(-Sq(off / (form > 0 ? 1.1 : 0.85))) * Sm(nz.At(p.X * 0.11 + 5, p.Y * 0.11 + 15) * 2.6 - 0.7);
+                    double fv = form > 0 ? 0.3 * e : -0.26 * e; if (Math.Abs(fv) > Math.Abs(edgeForm)) edgeForm = fv;
                 }
                 if (tr > track) { track = tr; dh = tr * (-rut * depth + crown + hump); rutW = Math.Exp(-Sq((ax - g) / 0.3)) * along * tr; berm = b; }
             }
@@ -274,15 +276,15 @@ namespace Tekton
                 bool dup = false; foreach (var m in made) if ((m.Item1 - p0).Len < m.Item2 + 1.5) dup = true; if (dup) continue;
                 for (double depth = r.Range(0.07, 0.11); depth >= 0.03; depth -= 0.02)
                 {
-                    double level = h0 + depth; var ring = new V2[Rays]; bool ok = true; double far = 0;
+                    double level = h0 + depth; var ring = new V2[Rays]; bool ok = true; double far = 0, nearest = 1e9;
                     for (int a = 0; a < Rays && ok; a++)
                     {
                         var dir = new V2(Math.Cos(a * 2 * Math.PI / Rays), Math.Sin(a * 2 * Math.PI / Rays)); double t = 0.1;
                         while (t < 5.5 && Height(p0 + dir * t) < level + 0.012) t += 0.1;
                         if (t >= 5.5 || WallDist(p0 + dir * t) < 0.4) ok = false;
-                        far = Math.Max(far, t); ring[a] = p0 + dir * (t + 0.45);
+                        far = Math.Max(far, t); nearest = Math.Min(nearest, t); ring[a] = p0 + dir * (t + 0.45);
                     }
-                    if (!ok || far < 0.5) continue;
+                    if (!ok || far < 0.5 || far > nearest * 4.5) continue;      // a pool is round-ish: never a long sliver
                     int i0 = part.P.Count; var up = new V3(0, 1, 0);
                     part.P.Add(new V3(p0.X, level, p0.Y)); part.N.Add(up); part.UV.Add(p0); part.W.Add(new V3(0, 0, 0));
                     foreach (var q in ring) { part.P.Add(new V3(q.X, level, q.Y)); part.N.Add(up); part.UV.Add(q); part.W.Add(new V3(0, 0, 0)); }

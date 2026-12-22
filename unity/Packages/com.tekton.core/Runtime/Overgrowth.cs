@@ -643,7 +643,7 @@ namespace Tekton
 
         /// A fern: fronds arching out from a crown, each with paired leaflets that shorten toward the tip.
         /// Against a wall (`away` given) the fronds lean out from it.
-        static void Fern(Part part, V3 at, double size, Rng r, double detail, V2? away)
+        internal static void Fern(Part part, V3 at, double size, Rng r, double detail, V2? away)
         {
             int fronds = (int)((6 + r.Int(6)) * (detail < 1 ? 0.7 : 1)); double a0 = r.Range(0, 6.28); int nodes = detail < 1 ? 4 : 7;
             double shoot = r.Next();

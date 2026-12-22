@@ -136,7 +136,7 @@ namespace Tekton
 
             foreach (var kind in kinds)
             {
-                if (res.Count >= Most) break;
+                if (res.Count >= (slice.HomeId != null ? 2 : Most)) break;   // round a home: the old stone, and at most one quiet thing that is slightly wrong
                 if (kind == "miststone" && res.Exists(q => q.Kind == "miststone")) continue;
                 if (kind == "salt" || kind == "shadow")
                 {
@@ -292,7 +292,8 @@ namespace Tekton
                     double y = p.Y - g, n = vn.At3(p.X * 2.2, p.Y * 1.3, p.Z * 2.2);
                     double mistTop = 0.95 * big + (n - 0.5) * 0.7;   // an uneven line, like a tide mark
                     double light = Smooth(mistTop, mistTop - 0.75, y) * Smooth(-0.05, 0.12, y);
-                    return new V3(light, Smooth(mistTop + 0.25, mistTop - 0.3, y), Clamp01(y / h));
+                    // the great stone by the home is only a stone: old, dark, wet at the foot; nothing in it shines
+                    return new V3(big > 1 ? 0 : light, Smooth(mistTop + 0.25, mistTop - 0.3, y), Clamp01(y / h));
                 });
             Pebbles(mb, ground, at, 0.3, 1.1, 7 + r.Int(5), r);
             // two bedded stones at the foot, where it was once wedged upright
