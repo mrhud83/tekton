@@ -391,3 +391,9 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - One view first (owner: "very discouraged by the poor quality", "how can we really elevate the look, the mystique, the beauty"): the hut's doorway looking out at the mountain through mist, composed like a painting, from scans, light worked out ahead. Nothing is widened until the owner loves it. It must come from a kit and rules driven by the map ("procedural too so applies to anyone's neighborhood"), light bake included. The land is exaggerated: more hilly, rocky, dramatic.
 - A second look to try on the real hut: realism with a very subtle hand-drawn touch, painted into the surfaces, never laid over the screen.
 - The sky view (owner): the earlier project's overhead view was "sharp... a lot of detail and a sense of mystery". Take its method: open low over the roofs of home (some 60-120 m across), raking low sun with deep soft shadow, trees of real leaves, worn earth with litter and wheel ruts, smoke, haze in the light. Not its houses, tiles or timber: ours are thatch and stone. The patchwork of small fields goes.
+
+## The hut's surfaces, and two drawn versions (owner, 2026-12-22)
+- Owner on the live hut: stones looked afloat, surfaces smooth, the roof ugly, the pot pixelated; the new fire is better. Walls must be mostly stone, each stone pressed against its neighbours, with thin clay joints. Every surface carries scanned grain up close.
+- Check every direction (up, level, down, and close to the walls) at full size before showing the owner the hut.
+- Two drawn versions asked for as stills: the real room with a very subtle touch of paint and ink; and one that is nearly all line, with minimal paint and shade. Strokes follow the actual pieces (outline, facing, grain, light), never a filter over the picture.
+- Proposed, not yet decided: move the hut into Unity as the first finished piece once its look holds.

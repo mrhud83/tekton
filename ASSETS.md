@@ -74,6 +74,10 @@ Scanned nature (cached outside git in `$TEKTON_ASSET_CACHE/polyhaven/<id>/2k/`, 
 | `polyhaven/sparse_grass` (texture, 2k) | Poly Haven, https://polyhaven.com/a/sparse_grass | CC0 1.0 | Amal Kumar |
 | `polyhaven/rocky_trail` (texture, 2k) | Poly Haven, https://polyhaven.com/a/rocky_trail | CC0 1.0 | Amal Kumar |
 | `polyhaven/bark_willow` (texture, 2k) | Poly Haven, https://polyhaven.com/a/bark_willow | CC0 1.0 | Dario Barresi, Dimitrios Savva |
+| `polyhaven/rock_face_03` (texture, 1k/2k) | Poly Haven, https://polyhaven.com/a/rock_face_03 | CC0 1.0 | Dario Barresi, Rico Cilliers |
+| `polyhaven/wood_table_worn` (texture, 1k/2k) | Poly Haven, https://polyhaven.com/a/wood_table_worn | CC0 1.0 | Dimitrios Savva, Rico Cilliers |
+| `polyhaven/thatch_roof_angled` (texture, 1k/2k) | Poly Haven, https://polyhaven.com/a/thatch_roof_angled | CC0 1.0 | Rob Tuytel, Dimitrios Savva |
+| `polyhaven/hessian_230` (texture, 1k/2k) | Poly Haven, https://polyhaven.com/a/hessian_230 | CC0 1.0 | colormass, Rico Cilliers |
 | `tools/zoom/data/near/*.jpg` | twelve Poly Haven surfaces, evened, graded and made small by `tools/zoom/surfaces.py`: `white_stucco_02`, `rock_boulder_dry`, `reed_roof_03`, `weathered_planks`, `wood_trunk_wall`, `sparse_grass`, `leafy_grass`, `brown_mud_03`, `rocky_trail`, `forrest_ground_01`, `bark_willow`, `worn_mossy_plasterwall` (rows of their own here) | CC0 1.0 | their authors; changes ours |
 | `tools/zoom/data/names.js` | output of `tools/zoom/names.py samples/old-town`: street names and lines from the map, letters our own (`tools/chart/letters.py`) | ODbL 1.0 for names and lines (© OpenStreetMap contributors) | Tekton for the letters |
 | `tools/zoom/data/near.js`, `near.bin` | output of `Tekton.Cli near` and `tools/zoom/near.js` for `samples/old-town`: our own houses, ground and planting on mapped outlines and lanes | ODbL 1.0 for the derived outlines (© OpenStreetMap contributors); the rest original | Tekton |
