@@ -125,7 +125,7 @@ namespace Tekton
                 for (int side = -1; side <= 1; side += 2)
                 {
                     int sd = side;
-                    Wall(x, s => { var p = Geo.At(st.Line, s, out var d); return (p + d.Perp * (sd * off), d); }, len, $"{st.Id}|{side}", bank ? 0.85 : 0.6, st, bank ? sd : 0, 1.9);
+                    Wall(x, s => { var p = Geo.At(st.Line, s, out var d); return (p + d.Perp * (sd * off), d); }, len, $"{st.Id}|{side}", bank ? 0.85 : 0.6, st, bank ? sd : 0, 1.9, 6);
                 }
             }
             x.Phase(0.16);
@@ -146,7 +146,7 @@ namespace Tekton
         /// there. It wanders off its line, sags and rises, falls to a spill of stones in places, and
         /// stops with a taller jamb stone at every door way, joining street and standing thing.
         /// `mossSide` is the side the growth favours (0: either). `clear` is how far it keeps from a house wall.
-        static void Wall(Ctx x, Func<double, (V2 p, V2 dir)> path, double len, string id, double height, Street own, int mossSide, double clear)
+        static void Wall(Ctx x, Func<double, (V2 p, V2 dir)> path, double len, string id, double height, Street own, int mossSide, double clear, double minRun = 3.2)
         {
             var r = Rng.For("wall:" + id, x.Seed, Purpose.Structure); var rv = Rng.For("wall:" + id, x.Seed, Purpose.Vegetation);
             double key = Rng.Hash(id) % 4096 * 0.61; var c = x.Slice.Centre; const double ds = 0.42;
@@ -164,7 +164,7 @@ namespace Tekton
             for (int i = 0; i < S.Count;)
             {
                 int j = i; while (j < S.Count && solid[j] == solid[i]) j++;
-                if (solid[i] && S[j - 1].s - S[i].s < 3.2) for (int k = i; k < j; k++) solid[k] = false;
+                if (solid[i] && S[j - 1].s - S[i].s < minRun) for (int k = i; k < j; k++) solid[k] = false;
                 i = j;
             }
             for (int i = 0; i < S.Count; i++)
@@ -237,23 +237,23 @@ namespace Tekton
             for (int file = -1; file <= 1; file++)
                 for (double s = r.Range(0, 2); s < len;)
                 {
-                    double l = r.Range(1.0, 2.1) * (file == 0 ? 1.15 : 1), w = r.Range(0.85, 1.25);
-                    var p = Geo.At(st.Line, s + l / 2, out var d); s += l + r.Range(0.03, 0.16);
+                    double l = r.Range(0.9, 2.2) * (file == 0 ? 1.15 : 1), w = fileGap * r.Range(0.9, 1.06);
+                    var p = Geo.At(st.Line, s + l / 2, out var d); s += l * 0.97 + r.Range(0.0, 0.07);
                     if ((p - c).Len > x.Reach || x.Spent) continue;
                     // kept in stretches: best down the middle file, lost towards the edges
                     if (x.N.At(s * 0.055, key + file * 7.3) < 0.44 + 0.08 * Math.Abs(file)) continue;
-                    var q = p + d.Perp * (file * fileGap + (x.N.At(s * 0.09, key + 40 + file) - 0.5) * 0.5);
+                    var q = p + d.Perp * (file * fileGap + (x.N.At(s * 0.05, key + 40) - 0.5) * 0.7 + r.Range(-0.05, 0.05));
                     if (x.BuildingDist(q, 2) < 0.7) continue;
-                    Slab(x, q, (d + d.Perp * r.Range(-0.09, 0.09)).Norm, l, w, r, r.Range(0.004, 0.04));
+                    Slab(x, q, (d + d.Perp * r.Range(-0.05, 0.05)).Norm, l, w, r, r.Range(0.004, 0.035), 5.5);
                 }
             for (int side = -1; side <= 1; side += 2)
-                for (double s = r.Range(0, 2); s < len; s += r.Range(0.75, 1.5))
+                for (double s = r.Range(0, 2); s < len; s += r.Range(0.5, 1.0))
                 {
                     var p = Geo.At(st.Line, s, out var d); if ((p - c).Len > x.Reach || x.Spent) continue;
                     double lost = x.N.At(s * 0.07, key + 90 + side);
                     var q = p + d.Perp * (side * (hw - 0.35 + (x.N.At(s * 0.13, key + 60 + side) - 0.5) * 0.5));
                     bool clear = x.BuildingDist(q, 2) > 0.8 && !x.OnStreet(q, st, 0.5) && !x.DoorWay(q, 0.7) && !x.Kept(q, 0.4);
-                    if (clear && lost > 0.5) Props.Rock(x.Mb, x.On(q, 0.05), r.Range(0.2, 0.33), r, 7, 4, 0.3, r.Range(0.8, 1.35));
+                    if (clear && lost > 0.5) Props.Rock(x.Mb, x.On(q, 0.03), r.Range(0.2, 0.36), r, 7, 4, 0.35, r.Range(0.55, 0.95));
                     // the turf comes in from the edge where the kerb is gone
                     if (clear && lost < 0.42 && rv.Chance(0.7))
                     {
@@ -449,9 +449,9 @@ namespace Tekton
         /// A great worn flag set in the ground, as Props.Flag makes them but from the finished-ground
         /// function: a pinched, swelling outline, a top that follows the lie of the land with its own
         /// small tilt, a rim that goes under the dirt. Bare rock with dust towards the edge.
-        static void Slab(Ctx x, V2 at, V2 along, double len, double wid, Rng r, double rise)
+        static void Slab(Ctx x, V2 at, V2 along, double len, double wid, Rng r, double rise, double square = 2.6)
         {
-            var part = x.Mb.Of(Mat.Ground); var perp = along.Perp; int n = 14 + r.Int(5);
+            var part = x.Mb.Of(Mat.Ground); var perp = along.Perp; int n = (square > 3 ? 20 : 14) + r.Int(5);
             double h0 = x.G(at);
             double gx = (x.G(at + along * 0.3) - x.G(at - along * 0.3)) / 0.6 + r.Range(-0.018, 0.018), gy = (x.G(at + perp * 0.3) - x.G(at - perp * 0.3)) / 0.6 + r.Range(-0.018, 0.018);
             double q1 = r.Range(0, 6.28), q2 = r.Range(0, 6.28), a2 = r.Range(0.04, 0.12), a3 = r.Range(0.03, 0.09);
@@ -461,8 +461,8 @@ namespace Tekton
             for (int i = 0; i < n; i++)
             {
                 double a = 2 * Math.PI * (i + r.Range(-0.2, 0.2)) / n, ca = Math.Cos(a), sa = Math.Sin(a);
-                double box = Math.Pow(Math.Pow(Math.Abs(ca), 2.6) + Math.Pow(Math.Abs(sa), 2.6), -1 / 2.6);
-                double rad = box * (0.88 + a2 * Math.Sin(2 * a + q1) + a3 * Math.Sin(3 * a + q2) + r.Range(-0.025, 0.025));
+                double box = Math.Pow(Math.Pow(Math.Abs(ca), square) + Math.Pow(Math.Abs(sa), square), -1 / square), soft = 2.6 / square;
+                double rad = box * (1 - 0.12 * soft + soft * a2 * Math.Sin(2 * a + q1) + soft * a3 * Math.Sin(3 * a + q2) + r.Range(-0.02, 0.02));
                 for (int k = 0; k < 4; k++)
                 {
                     double u = ca * len / 2 * rad * fr[k], v = sa * wid / 2 * rad * fr[k]; var p = at + along * u + perp * v; double y; V3 w; V3 nn = Up;
