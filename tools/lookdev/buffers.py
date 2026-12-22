@@ -45,12 +45,17 @@ def normal_frame(scene, path):
     n = a[..., :3] / np.maximum(c, 1e-6) * 2 - 1; ln = np.linalg.norm(n, axis=-1, keepdims=True)
     return (n / np.maximum(ln, 1e-6) * (c > 0.02)).astype("float32")
 
+def material_names(scene):
+    return sorted({o.name.split(".")[0] for o in scene.objects if o.type == "MESH"})
+
+SOFT = ("leaf", "grass", "reed")   # materials the ink leaves alone (ink.INK["soft"] takes their ids)
+
 def id_frame(scene, path):
     """Material id of what each pixel sees, a small whole number (0 = nothing). Objects are one per material
-    in a slice (wall, timber, tile...), so the id is the place of the object's base name in the sorted names.
+    in a slice (wall, timber, tile...), so the id is 1 + the place of the object's base name in names(scene).
     One sample per pixel: ids must not be averaged."""
     import numpy as np
-    names = sorted({o.name.split(".")[0] for o in scene.objects if o.type == "MESH"})
+    names = material_names(scene)
     for o in scene.objects:
         if o.type == "MESH": o.pass_index = names.index(o.name.split(".")[0]) + 1
     def build(t):
@@ -69,7 +74,7 @@ if __name__ == "__main__":
     import bpy, grade, mist
     scene, frames, L = g["scene"], g["frames"], g["L"]
     for name, _, png in g["results"]:
-        stem = png[:-4]; co = bpy.data.objects[name]; scene.camera = co; cd = co.data
+        stem = png[:-4]; cd = bpy.data.cameras[name]; co = next(o for o in scene.objects if o.data == cd); scene.camera = co   # a mesh may share the name
         lin = np.array(grade.load_exr(stem + ".exr")); os.remove(stem + ".exr")
         pos, cover = g["position_frame"](stem + "-pos.exr")
         nrm, ident = normal_frame(scene, stem + "-nrm.exr"), id_frame(scene, stem + "-id.exr")
@@ -82,5 +87,6 @@ if __name__ == "__main__":
             lit = mist.apply(one, pos, cover, tuple(eye), r @ m.T, sun); air = mist.apply(one * 0, pos, cover, tuple(eye), r @ m.T, sun)
             T = (lit - air)[..., 1].astype("float32"); lin = lin * T[..., None] + air
         for k, v in (("lin", lin.astype("float32")), ("pos", pos), ("cover", cover), ("nrm", nrm), ("id", ident), ("T", T)): np.save(f"{stem}-{k}.npy", v)
-        json.dump({"eye": [float(x) for x in eye], "exposure": L["exposure"], "knee": L["knee"], "fov": math.degrees(cd.angle)}, open(stem + "-meta.json", "w"))
+        json.dump({"eye": [float(x) for x in eye], "exposure": L["exposure"], "knee": L["knee"], "fov": math.degrees(cd.angle), "names": material_names(scene),
+                   "soft": [material_names(scene).index(n) + 1 for n in SOFT if n in material_names(scene)]}, open(stem + "-meta.json", "w"))
         print("buffers", stem)

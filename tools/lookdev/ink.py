@@ -23,13 +23,16 @@ so the line is smooth), 2 noise reads. No loops, no blur. The two can be one pas
 import math
 
 INK = {
-    "dab_px": 5.5, "dab_aspect": 2.3, "dab_mix": (0.38, 0.72),     # length on screen, length/width, gather in light / in shade
-    "dab_load": 0.07, "grain": 0.05, "grain_size": 0.012,            # pigment per dab, grain depth, grain size in metres at 1 m
+    "dab_px": 7.0, "dab_aspect": 1.6, "dab_mix": (0.6, 0.92),     # length on screen, length/width, gather in light / in shade
+    "dab_load": 0.17, "dab_tint": 0.035, "dab_seam": (0.05, 0.10),
+    "dab_bend": 1.5, "dab_edge": (0.5, 0.2), "dab_keep": (0.3, 0.6),      # bend of the grid in dabs; width of a dab's soft edge in light / in shade
+    "grain": 0.05, "grain_size": 0.012,            # pigment per dab, grain depth, grain size in metres at 1 m
     "lift": (0.012, 0.009, 0.006),                                   # the darkest paint is never black
     "line": (0.16, 0.085, 0.045), "line_amount": 0.62, "line_px": 1.15,   # linear colour, opacity, mean half-width at 960 px wide
-    "swell": 0.55, "swell_size": 0.55, "wobble_px": 1.3, "wobble_size": 0.35,
+    "swell": 0.55, "swell_size": 0.7, "wobble_px": 1.2, "wobble_size": 1.1,
     "step": 0.045, "crease": 0.42, "material": 0.55,                 # how far a step must be (of distance), crease angle, weight of material edges
     "sun_break": (0.22, 0.75), "fade": 55.0, "mist_power": 2.2,      # luminance where lines start to break / are mostly gone, metres, power of the mist's transmittance
+    "soft": (),                                                      # ids of leaves, grass, reeds: no lines inside them, a faint outline only
     "hatch": 0.32, "hatch_shade": 0.035, "hatch_gap": 0.035, "hatch_far": 14.0,
 }
 
@@ -70,14 +73,16 @@ def lines(pos, nrm, ident, cover, eye, lum, T=None, K=INK, seed=3):
     for oy, ox in ((0, 1), (0, -1), (1, 0), (-1, 0)):
         y, x = cy + oy * r, cx + ox * r
         pn, nn, i_n, dn, hn = _take(pos, y, x), _take(nrm, y, x), _take(ident, y, x), _take(dist, y, x), _take(hit, y, x)
+        firm = ~np.isin(i_n, K["soft"])                                   # nothing is drawn against a leaf or a blade of grass
         # the neighbour lies behind this surface's own plane by more than `step` of the distance: a silhouette,
         # drawn on the near side only so the line is one line and sits on the thing itself
         behind = np.where(hn, -np.einsum("ijk,ijk->ij", nc, pn - pc), 1e4) / np.maximum(dc, 0.5)
-        sil = np.maximum(sil, _smooth(behind, K["step"] * 0.5, K["step"]) * (dn > dc))
+        sil = np.maximum(sil, _smooth(behind, K["step"] * 0.5, K["step"]) * (dn > dc) * firm)
         same = hn & (np.abs(dn - dc) < 0.03 * dc + 0.02)
         cre = np.maximum(cre, _smooth(1 - np.einsum("ijk,ijk->ij", nc, nn), K["crease"] * 0.6, K["crease"]) * same)
-        mat = np.maximum(mat, ((i_n != ic) & hn & (i_n < ic)).astype("float32"))
-    edge = np.maximum(np.maximum(sil, cre * 0.8), mat * K["material"]) * hc
+        mat = np.maximum(mat, ((i_n != ic) & hn & (i_n < ic) & firm).astype("float32"))
+    soft = np.isin(ic, K["soft"])
+    edge = np.where(soft, 0.0, np.maximum(np.maximum(sil, cre * 0.8), mat * K["material"])) * hc
     # broken where the light is strong: the bright side keeps only the heavy parts of the line
     sun = _smooth(lum, *K["sun_break"]); keep = _smooth(weight, 0.45 + 0.9 * sun, 0.75 + 0.9 * sun)
     edge *= (1 - 0.45 * sun) * np.maximum(keep, 0.0) * np.clip(weight, 0.5, 1.25)
@@ -96,9 +101,11 @@ def _dabs(rgb, pos, nrm, ident, hit, dist, pix, level, K, seed):
     gy, gx = np.gradient(pos, axis=(0, 1))                                # ddx, ddy of world position
     pu = np.take_along_axis(pos, iu[..., None], -1)[..., 0]; pv = np.take_along_axis(pos, iv[..., None], -1)[..., 0]
     P = pos.reshape(-1, 3) / size.reshape(-1, 1)
-    warp = (_noise(P * 0.9, seed + 40).reshape(h, w) - 0.5) * 0.9         # the rows bend
-    v = pv / W + warp; row = np.floor(v)
-    u = pu / L + _hash(row, level, seed) * 7.0 + (_noise(P * 0.6 + 3.3, seed + 41).reshape(h, w) - 0.5) * 0.7; col = np.floor(u)
+    # the grid is bent by noise about as large as a dab, so no dab has a straight side or a square corner
+    Q = P * np.array([1.0, 1.0, 1.0], "float32") * 1.15
+    v = pv / W + (_noise(Q, seed + 40).reshape(h, w) - 0.5) * K["dab_bend"] + (_noise(Q * 0.31 + 9.1, seed + 42).reshape(h, w) - 0.5) * 2.0; row = np.floor(v)
+    u = pu / L + _hash(row, level, seed) * 7.0 + (_noise(Q + 3.3, seed + 41).reshape(h, w) - 0.5) * K["dab_bend"]; col = np.floor(u)
+    fu, fv = u - col, v - row; rim = np.minimum(np.minimum(fu, 1 - fu), np.minimum(fv, 1 - fv)) * 2      # 0 at the dab's edge, 1 in its middle
     du, dv = (col + 0.5 - u) * L, (row + 0.5 - v) * W                      # to the dab's middle, metres in the plane
     # the same step on screen, from the position derivatives (2 x 2 solve)
     a11, a12 = np.take_along_axis(gx, iu[..., None], -1)[..., 0], np.take_along_axis(gy, iu[..., None], -1)[..., 0]
@@ -108,7 +115,7 @@ def _dabs(rgb, pos, nrm, ident, hit, dist, pix, level, K, seed):
     lim = K["dab_px"] * 1.6 * w / 960.0; m = np.sqrt(sx * sx + sy * sy); ok &= (m < lim * 3) & hit
     s = np.minimum(1, lim / np.maximum(m, 1e-6)); sx, sy = sx * s, sy * s
     c = _take(rgb, ys + sy, xs + sx); ok &= (_take(ident, ys + sy, xs + sx) == ident) & (np.abs(_take(dist, ys + sy, xs + sx) - dist) < 0.06 * dist + 0.05)
-    return np.where(ok[..., None], c, rgb), np.where(hit, _hash(col, row, seed + level.astype(np.int64) * 0 + 9), 0.5), ok
+    return np.where(ok[..., None], c, rgb), np.where(hit, _hash(col, row, seed + 9), 0.5), rim
 
 def apply(rgb, pos, nrm, ident, cover, eye, fov, T=None, strength=1.0, K=INK, seed=3, parts=("paint", "ink")):
     """rgb (h,w,3) linear, after mist; pos, nrm (h,w,3) world, z up; ident (h,w) whole numbers; cover (h,w);
@@ -121,14 +128,25 @@ def apply(rgb, pos, nrm, ident, cover, eye, fov, T=None, strength=1.0, K=INK, se
     lum = rgb @ np.array([0.2126, 0.7152, 0.0722], "float32")
     out = rgb.astype("float32")
     pix = dist * (2 * math.tan(math.radians(fov) / 2) / h)                # metres one pixel covers
+    facing = np.abs(np.einsum("ijk,ijk->ij", nrm, (pos - eye) / np.maximum(dist, 1e-3)[..., None]))
+    pix = pix / np.sqrt(np.clip(facing, 0.12, 1))                          # larger dabs on ground seen at a slant, so they do not shrink to threads
     if "paint" in parts:
         lv = np.log2(np.maximum(pix * K["dab_px"] * (w / 960.0), 1e-4) / 0.01); l0 = np.floor(lv); f = _smooth(lv - l0, 0.3, 0.7)
         c0, g0, k0 = _dabs(out, pos, nrm, ident, hit, dist, pix, l0, K, seed); c1, g1, k1 = _dabs(out, pos, nrm, ident, hit, dist, pix, l0 + 1, K, seed)
-        dab = c0 + (c1 - c0) * f[..., None]; load = g0 + (g1 - g0) * f
+        dab = c0 + (c1 - c0) * f[..., None]; load = g0 + (g1 - g0) * f; rim = k0 + (k1 - k0) * f
         shade = 1 - _smooth(lum, 0.04, 0.45)                              # soft in light, firmer in shade
         k = (K["dab_mix"][0] + (K["dab_mix"][1] - K["dab_mix"][0]) * shade) * strength * hit
+        edge = _smooth(rim, 0.0, K["dab_edge"][0] + (K["dab_edge"][1] - K["dab_edge"][0]) * shade)       # a dab's edge: soft in light, firmer in shade
+        air = np.clip(T, 0, 1) if T is not None else 1.0                  # in mist the paint goes soft with the air
+        ld = dab @ np.array([0.2126, 0.7152, 0.0722], "float32")
+        keep = 1 - _smooth(np.abs(ld - lum) / (np.maximum(ld, lum) + 0.02), *K["dab_keep"])                # a dab never carries colour across a strong edge
+        k = k * edge * air * keep
         out = out + (dab - out) * k[..., None]
-        out = out * (1 + K["dab_load"] * strength * (load - 0.5) * 2 * hit)[..., None]
+        amt = strength * hit * air
+        out = out * (1 + K["dab_load"] * (load - 0.5) * 2 * edge * amt)[..., None]
+        tint = (((load * 7.31) % 1.0) - 0.5) * 2 * K["dab_tint"] * edge * amt                               # some dabs a little warmer, some cooler
+        out = out * (1 + tint[..., None] * np.array([1.0, 0.15, -1.0], "float32"))
+        out = out * (1 - (K["dab_seam"][0] + (K["dab_seam"][1] - K["dab_seam"][0]) * shade) * (1 - _smooth(rim, 0.0, 0.3)) * amt)[..., None]   # pigment gathers where dabs meet
         # grain: pigment settles in the surface's small hollows; stronger in the darks, anchored at two sizes
         gs = K["grain_size"] * (2.0 ** np.floor(np.log2(np.maximum(dist, 0.5)))).reshape(-1, 1)
         gf = (np.log2(np.maximum(dist, 0.5)) % 1.0)
