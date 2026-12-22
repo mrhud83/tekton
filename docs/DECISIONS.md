@@ -78,3 +78,14 @@ there"; "you are learning magic".
 - **You are learning magic**: our reading is that the player is a newcomer who slowly learns magic, so
   the quiet signs are things to notice and come to understand. The magic is our own design. The look
   comes first; no play systems are built yet.
+
+## A humble village, shared with other learners (owner, 2026-12-22)
+
+The owner: "you are in a humble greek-inspired village. fellow players are also experimenting with
+magic for better or for worse".
+
+- Home is a humble village. Palaces and temples are rare landmarks, kept to the map's biggest buildings.
+- Other players share the world and their magic can go well or badly. Our reading: its results can
+  leave marks on the place, so the look should allow for places touched by magic, good and bad.
+- Open: how other players appear. The standing rule is no animated people. The owner decides later
+  between visible figures and only the traces their magic leaves.
