@@ -258,9 +258,9 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 
 "Different houses should have different needs in your neighborhood. Medicine, lessons, food, tools, etc"
 
-- Each house has a calling: what it gives and what it is short of (`Callings.cs`, 19 callings). The needs
-  form a web, so one errand leads to the next door. The nearest doors always hold medicine, lessons,
-  food and tools.
+- "Not every neighbor": most houses are simply homes. A few have a calling: what they give and what they are
+  short of (`Callings.cs`, 19 callings). The needs form a web, so one errand leads to another. The nearest
+  few always hold medicine, lessons, food and tools.
 - No markers over doors. The calling shows in what stands about the house.
 - The player's own house has no calling yet: finding it is theirs.
 - "You will meet and learn and be challenged by these different sources, and practice in your

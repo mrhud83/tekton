@@ -1,12 +1,13 @@
-// What each house in the neighbourhood is for: what its people make or know, and what they go short of.
+// What some houses in the neighbourhood are for: what their people make or know, and what they go short of.
+// Most houses are simply homes, as in any village: a called house never has another within Between metres.
 //
-// The houses form a web. A healer needs honey and clean cloth, the beekeeper needs jars, the potter needs
+// The called houses form a web. A healer needs honey and clean cloth, the beekeeper needs jars, the potter needs
 // firewood, so an errand to one door leads to the next. Nothing here is a menu or a marker: a calling shows
 // in what stands about the house (Signs), and that is how a player finds the healer's door.
 //
-// The choice comes from map data and ids alone. Houses are taken outward from the player's own, and each gets
-// the calling that is most missing round it, so the nearest dozen doors already hold most of village life
-// and two healers never live side by side.
+// The choice comes from map data and ids alone. Houses are taken outward from the player's own, and each one
+// chosen gets the calling that is most missing round it, medicine, lessons, food and tools first, so the nearest
+// few callings hold what matters most and no two healers live near each other.
 using System;
 using System.Collections.Generic;
 
@@ -51,7 +52,12 @@ namespace Tekton
             C("trader", "news", 210, new[] { "cloth", "jars", "honey" }, new[] { "shutter that folds down as a counter", "balance scale", "handcart" }, (a, alone) => a > 90 ? 1.2 : 0.9),
         };
 
-        /// Every house's calling and what it is short of now, by building id. The player's own house has none: that is theirs to find.
+        /// The least distance between two called houses, metres.
+        public const double Between = 30;
+        static readonly HashSet<string> First = new HashSet<string> { "medicine", "lessons", "bread", "tools", "fish", "grain" };
+
+        /// The houses that have a calling, and what each is short of now, by building id. A house not listed is just a home.
+        /// The player's own has none: that is theirs to find.
         public static Dictionary<string, Neighbour> For(World world, string homeId = null)
         {
             var houses = new List<(Building b, V2 at, double area, double d)>(); V2 centre = new V2(0, 0);
@@ -62,11 +68,12 @@ namespace Tekton
             var res = new Dictionary<string, Neighbour>();
             foreach (var h in houses)
             {
+                if (h.d < 12) continue; bool close = false; foreach (var list in stands) foreach (var q in list) if ((q - h.at).Len < Between) close = true; if (close) continue;
                 var r = Rng.For(h.b.Id, 0, "calling"); int pick = 0; double best = -1;
                 for (int k = 0; k < All.Length; k++)
                 {
                     double near = 400; foreach (var q in stands[k]) near = Math.Min(near, (q - h.at).Len);
-                    double s = Math.Min(near / All[k].Apart, 3) * All[k].Fit(h.area, h.b.Row == null) * (0.85 + 0.3 * r.Range(0, 1)); if (s > best) { best = s; pick = k; }
+                    double s = Math.Min(near / All[k].Apart, 3) * All[k].Fit(h.area, h.b.Row == null) * (0.85 + 0.3 * r.Range(0, 1)) * (stands[k].Count == 0 && First.Contains(All[k].Gives) ? 2 : 1); if (s > best) { best = s; pick = k; }
                 }
                 stands[pick].Add(h.at); var c = All[pick];
                 // short of one or two of the things they always need, never all of them at once

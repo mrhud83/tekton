@@ -182,7 +182,7 @@ namespace Tekton
             }
             // few trees, and those together: of the trees the map has, only the ones in a copse stand
             var groves = new ValueNoise(Rng.For("copses", seed, Purpose.Vegetation).NextU());
-            bool copse(V2 p) => groves.At(p.X / 38, p.Y / 38) > 0.66 && Rng.For(FormattableString.Invariant($"copse:{p.X:0.0},{p.Y:0.0}"), seed, Purpose.Vegetation).Chance(0.55);
+            bool copse(V2 p) => groves.At(p.X / 38, p.Y / 38) > 0.70 && (slice.HomeId == null || (p - slice.HomeFront).Len > 26) && Rng.For(FormattableString.Invariant($"copse:{p.X:0.0},{p.Y:0.0}"), seed, Purpose.Vegetation).Chance(0.4);
             foreach (var tr in slice.Trees)
             {
                 if (mb.Standing != null && !copse(tr.At)) continue;
@@ -195,7 +195,7 @@ namespace Tekton
                 var near = new HashSet<Tree>(slice.Trees);
                 foreach (var tr in plan.World.Trees)
                 {
-                    if (near.Contains(tr) || (tr.At - slice.Centre).Len > 700 || !copse(tr.At)) continue;
+                    if (near.Contains(tr) || (tr.At - slice.Centre).Len > 260 || !copse(tr.At)) continue;
                     bool bad = false; foreach (var b in plan.World.Buildings) { if ((b.Ring[0] - tr.At).Len > 60) continue; if (Geo.Inside(b.Ring, tr.At)) { bad = true; break; } for (int i = 0; i < b.Ring.Count && !bad; i++) bad = Geo.SegDist(tr.At, b.Ring[i], b.Ring[(i + 1) % b.Ring.Count], out _) < 1.2; if (bad) break; }
                     if (!bad) mb.Stand(tr.Kind == 0 ? "wood" : "field", new V3(tr.At.X, gf.Height(tr.At), tr.At.Y), tr.Size);
                 }
@@ -206,7 +206,8 @@ namespace Tekton
             double os = 0; for (int i = 0; i < oseg; i++) os += (st.Line[i + 1] - st.Line[i]).Len; os += ot * (st.Line[oseg + 1] - st.Line[oseg]).Len;
             var stallAt = OnLine(os + 5.5, -sideSign * olat);
             for (int t = 0; t < 8 && !Free(slice, stallAt, 2.0); t++) stallAt = stallAt + slice.Dir.Perp * (-sideSign * 0.6);
-            Props.Stall(mb, stallAt, slice.Dir.Perp * sideSign, gf.Height, Rng.For("stall:" + st.Id, seed, Purpose.Props));
+            if (slice.HomeId == null || (stallAt - slice.HomeFront).Len > 25)   // never between the eye and the home
+                Props.Stall(mb, stallAt, slice.Dir.Perp * sideSign, gf.Height, Rng.For("stall:" + st.Id, seed, Purpose.Props));
             Underfoot(mb, slice, seed, gf);
             // real turf where the eye stands close: by the home door, and at the head of the hero lane
             var turfAt = new List<V2> { OnLine(slice.S0 + 4, 0) };

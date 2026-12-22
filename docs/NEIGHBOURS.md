@@ -7,11 +7,14 @@ The owner: "Different houses should have different needs in your neighborhood. M
 etc." and "You will meet and learn and be challenged by these different sources, and practice in your
 neighborhood".
 
+**Not every neighbour** (owner): most houses are simply homes. A called house stands at least 30 m from the next,
+so you come upon them; the nearest few always cover medicine, lessons, food and tools.
+
 ## The shape of it
 
 1. **Meet.** You find a neighbour by what stands about their house, never by a marker. The door is ajar, a
    lamp is lit, work has just been laid down. (Nobody is shown yet: how people appear is an open question.)
-2. **Help.** Each house is short of something real. Bringing it is the first lesson: you learn who makes what,
+2. **Help.** Each called house is short of something real. Bringing it is the first lesson: you learn who makes what,
    and the way between the doors.
 3. **Learn.** In return you are shown one small thing their work knows about the world. No spell is handed
    over. A baker knows heat; a fisher knows the moment before the wind turns.
