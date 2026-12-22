@@ -22,18 +22,17 @@ static class ZoomBake
         var land = new Landscape(plan, slice, seed, 70, side); Directory.CreateDirectory(dir);
         land.WriteShore(Path.Combine(dir, "shore.json"));
         var ring = land.ShoreOutline(200); double x0 = ring.Min(p => p.X), x1 = ring.Max(p => p.X), y0 = ring.Min(p => p.Y), y1 = ring.Max(p => p.Y);
-        var mid = new V2(Math.Round((x0 + x1) / 2), Math.Round((y0 + y1) / 2)); double half = Math.Ceiling(Math.Max(x1 - x0, y1 - y0) / 2 / 1000 + 2.5) * 1000;
         var mb = new MeshBuilder(); land.Build(mb); var part = mb.Of("land"); var c = slice.Centre;
+        // the widest square holds the island and every isle that stands above the sea, with open water round them
+        foreach (var q in part.P) if (q.Y > land.Sea + 1) { x0 = Math.Min(x0, q.X); x1 = Math.Max(x1, q.X); y0 = Math.Min(y0, q.Z); y1 = Math.Max(y1, q.Z); }
+        var mid = new V2(Math.Round((x0 + x1) / 2), Math.Round((y0 + y1) / 2)); double half = Math.Ceiling((Math.Max(x1 - x0, y1 - y0) / 2 + 1500) / 500) * 500; int across = Math.Max(1280, (int)Math.Ceiling(2 * half / 22 / 64) * 64);
         var grids = new List<string>();
-        foreach (var (name, at, h, n) in new[] { ("island", mid, half, 1280), ("coast", new V2(Math.Round(c.X), Math.Round(c.Y)), 3000.0, 1024), ("village", new V2(Math.Round(c.X), Math.Round(c.Y)), 500.0, 512) })
+        foreach (var (name, at, h, n) in new[] { ("island", mid, half, across), ("coast", new V2(Math.Round(c.X), Math.Round(c.Y)), 3000.0, 1024), ("village", new V2(Math.Round(c.X), Math.Round(c.Y)), 500.0, 512) })
         {
             var g = new double[n * n]; double step = 2 * h / (n - 1);
             Parallel.For(0, n, j => { for (int i = 0; i < n; i++) g[j * n + i] = land.HeightAt(new V2(at.X - h + i * step, at.Y + h - j * step)) - land.Sea; });   // row 0 is the north edge
-            Isles(part, land, g, n, at, h, step);
-            // rows as differences from the point to the west, low bytes then high bytes: it packs to a third of the size
-            var raw = new byte[n * n * 2];
-            for (int j = 0; j < n; j++) { int prev = 0; for (int i = 0; i < n; i++) { int v = Math.Max(0, Math.Min(65535, (int)Math.Round((Math.Max(g[j * n + i], -60) + Lift) / Unit))), d = (v - prev) & 0xffff; prev = v; raw[j * n + i] = (byte)d; raw[n * n + j * n + i] = (byte)(d >> 8); } }
-            using (var f = File.Create(Path.Combine(dir, name + ".land.gz"))) using (var z = new GZipStream(f, CompressionLevel.Optimal)) z.Write(raw);
+            if (name == "island") Write(g, n, Path.Combine(dir, "bare.land.gz"));      // the land alone: an isle hard against the coast must not become part of its shore
+            Isles(part, land, g, n, at, h, step); Write(g, n, Path.Combine(dir, name + ".land.gz"));
             grids.Add(string.Format(CultureInfo.InvariantCulture, "\"{0}\":{{\"x\":{1},\"y\":{2},\"half\":{3},\"n\":{4}}}", name, at.X, at.Y, h, n)); Console.WriteLine($"{name}: {n} x {n}, {step:0.0} m, highest {g.Max():0} m");
         }
         string P(V2 p) => string.Format(CultureInfo.InvariantCulture, "[{0:0.#},{1:0.#}]", p.X, p.Y);
@@ -48,6 +47,14 @@ static class ZoomBake
             + ",\"buildings\":[" + string.Join(",", world.Buildings.Select(b => string.Format(CultureInfo.InvariantCulture, "[{0:0.#},{1}]", b.Height, L(b.Ring)))) + "]"
             + ",\"lanes\":[" + string.Join(",", world.Streets.Select(s => string.Format(CultureInfo.InvariantCulture, "[{0:0.#},{1}]", s.Width, L(s.Line)))) + "]}\n");
         return 0;
+    }
+
+    /// Rows as differences from the point to the west, low bytes then high bytes: it packs to a third of the size.
+    static void Write(double[] g, int n, string file)
+    {
+        var raw = new byte[n * n * 2];
+        for (int j = 0; j < n; j++) { int prev = 0; for (int i = 0; i < n; i++) { int v = Math.Max(0, Math.Min(65535, (int)Math.Round((Math.Max(g[j * n + i], -60) + Lift) / Unit))), d = (v - prev) & 0xffff; prev = v; raw[j * n + i] = (byte)d; raw[n * n + j * n + i] = (byte)(d >> 8); } }
+        using (var f = File.Create(file)) using (var z = new GZipStream(f, CompressionLevel.Optimal)) z.Write(raw);
     }
 
     /// The isles are meshes, not part of HeightAt: their tops are laid into the grid where the land is under water.

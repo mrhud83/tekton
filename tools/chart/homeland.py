@@ -22,8 +22,8 @@ def blur(a, r):
     return a
 
 
-def grid(folder, name, meta):
-    g = meta['grids'][name]; n = g['n']
+def grid(folder, name, meta, like=None):
+    g = meta['grids'][like or name]; n = g['n']
     raw = np.frombuffer(gzip.open(os.path.join(folder, name + '.land.gz')).read(), np.uint8).reshape(2, n, n).astype(np.uint16)
     return np.cumsum(raw[0] + (raw[1] << 8), 1, dtype=np.uint16).astype(np.float64) * meta['unit'] - meta['lift'], g
 
@@ -48,14 +48,18 @@ class HomeLand:
         self.meta = json.load(open(os.path.join(folder, 'place.json'))); self.h, g = grid(folder, 'island', self.meta)
         self.n = g['n']; self.step = 2 * g['half'] / (self.n - 1); self.x0 = g['x'] - g['half']; self.y1 = g['y'] + g['half']
         self.rng = seeded; self.strokes = []
-        cs = [c for c in contours(np.clip(self.h, -20, 20).astype(np.float32), 0.0) if np.allclose(c[0], c[-1])]
-        rings = [self.plan(c.astype(np.float64)) for c in cs]; big = sorted(range(len(rings)), key=lambda i: -abs(area(rings[i])))
-        self.main = rings[big[0]]; self.isles = [rings[i] for i in big[1:] if abs(area(rings[i])) > 9000]
+        bare = grid(folder, 'bare', self.meta, 'island')[0]                                  # the land without its isles: the pen follows the land's own shore
+        rings = lambda a: [self.plan(c.astype(np.float64)) for c in contours(np.clip(a, -20, 20).astype(np.float32), 0.0) if np.allclose(c[0], c[-1])]
+        own = sorted(rings(bare), key=lambda q: -abs(area(q))); self.main = own[0]; self.skerries = [q for q in own[1:] if abs(area(q)) > 900 and not self.within(q[0])]      # bits of the land itself that stand off its coast
+        self.isles = sorted([q for q in rings(np.where(bare > 0, -bare, self.h)) if 9000 < abs(area(q)) < 0.3 * abs(area(self.main))] + self.skerries, key=lambda q: -abs(area(q)))      # each isle for itself, even one hard against the coast
         lo, hi = self.main.min(0), self.main.max(0); self.mid = (lo + hi) / 2; self.r = float(np.hypot(*(self.main - self.mid).T).max())
         self.soft = blur(self.h, 1.3); self.broad = blur(self.h, 3.2); self.vast = blur(self.h, 6.0); self.form = blur(self.h, 17.0)
         self.grads = {k: np.gradient(v, self.step) for k, v in (('soft', self.soft), ('broad', self.broad), ('vast', self.vast), ('form', self.form))}     # d/drow points south
         land = np.maximum(self.vast, 0); j, i = np.unravel_index(land.argmax(), land.shape); self.summit = self.plan(np.array([[i, j]], float))[0]
         self.home = np.array(self.meta['follow']['stand'], float)
+
+    def within(self, p):
+        x, y = self.main.T; x2, y2 = np.roll(x, -1), np.roll(y, -1); m = (y > p[1]) != (y2 > p[1]); return bool(np.count_nonzero(m & (p[0] < (x2 - x) * (p[1] - y) / (y2 - y + 1e-12) + x)) % 2)
 
     def plan(self, c): return np.stack([self.x0 + c[:, 0] * self.step, self.y1 - c[:, 1] * self.step], 1)
 
@@ -86,7 +90,7 @@ class HomeLand:
 
     # ---------- what is drawn ----------
     def draw(self):
-        self.shores(); self.crests(); self.slopes(); self.hills(); self.cliffs(); self.streams(); self.growth(); self.village(); self.steam()
+        self.shores(); self.skylines(); self.crests(); self.slopes(); self.hills(); self.cliffs(); self.streams(); self.growth(); self.village(); self.steam()
         return self.strokes
 
     def from_home(self, p):
@@ -102,6 +106,26 @@ class HomeLand:
         for q in self.isles:
             size = np.hypot(*(q.max(0) - q.min(0))); q = smooth(q[:-1], 0.8, True); q = np.roll(q, r.randint(len(q)), 0); q = np.vstack([q, q[:3]]); b = 0.12 + 0.5 * far(q)
             self.put(q, 1.0 + min(1.0, size / 2500), (b, b + 0.1), 0.0 if size > 700 else 2.2, taper=(0.08, 0.1), wob=5, step=30)
+
+    def great(self): return [q for q in self.isles if np.hypot(*(q.max(0) - q.min(0))) > 1500]
+    def on_great(self, pts):
+        o = np.zeros(len(pts), bool)
+        for q in self.great(): o |= ((pts > q.min(0)) & (pts < q.max(0))).all(1)
+        return o
+
+    def skylines(self):
+        """The great isles as they stand: the farthest line of ground you would see from where the sheet is drawn, taken
+        column by column off the true heights, so a range, a crater and a tableland each make their own outline."""
+        r = self.rng; far = lambda q: np.hypot(*(q.mean(0) - self.home)) / 16000; T = self.step * 1.4
+        top_ = float(self.vast.max()); cone = self.summit + np.array([(-3600., -3000.), (3600., 3000.)])      # and the mountain over the village the same way
+        for q in [cone] + self.great():
+            lo, hi = q.min(0), q.max(0); xs = np.arange(lo[0] + T, hi[0] - T, T); ys = np.arange(lo[1], hi[1], T); X, Y = np.meshgrid(xs, ys); H = self.at(self.soft, X, Y); up = np.where(H > 3, Y + SHEAR * LIFT * H, -1e9); j = up.argmax(0); top = up.max(0); h = H[j, np.arange(len(xs))]
+            y = ys[j]; good = (top > -1e8) & (h > (0.26 * top_ if q is cone else 0.10 * H.max())); b = 0.16 + 0.5 * far(q); tall = min(1, H.max() / 900); i = 0
+            while i < len(xs) - 3:
+                k = i
+                while k + 1 < len(xs) and good[k] and good[k + 1] and abs(top[k + 1] - top[k]) < 420: k += 1
+                if k - i > 3: p = np.column_stack([xs[i:k + 1], smooth(y[i:k + 1, None], 0.7)[:, 0]]); self.put(p, 1.25 + 0.6 * tall, (b, b + 0.12), taper=(0.12, 0.10), wob=6, step=40, h=smooth(h[i:k + 1, None], 0.6)[:, 0])
+                i = k + 1
 
     def crests(self):
         """Ridges are the streams of the island turned upside down: walk uphill, and lines gather on the crests."""
@@ -141,7 +165,7 @@ class HomeLand:
             dark = np.clip((0.60 - lit) * 2.6, 0, 1) * np.clip(steep / 0.20, 0, 1); ok = (dark > 0.10 + 0.32 * r.rand(tries)) & (self.at(self.h, *pts.T) > 12)
             # an illustrator shades the big forms and leaves the rest bare: small slopes are drawn only on the dark side of a large rise
             fy, fx = self.at(self.grads['form'][0], *pts.T), self.at(self.grads['form'][1], *pts.T); big = np.clip(((fx * -l[0] + fy * l[1]) - 0.012) / 0.045, 0, 1); big = np.maximum(big, np.clip((np.hypot(fx, fy) - 0.13) / 0.1, 0, 1)); dark = dark * big; ok &= dark > 0.16 + 0.25 * r.rand(tries)
-            if lod == 0: ok &= (np.minimum(np.hypot(*(pts - self.summit).T), np.hypot(*(pts - self.isles[0].mean(0)).T) * 2) < 5200) & (self.at(self.vast, *pts.T) > 150)      # on the great sheet only the mountain is shaded; the hills are little pictures
+            if lod == 0: ok &= (np.hypot(*(pts - self.summit).T) < 5200) & (self.at(self.vast, *pts.T) > 150) | self.on_great(pts) & (self.at(self.soft, *pts.T) > 60)      # on the great sheet only the mountain is shaded; the hills are little pictures
             for (x, y), dk in zip(pts[ok], dark[ok]):
                 sid += 1; line = []; L = reach * (0.45 + 0.75 * r.rand()) * (0.6 + 0.6 * dk); ds = 38.0; g = gap * (1.45 - 0.7 * dk); m = max(1, int(round(g / cell / 2)))
                 for _ in range(int(L / ds) + 1):

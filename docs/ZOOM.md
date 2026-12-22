@@ -26,7 +26,7 @@ back, `?stats` shows numbers, `?z=0.8` opens part way. It is Old Town, seed 1.
 |---|---|---|
 | 5 m to 10 km | 0 to 0.76 | living island; the view turns to north by 7 km |
 | 10 to 50 km | 0.76 to 0.92 | the change |
-| 50 to 116 km | 0.92 to 1 | the chart; on a tall screen it fills the height, so drag to see the rest |
+| 50 to 118 km | 0.92 to 1 | the chart; on a tall screen it fills the height, so drag to see the rest |
 
 ## Rebuild
 
@@ -35,24 +35,43 @@ back, `?stats` shows numbers, `?z=0.8` opens part way. It is Old Town, seed 1.
     node tools/zoom/table.js            # the browser's maths, for ZoomTests
     node tools/zoom/shoot.js out 0 0.3 0.52 0.68 0.77 0.795 0.83 1      # add --time to time frames
 
+## The village in its land (`village.js`)
+
+Buildings and lanes are the map's: none moved, none added. The rest is grown round them when the page opens: lanes worn
+unevenly inside their mapped width and fading to turf, a bare step at each door, kitchen beds where there is room, scrub and trees in
+bunches, roofs of many ages; then small uneven fields that thin outward, broken hedges and walls, tracks by the easiest
+ground to the shore, the hills and the mountain, and the mountain's own river led past the houses to the sea.
+
+## Past the edge of the chart
+
+![adrift](zoom/adrift.jpg)
+
+Dragged past its edge the sheet frays, the ink stops and there is only mist. Two things for the interface, which writes the words:
+
+| | game (`Zoom.cs`) | prototype |
+|---|---|---|
+| How far adrift, 0 to 1 | `Adrift(view)` for a drag, `Adrift(place)` for a voyage | `TEKTON_ZOOM.adrift` |
+| Look over home | `Homeward(z, pan, t)`, t from 0 to 1 over `HomewardSeconds` (9) | `TEKTON_ZOOM.lookOverHome()` |
+
+It is 0 until the middle of the view is 60 sheet px from the edge, and 1 at 360 px past it. The way back draws home in under the eye, then sinks to
+620 m across, looking down on the player's house and village. A touch stops it. `Drag` and `PanTo` move the chart; for "less motion" go straight to t = 1.
+
 ## Checked (2026-12-22)
 
-- `ZoomTests`, 11 passed. The generator's own shore (200 points) and the line the pen follows stay within 4.6 px on a
-  1179 px wide screen; a shore stroke is about 9 px there. The gap is the 22 m grid the chart's shore is traced on. The
-  pen then wanders a pixel or two more, which the test does not count. Moving the chart 150 m makes the test fail, as it should.
+- `ZoomTests`, 16 passed. The generator's own shore and the lines the pen follows stay within 6 px on a 1179 px wide screen;
+  a shore stroke is about 9 px there. The shore is traced on the land without its isles, and a skerry that stands off the coast is a ring of its own.
 - 600 even steps from end to end at 260 x 390: no step changed the picture over 1.35 times as much as its neighbours.
-  A last change to wall tops and ground grain came after that run.
-- Scrolling all the way out and back in the live page returned to the start.
+- In the live page a drag east reached 1, and looking over home came to rest at 620 m across.
+- No isle of the real terrain overlaps an invented one on the chart.
 
 ## Cost
 
-Only a 4-core Intel Xeon at 2.3 GHz with **no graphics card** was available. In software, 780 x 1170 takes 0.7 to 3.0 s a
-frame and 390 x 585 takes 0.3 to 1.7 s. That says nothing about a phone except which part is dearest: the change, where
+Only a 4-core Intel Xeon at 2.3 GHz with **no graphics card** was available. In software, 390 x 585 takes 0.3 to 1.5 s a frame. That says nothing about a phone except which part is dearest: the change, where
 each pixel works out both the living and the drawn picture.
 
-A frame has 0.45 to 0.8 million triangles, of which ink is about 0.19 million. For the phone: bake the ground colours to
+A frame has 0.45 to 1.3 million triangles, most of them roofs and trees near the village; ink is about 0.19 million. For the phone: bake the ground colours to
 textures (the prototype makes them from noise in every pixel), drop the chart's strokes until they are wanted, and
-use fewer ground triangles. Data is 3 MB. The target is 60 frames a second, not yet measured.
+use fewer ground triangles. Data is 3 MB. Growing the village takes some seconds here when the page opens; the game should bake it. The target is 60 frames a second, not yet measured.
 
 ## Unproven
 
@@ -63,6 +82,4 @@ use fewer ground triangles. Data is 3 MB. The target is 60 frames a second, not 
 
 ## Seen on the way
 
-- From about 1 km up, the mapped square shows: a flat, straight-sided plateau with streaked slopes at its rim. That is the
-  terrain's blend at the map's edge, and it needs softening there.
-- A real street grid reads as a grid from above. Trees, yards and mixed roofs must break it up.
+- The street grid still reads as a grid from above 500 m: buildings may not move, so only planting and wear soften it.

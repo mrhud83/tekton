@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import homeland, letters, names
+import homeland, letters, names, relief
 
 W, H, G = 2400, 1560, 2            # chart size in px; field grid step
 SS = 2                             # ink supersampling for the PNG
@@ -114,6 +114,7 @@ class Chart:
         self.places = places       # destinations from places.json, or None to invent them all
         self.placed = []           # every named place as drawn, in the shape places.json takes
         self.items = []            # ('poly', pts, ink, alpha) in drawing order; ink 'paper' erases
+        self.solid = []            # the outlines of the mountains, which nothing at sea may be drawn over
         self.boxes = []            # label boxes already taken
         self.log = {}
 
@@ -224,7 +225,7 @@ class Chart:
         """How much of a box lies on land or on the first water lines."""
         gh, gw = self.shore.shape
         j0, j1 = int(max(0, box[0] / G)), int(min(gw, box[2] / G + 1)); i0, i1 = int(max(0, box[1] / G)), int(min(gh, box[3] / G + 1))
-        return float((self.shore[i0:i1, j0:j1] > 0.06).mean() + 5 * (self.height[i0:i1, j0:j1] > 0).mean()) if i1 > i0 and j1 > j0 else 1.0
+        return float((self.shore[i0:i1, j0:j1] > 0.06).mean() + 5 * (self.height[i0:i1, j0:j1] > 0).mean() + 6 * self.rock[i0 * G:i1 * G:G, j0 * G:j1 * G:G].mean()) if i1 > i0 and j1 > j0 else 1.0
 
     def around(self, isl, tw, th):
         """Places a name could sit beside an island: under it first, then the sides, then above, then further off."""
@@ -263,9 +264,10 @@ class Chart:
     def outside(self, p, pad=2):
         """Split a line into the runs that lie clear of every lettered name."""
         p = np.asarray(p, np.float32)
-        if not self.boxes or len(p) < 2: return [p]
-        B = np.array(self.boxes, np.float32)
+        if len(p) < 2: return [p]
+        B = np.array(self.boxes or [(-9, -9, -9, -9)], np.float32)
         ins = ((p[:, None, 0] > B[None, :, 0] - pad) & (p[:, None, 0] < B[None, :, 2] + pad) & (p[:, None, 1] > B[None, :, 1] - pad) & (p[:, None, 1] < B[None, :, 3] + pad)).any(1)
+        ins |= self.rock[np.clip(p[:, 1].astype(int), 0, H - 1), np.clip(p[:, 0].astype(int), 0, W - 1)]
         runs = []; i = 0
         while i < len(p):
             if ins[i]: i += 1; continue
@@ -451,6 +453,20 @@ class Chart:
         self.shore = blur((self.height > 0).astype(np.float32), 4.0)      # falls from 0.5 at the shore to nothing about 20 px out
         self.gx, self.gy = gx, gy
 
+    def land_at(self, x, y): return samp(self.height, x, y)
+    def dry_at(self, x, y): return 12 < x < W - 12 and 12 < y < H - 12 and self.fade_at(x, y) > 0.4
+
+    def nearest_land(self, x, y):
+        c = [s for s in self.islands if s['closed'] and s['area'] > 60 and not s.get('true')]
+        s = min(c, key=lambda s: 0 if self.inside(s['p'], x, y) else np.hypot(*(s['p'] - (x, y)).T).min()); return s if self.inside(s['p'], x, y) or np.hypot(*(s['p'] - (x, y)).T).min() < 30 else None
+
+    def set_solid(self):
+        """Where the mountains stand, once they are all drawn."""
+        im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im)
+        for q in self.solid: d.polygon([(float(a), float(b)) for a, b in q], fill=255)
+        self.rock = np.asarray(im.filter(ImageFilter.MaxFilter(5))) > 0
+    def on_rock(self, x, y): return bool(self.rock[min(H - 1, max(0, int(y))), min(W - 1, max(0, int(x)))])
+
     def region_at(self, x, y):
         return min(self.regions, key=lambda r: math.hypot(r['x'] - x, r['y'] - y) / (r['r'] + 150))
 
@@ -523,31 +539,6 @@ class Chart:
                         self.pen([s, e], 1.3, 'sepia', 0.9, taper=(0, 0.8), wob=0.2, rng=rng, step=1.5)
                 i += run + rng.randint(4, 30)
 
-    def peak(self, x, y, s, rng, jag=0.0, shade=True):
-        """One mountain, inked by hand: a lit left flank, a broken right flank and shading strokes."""
-        ax, ay = x + rng.randn() * s * 0.08, y - s * (1.0 + 0.3 * rng.rand())
-        lx, rx = x - s * (0.55 + 0.25 * rng.rand()), x + s * (0.6 + 0.3 * rng.rand())
-        sag = s * (0.12 + 0.1 * rng.rand())
-        left = [(lx, y), (lx + (ax - lx) * 0.5 + rng.randn() * s * 0.05, y + (ay - y) * 0.5 + sag), (ax, ay)]
-        k = 4 + rng.randint(0, 3)
-        right = [(ax, ay)]
-        for i in range(1, k + 1):
-            t = i / k
-            right.append((ax + (rx - ax) * t + rng.randn() * s * (0.05 + jag), ay + (y - ay) * t ** (0.8) + rng.randn() * s * (0.03 + jag * 0.6)))
-        self.erase(left + right[1:] + [(rx, y + 1), (lx, y + 1)])
-        self.pen(chaikin(np.array(left, np.float32), 2), 1.5, taper=(0.5, 0.05), wob=0.3, rng=rng)
-        self.pen(right, 1.9, taper=(0.05, 0.35), wob=0.3, rng=rng)
-        if shade:
-            n = int(2 + s / 4.2)
-            for i in range(n):
-                t = (i + 0.6) / (n + 0.6)
-                sx, sy = ax + (rx - ax) * t * 0.92, ay + (y - ay) * t ** 0.8
-                L = s * (0.22 + 0.3 * t) * (0.7 + 0.5 * rng.rand())
-                self.pen([(sx, sy + 1), (sx - L * 0.55, sy + L)], 1.1, a=0.85, taper=(0.05, 0.7), wob=0.2, rng=rng, step=1.5)
-            if s > 10:                                           # a spur down the lit side
-                self.pen([(ax - s * 0.05, ay + s * 0.25), (ax - s * 0.22, ay + s * 0.55), (ax - s * 0.2, ay + s * 0.85)], 0.9, a=0.7, taper=(0.3, 0.6), rng=rng)
-        return ax, ay
-
     def tree(self, x, y, s, rng):
         """A wind-bent tree: the trunk leans and the crown streams downwind."""
         lean = WIND + rng.randn() * 0.12
@@ -559,15 +550,6 @@ class Chart:
         self.erase(c)
         self.pen(chaikin(np.array(c[:5], np.float32), 2), 1.25, taper=(0.2, 0.5), wob=0.15, rng=rng, step=1.5)
         if rng.rand() < 0.6: self.pen([(tx + s * 0.1, ty), (tx + s * 0.6, ty - s * 0.08)], 0.8, a=0.7, taper=(0.3, 0.6), wob=0.1, rng=rng, step=1.5)
-
-    def hill(self, x, y, s, rng):
-        """A foothill: one low rounded stroke and a touch of shade."""
-        pts = [(x - s, y), (x - s * 0.55, y - s * 0.5), (x + rng.randn() * s * 0.1, y - s * (0.7 + 0.2 * rng.rand())), (x + s * 0.6, y - s * 0.45), (x + s * 1.05, y + 0.5)]
-        pts = [(a + rng.randn() * s * 0.06, b + rng.randn() * s * 0.05) for a, b in pts]
-        self.erase(pts)
-        self.pen(chaikin(np.array(pts, np.float32), 2), 1.2, taper=(0.35, 0.3), wob=0.2, rng=rng, step=1.5)
-        for i in range(1 + (rng.rand() < 0.5)):
-            self.pen([(x + s * (0.3 + 0.25 * i), y - s * (0.5 - 0.12 * i)), (x + s * (0.12 + 0.25 * i), y - s * 0.08)], 0.9, a=0.8, taper=(0.05, 0.7), wob=0.15, rng=rng, step=1.5)
 
     def inside(self, poly, x, y):
         px, py = poly[:-1, 0], poly[:-1, 1]; qx, qy = poly[1:, 0], poly[1:, 1]
@@ -739,86 +721,43 @@ class Chart:
         def stand(x, y, s):                                      # a peak's foot must be on land, clear of the shore
             return samp(self.height, x - s * 0.6, y) > 0.015 and samp(self.height, x + s * 0.65, y) > 0.015 and samp(self.height, x, y + 2) > 0.015
 
-        near = sorted((s for s in self.islands if s['closed'] and 700 < s['area'] < 14000 and s is not self.perch_isle and self.home_r * 1.1 < math.hypot(s['c'][0] - self.home[0], s['c'][1] - self.home[1]) < 520),
-                      key=lambda s: math.hypot(s['c'][0] - self.home[0], s['c'][1] - self.home[1]))
-        arc = [s for s in near if abs(((math.atan2(s['c'][1] - self.home[1], s['c'][0] - self.home[0]) - (near and math.atan2(near[0]['c'][1] - self.home[1], near[0]['c'][0] - self.home[0]) or 0)) + math.pi / 2) % math.pi - math.pi / 2) < 0.75][:4]
-        self.log['sisters'] = [[int(s['c'][0]), int(s['c'][1])] for s in arc]
-        for s in arc: s['cone'] = True                           # the home island's sisters: one line of old fire through it
+        hills = relief.Relief(self); story = {}
+        for g in (self.places or {}).get('places', []):          # what the place's own line says, for the land it stands on
+            if g.get('relief'):
+                isl = self.nearest_land(g['x'] * W, g['y'] * H)
+                if isl is not None and id(isl) not in story: story[id(isl)] = g
+        dealt = {}; count = [0, 0, 0]; around = []
         for isl in self.islands:
             if isl['area'] < 130 or isl.get('true') or isl is self.perch_isle or math.hypot(isl['c'][0] - self.home[0], isl['c'][1] - self.home[1]) < self.home_r * 0.8: continue
             p = isl['p']; c = isl['c']; reg = self.region_at(*c)['kind']; hmin = hmins[reg]
             x0, y0 = np.maximum(p.min(0), 8); x1, y1 = np.minimum(p.max(0), (W - 8, H - 8))
             if x1 - x0 < 6 or y1 - y0 < 6: continue
-            step = max(4.0, (x1 - x0) / 46, (y1 - y0) / 46)
-            xs = np.arange(x0, x1, step); ys = np.arange(y0, y1, step)
-            hh = self.height[np.ix_(np.clip((ys / G).astype(int), 0, gh - 1), np.clip((xs / G).astype(int), 0, gw - 1))]
-            order = np.argsort(-self.broad[np.ix_(np.clip((ys / G).astype(int), 0, gh - 1), np.clip((xs / G).astype(int), 0, gw - 1))], axis=None)      # ranges rise from the body of the land
-            q = p - c; ev, evec = np.linalg.eigh(np.cov(q.T)); ax = evec[:, 1]
+            step = max(3.0, (x1 - x0) / 46, (y1 - y0) / 46); xs = np.arange(x0, x1, step); ys = np.arange(y0, y1, step); at = lambda a: a[np.ix_(np.clip((ys / G).astype(int), 0, gh - 1), np.clip((xs / G).astype(int), 0, gw - 1))]
             span = float((x1 - x0) * (y1 - y0)); wide = not isl['closed'] and span > 20000
-            big = max(isl['area'], span * 0.6) if wide else isl['area']; rad = max(isl['r'], 170) if wide else isl['r']      # a land running off the sheet is larger than what shows
-            nr = 1 if big < 9000 else 1 + rng.randint(0, 2) if big < 25000 else 2 + rng.randint(0, 2) if big < 70000 else 3 + rng.randint(0, 2)
-            reach = int(np.clip(rad * (0.45 + 0.5 * rng.rand()) / 8, 1, 60))      # a range crosses part of an island, never all of it
-            if reg in ('woods', 'home', 'shoals', 'edge') and rng.rand() < 0.55: nr -= 1
-            if big < 900 and rng.rand() > {'cinder': 0.8, 'high': 0.6}.get(reg, 0.3): nr = 0
-            spines = []; taken = []
-            if isl.get('cone'):
-                nr = 0; vs = float(np.clip(rad * 0.42, 9, 19))
-                for flat in order[:600]:
-                    i, j = divmod(int(flat), hh.shape[1]); tx, ty = float(xs[j]), float(ys[i])
-                    if ok(tx, ty) and self.inside(p, tx, ty) and stand(tx, ty + vs * 0.5, vs * 1.1): cand.append((ty + vs * 0.5, 'v', tx, vs, reg)); taken.append((tx, ty)); break
-            for flat in order[:3000]:
-                if len(spines) >= nr: break
-                i, j = divmod(int(flat), hh.shape[1]); tx, ty, th = float(xs[j]), float(ys[i]), float(hh[i, j])
-                if th < hmin * 0.75: continue
-                if not ok(tx, ty) or (isl['closed'] and not self.inside(p, tx, ty)): continue
-                if any(math.hypot(tx - a, ty - b) < 60 for a, b in taken): continue
-
-                def walk(x, y, d):
-                    out = []
-                    for _ in range(reach):
-                        best = None; a0 = math.atan2(d[1], d[0])
-                        for da in (0, -0.35, 0.35, -0.75, 0.75):
-                            nx, ny = x + math.cos(a0 + da) * 8, y + math.sin(a0 + da) * 8
-                            h = samp(self.height, nx, ny) - abs(da) * 0.025 + rng.randn() * 0.006
-                            if best is None or h > best[0]: best = (h, nx, ny, a0 + da)
-                        h, x, y, a1 = best
-                        if h < hmin * 0.5 or not ok(x, y) or any(math.hypot(x - a, y - b) < 30 for a, b in taken): break
-                        d = (math.cos(a1), math.sin(a1)); out.append((x, y, h))
-                    return out
-                sp = walk(tx, ty, -ax)[::-1] + [(tx, ty, th)] + walk(tx, ty, ax)
-                spines.append(sp); taken += [(a, b) for a, b, _ in sp]
-            n0 = len(cand)
+            big = max(isl['area'], span * 0.6) if wide else isl['area']      # a land running off the sheet is larger than what shows
+            order = [(float(xs[j]), float(ys[i])) for i, j in (divmod(int(q), len(xs)) for q in np.argsort(-at(self.broad), axis=None)[:900])]
+            order = [q for q in order if (ok(*q) or id(isl) in story) and samp(self.height, *q) > 0.03 and (not isl['closed'] or self.inside(p, *q))]
+            own = seeded(self.seed, 'relief %d %d' % (c[0], c[1])); g = story.get(id(isl))
+            if g: kind = g['relief']; tall = g.get('height', 0.4); isl['tarn'] = g.get('tarn', False)
+            else:
+                size = 0 if big < 1500 else 1 if big < 22000 else 2; near = [k for (a, b), k in around if math.hypot(a - c[0], b - c[1]) < 330]
+                w = np.array([relief.ODDS[k][size] / (1 + 1.6 * dealt.get(k, 0)) ** 0.7 * (0.12 if k in near else 1) for k in relief.ODDS]); kind = list(relief.ODDS)[int(np.searchsorted(np.cumsum(w / w.sum()), own.rand()))]
+                tall = float(np.clip(own.rand() ** 2.4 * (0.55 + 0.3 * size) + 0.05, 0.05, 0.9))      # many low, some middling, a rare giant
+            if wide and not g: kind, tall = ('range', 0.55 + 0.35 * own.rand()) if not dealt.get('great') else (kind, tall); dealt['great'] = 1      # the greatest land carries a backbone
+            dealt[kind] = dealt.get(kind, 0) + 1; around.append((tuple(c), kind)); taken = []; spines = []; n0 = len(cand)
+            if order:
+                parts, taken = hills.plan(isl, kind, tall, order, own)
+                last = kind
+                for _k in range(min(9, int(big / 6500)) if kind != 'none' else 0):      # a great land has more than one kind of country, and bare ground between
+                    apart = 62 + 40 * own.rand(); far = [q for q in order if all(math.hypot(q[0] - a, (q[1] - b) * 1.25) > apart for a, b in taken)]
+                    if not far: break
+                    k2 = [k for k in ('domes', 'range', 'downs', 'cuesta', 'table', 'twins', 'downs', 'domes') if k != last][own.randint(6)]; last = k2; i = own.randint(0, max(1, len(far) // 3))
+                    more, t2 = hills.plan({**isl, 'area': 1500.0 + 3500 * own.rand(), 'closed': True, 'r': 40 + 40 * own.rand()}, k2, 0.05 + 0.5 * own.rand() ** 1.5, far[i:] + far[:i], own); parts += more; taken = taken + (t2 or [far[i]])
+                cand += [(y, 'M', 0, f, reg) for y, f in parts]
+            count[0 if tall < 0.3 else 1 if tall < 0.7 else 2] += 1
+            if taken and kind not in ('none', 'pans', 'spires', 'downs', 'bowl'): spines = [[(a, b, 0) for a, b in taken]]
             for sp in spines:
                 S = np.array(sp, np.float32); n = len(S)
-                seg = np.hypot(*(S[1:, :2] - S[:-1, :2]).T) if n > 1 else np.zeros(0); cum = np.concatenate([[0], np.cumsum(seg)]); L = float(cum[-1])
-                tops = [rng.rand() * L for _ in range(1 + (L > 90) + (L > 220))]          # the few tall peaks of the range
-                pos = 0.0; last_s = 10
-                while pos <= L + 0.1:
-                    x = float(np.interp(pos, cum, S[:, 0])) if n > 1 else S[0, 0]; y = float(np.interp(pos, cum, S[:, 1])) if n > 1 else S[0, 1]
-                    h = float(np.interp(pos, cum, S[:, 2])) if n > 1 else S[0, 2]
-                    k = min(n - 1, int(np.searchsorted(cum, pos))); t = S[min(k + 1, n - 1), :2] - S[max(k - 1, 0), :2]; tl = np.hypot(*t) + 1e-6; t = t / tl
-                    nearest_top = min(abs(pos - tp) for tp in tops)
-                    s = (8.5 + 36 * max(0.0, h - hmin)) * (1 + 0.75 * math.exp(-(nearest_top / 16.0) ** 2)) * (0.8 + 0.4 * rng.rand())
-                    s = float(np.clip(s, 7, max(8.5, min(28, rad * 0.42)))) * (1.12 if reg == 'cinder' else 1)
-                    px_, py_ = x + rng.randn() * 2.2, y + s * 0.5 + rng.randn() * 1.5
-                    for _try in range(4):
-                        if stand(px_, py_, s): cand.append((py_, 'm', px_, s, reg)); last_s = s; break
-                        s *= 0.72; py_ -= s * 0.12
-                        if s < 6.2: break
-                    if rng.rand() < 0.6:                                              # a foothill to one side
-                        sd = 1 if rng.rand() < 0.5 else -1; dist = s * (0.9 + 0.9 * rng.rand())
-                        fx, fy = x - t[1] * sd * dist + rng.randn() * 3, y + t[0] * sd * dist + s * 0.5 + abs(rng.randn()) * 4
-                        fs = 4.2 + 2.8 * rng.rand()
-                        if samp(self.height, fx, fy) > 0.035 and stand(fx, fy, fs) and ok(fx, fy): cand.append((fy, 'f', fx, fs, reg))
-                    pos += max(7.0, s * (0.7 + 0.45 * rng.rand())) + (14 + 18 * rng.rand() if rng.rand() < 0.13 else 0)      # now and then a pass
-                    if L == 0: break
-                for _ in range(0 if n < 5 else rng.randint(0, 2)):                    # spurs running off the spine
-                    k = rng.randint(1, n - 1); t = S[min(k + 1, n - 1), :2] - S[k - 1, :2]; a = math.atan2(t[1], t[0]) + (1 if rng.rand() < 0.5 else -1) * (1.0 + 0.5 * rng.rand())
-                    x, y = S[k, 0], S[k, 1]; s = last_s * 0.72
-                    for _i in range(2 + rng.randint(0, 3)):
-                        x += math.cos(a) * s * 0.8; y += math.sin(a) * s * 0.8; a += rng.randn() * 0.2
-                        if samp(self.height, x, y) < 0.05 or not ok(x, y) or not stand(x, y + s * 0.5, s): break
-                        cand.append((y + s * 0.5, 'm' if s > 7.5 else 'f', x, max(4.5, s), reg)); s *= 0.76
                 for _w in range((big > 1800 and rng.rand() < 0.75) + (big > 9000) + (big > 30000 and rng.rand() < 0.6)):      # rivers, from the heights to the sea
                     best = None
                     for _try in range(7):
@@ -836,14 +775,6 @@ class Chart:
                             if samp(self.height, x, y) <= 0.004: hit = True; break
                         if hit and len(pts) >= 14 and ok(*pts[len(pts) // 2]) and (best is None or len(pts) > len(best)) and all(np.hypot(*(np.array(pts[-1]) - r[-1])) > 30 for r in rivers): best = pts
                     if best: rivers.append(np.array(best, np.float32))
-            if not any(c[1] in 'mv' for c in cand[n0:]) and big > 500 and rng.rand() < 0.8:                         # no range: a few low downs on the highest ground
-                for flat in order[:200]:
-                    i, j = divmod(int(flat), hh.shape[1]); tx, ty = float(xs[j]), float(ys[i])
-                    if not ok(tx, ty) or (isl['closed'] and not self.inside(p, tx, ty)) or samp(self.height, tx, ty) < 0.06: continue
-                    for _ in range(3 + rng.randint(0, 3 + (big > 4000) * 3)):
-                        fx, fy = tx + rng.randn() * min(30, rad * 0.4), ty + rng.randn() * min(14, rad * 0.22); fs = 5.5 + 4.5 * rng.rand()
-                        if samp(self.height, fx, fy) > 0.04 and stand(fx, fy, fs) and ok(fx, fy): cand.append((fy, 'f', fx, fs, reg))
-                    taken.append((tx, ty)); break
             # woods: one or two stands on low ground, bunched, never spread evenly
             nw = {'woods': 1 + rng.randint(0, 3), 'home': rng.randint(0, 2), 'mainland': 1 + rng.randint(0, 2), 'high': rng.randint(0, 2), 'mist': rng.randint(0, 2), 'edge': rng.randint(0, 2)}.get(reg, 0)
             if big < 900: nw = 1 if rng.rand() < {'woods': 0.55, 'home': 0.3}.get(reg, 0.12) else 0
@@ -870,12 +801,10 @@ class Chart:
                 if samp(self.height, x, y) > 0.06 and ok(x, y) and all(math.hypot(x - a, y - b) > 14 for a, b in taken): cand.append((y, 'g', x, 3, reg))
         for r in rivers:
             self.pen(r, 1.8, 'sepia', 0.95, taper=(0.6, 0.0), wob=0.25, rng=rng, step=2.0, pool=0)
-        self.log['rivers'] = len(rivers); self.log['peaks'] = sum(1 for c in cand if c[1] == 'm')
+        self.log['rivers'] = len(rivers); self.log['peaks'] = sum(1 for c in cand if c[1] == 'M'); dealt.pop('great', None); self.log['relief'] = dealt; self.log['low, middling, giant'] = count
         cand.sort(key=lambda c: c[0])
         for y, k, x, s, reg in cand:
-            if k == 'm': self.peak(x, y, s, rng, jag=0.07 if reg == 'cinder' else 0.0)
-            elif k == 'v': self.cone(x, y, s, rng)
-            elif k == 'f': self.hill(x, y, s, rng)
+            if k == 'M': s()
             elif k == 't': self.tree(x, y, s, rng)
             elif k == 'h':
                 L = 5 + rng.rand() * 5
@@ -890,7 +819,7 @@ class Chart:
         for _ in range(9000):
             x, y = rng.rand() * W, rng.rand() * H
             h = samp(self.shore, x, y)
-            if not (0.02 < h < 0.3) or samp(self.height, x, y) > 0 or not self.free((x - 3, y - 3, x + 3, y + 3), 0): continue
+            if not (0.02 < h < 0.3) or samp(self.height, x, y) > 0 or self.on_rock(x, y) or not self.free((x - 3, y - 3, x + 3, y + 3), 0): continue
             reg = self.region_at(x, y)['kind']
             if samp(rn, x, y) < {'shoals': 0.45, 'cinder': 0.56, 'edge': 0.55}.get(reg, 0.66): continue
             if rng.rand() < 0.3:
@@ -941,7 +870,7 @@ class Chart:
         wn = fbm(rng, self.height.shape, 90, 3)
         for _ in range(5200):
             x, y = rng.rand() * W, rng.rand() * H
-            if samp(self.shore, x, y) > 0.001 or samp(wn, x, y) < 0.53 or rng.rand() < 0.4: continue
+            if samp(self.shore, x, y) > 0.001 or self.on_rock(x, y) or samp(wn, x, y) < 0.53 or rng.rand() < 0.4: continue
             if any(o[0] < x < o[2] and o[1] < y < o[3] for o in self.boxes): continue
             L = 5 + rng.rand() * 7
             self.pen([(x, y), (x + L * 0.3, y - 1.6), (x + L * 0.6, y + 0.3), (x + L, y - 1.0)], 0.95, 'blue', 0.6, taper=(0.4, 0.5), wob=0.25, rng=rng, step=1.5)
@@ -1322,7 +1251,7 @@ class Chart:
 
     def generate(self):
         self.rng = seeded(self.seed, 'misc')
-        self.build_field(); self.coasts(); self.cliffs(); self.uplands(); self.home_land(); self.features()
+        self.build_field(); self.coasts(); self.cliffs(); self.uplands(); self.home_land(); self.set_solid(); self.features()
         self.land or self.home_ring(); self.wind_mark(self.wind_at[0], self.wind_at[1], seeded(self.seed, 'wind'))
         self.lettering()                       # names take the clear water first; everything after goes round them
         self.wonders(); self.navigator(); self.waterlines(); self.sea_marks(); self.scale_bar()

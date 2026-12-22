@@ -4,13 +4,13 @@ window.SHADERS = (() => {
 precision highp float; precision highp int; precision highp sampler2D;
 uniform mat4 uView; uniform vec3 uEye; uniform vec4 uPlace;      // flat, shear * lift, drawn, told
 uniform vec4 uSheet;                                             // home px x, y; metres per px; Sref: screen px (of 1000) per sheet px
-uniform vec2 uMid; uniform float uAcross, uTime, uSettle;
+uniform vec2 uMid; uniform float uAcross, uTime, uSettle, uLost, uFray;
 vec3 place(vec2 p, float h) { return vec3(p.x, h * (1. - uPlace.x), p.y + uPlace.y * h * uPlace.x); }
 vec2 toSheet(vec2 p) { return uSheet.xy + vec2(p.x - uMid.x, uMid.y - p.y) / uSheet.z; }
 `;
   // three nested squares of ground, eased into one another
   const levels = `
-uniform vec3 uL0, uL1, uL2;      // centre and half size
+uniform vec3 uL0, uL1, uL2, uL3;      // centre and half size
 float in1(vec2 p) { vec2 d = abs(p - uL1.xy) / uL1.z; return 1. - smoothstep(.86, .98, max(d.x, d.y)); }
 float in2(vec2 p) { vec2 d = abs(p - uL2.xy) / uL2.z; return 1. - smoothstep(.80, .98, max(d.x, d.y)); }
 vec2 uvOf(vec3 L, vec2 p) { return vec2(p.x - L.x, L.y - p.y) / L.z * .5 + .5; }
@@ -22,7 +22,7 @@ float tap(sampler2D t, vec2 uv) { ivec2 n = textureSize(t, 0); vec2 g = clamp(uv
 float height(vec2 p) { float h = tap(uH0, uvOf(uL0, p)), a = in1(p), b = in2(p); if (a > 0.) h = mix(h, tap(uH1, uvOf(uL1, p)), a); if (b > 0.) h = mix(h, tap(uH2, uvOf(uL2, p)), b); return h; }
 `;
   const skin = `
-uniform sampler2D uN0, uN1, uN2, uNoise, uFar, uMask, uPaper, uInk;
+uniform sampler2D uN0, uN1, uN2, uNoise, uFar, uMask, uLand, uWet, uPaper, uInk;
 uniform vec2 uPx; uniform vec4 uHole;
 const vec3 SUN = normalize(vec3(-.62, .60, .50));
 vec4 N(vec2 p) { return texture(uNoise, p); }
@@ -38,12 +38,6 @@ Land land(vec2 p) {
   if (w1 > 0.) a = mix(a, texture(uN1, uvOf(uL1, p)), w1); if (w2 > 0.) { vec4 b = texture(uN2, uvOf(uL2, p)); b.a = mix(a.a, b.a, .3); a = mix(a, b, w2); }
   Land l; vec2 g = a.xy * 2. - 1.; l.n = vec3(g.x, sqrt(max(.02, 1. - dot(g, g))), g.y); l.shore = (a.z - .502) * 40.; l.sun = a.a; return l;
 }
-// irregular plots: distance to the nearest edge, and which plot
-vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
-vec2 plots(vec2 p) { vec2 i = floor(p), f = p - i; float a = 9., b = 9., id = 0.;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), o = hash2(i + g); float d = length(g + o * .9 - f); if (d < a) { b = a; a = d; id = o.x; } else if (d < b) b = d; }
-  return vec2(b - a, id); }
-
 vec3 groundColour(vec2 p, float h, Land l, out float rough) {
   float steep = 1. - l.n.y, big = fb(p / 5200.), mid = fb(p / 940. + 3.1), sm = fb(p / 170. + 7.7), near = smoothstep(2600., 500., uAcross);
   float t = mid * .6 + sm * .4;
@@ -52,26 +46,33 @@ vec3 groundColour(vec2 p, float h, Land l, out float rough) {
   c = mix(c, vec3(.105, .080, .050), smoothstep(150., 520., h + (big - .5) * 500. + (sm - .5) * 160.));  // heath on the high ground
   c = mix(c, vec3(.080, .066, .058), smoothstep(560., 860., h + (mid - .5) * 420.));                     // ash and clinker
   c = mix(c, vec3(.125, .068, .046), smoothstep(.55, .72, big) * smoothstep(420., 800., h) * .6);
-  float rock = smoothstep(.13, .30, steep + (sm - .5) * .16);
+  float rock = smoothstep(.13, .30, steep + (sm - .5) * .16) * (1. - .85 * smoothstep(1500., 900., length(p - uL2.xy)) * smoothstep(70., 30., h) * smoothstep(3., 9., h));
   c = mix(c, mix(vec3(.050, .046, .044), vec3(.115, .100, .088), sm * sm * 1.6), rock);
   // woods lie in drifts in the folds
   float w = smoothstep(.56, .66, fb(p / 1500. + 11.) * .62 + mid * .38) * smoothstep(420., 220., h) * smoothstep(8., 26., h) * (1. - rock); c = mix(c, vec3(.022, .042, .014) * (.6 + 1. * fine(p / 90.)), w * .9);
-  // worked land on gentle ground, thickest round the village
-  float d = length(p - uL2.xy + (vec2(big, mid) - .5) * 900.); float worked = smoothstep(2300., 700., d) * smoothstep(.055, .025, steep) * (1. - w) * smoothstep(2., 6., h) * (1. - in2(p));
-  if (worked > .01 && uAcross < 26000.) {
-    vec2 q = p / 78. + (vec2(soft(p / 1900.), soft(p / 1900. + 5.)) - .5) * 9.; vec2 v = plots(q * vec2(1., .72)); float show = smoothstep(26000., 9000., uAcross);
-    vec3 crop = mix(mix(vec3(.070, .095, .031), vec3(.155, .132, .058), smoothstep(.3, .7, v.y)), vec3(.082, .062, .040), smoothstep(.78, .84, v.y));
-    c = mix(c, crop * (.82 + .36 * sm), worked * .72 * show); c = mix(c, vec3(.034, .042, .021), worked * show * smoothstep(.10, .02, v.x + (sm - .5) * .07) * smoothstep(.30, .55, mid * .5 + sm * .5) * .75);
+  // small fields round the village, grown from the lie of the land (village.js); then its tracks, its water and the shade of its trees
+  vec2 cu = uvOf(uL3, p), cd = abs(cu - .5); float show = smoothstep(30000., 9000., uAcross), trod = 0.;
+  if (max(cd.x, cd.y) < .499 && show > 0.) {
+    vec4 f = texture(uLand, cu), wt = texture(uWet, cu); float g = f.y;
+    vec3 crop = g < .5 ? mix(vec3(.066, .090, .030), vec3(.110, .118, .046), g * 2.) : mix(vec3(.142, .122, .054), vec3(.094, .070, .045), smoothstep(.60, .86, g)); crop *= .80 + .34 * sm + .10 * fine(p / 7.); crop *= 1. + (fract(g * 7.) - .5) * .10;
+    c = mix(c, crop, f.x * .78 * show * (.72 + .28 * mid)); 
+    vec3 wall = mix(vec3(.030, .040, .018), vec3(.100, .094, .082), smoothstep(.52, .60, fb(p / 260. + 5.))); c = mix(c, wall * (.7 + .6 * fine(p / 3.)), f.z * .82 * show * smoothstep(.22, .5, fb(p / 9.) + f.z * .25));
+    c = mix(c, vec3(.040, .062, .022) * (.7 + .6 * fine(p / 6.)), smoothstep(.05, .6, wt.y) * .62 * show); trod = smoothstep(.10, .42, f.w + (fb(p / 11.) - .5) * .30 * smoothstep(.02, .1, f.w));
+    c = mix(c, mix(vec3(.172, .142, .098), vec3(.225, .188, .134), fb(p / 9.)) * (.76 + .48 * fine(p / 3.1)), trod * .85 * show); 
+    c = mix(c, vec3(.030, .062, .064) + vec3(.10, .12, .12) * smoothstep(.5, .75, fine(p / vec2(5., 3.) + vec2(uTime * .02, uTime * .05))) * .6, smoothstep(.30, .70, wt.x) * show); if (in2(p) < .5) c *= 1. - .42 * wt.z * show;
   }
-  // the village's own ground: trodden earth between the houses
+  // between the houses: rough grass gone thin and dry where it is crossed, trodden earth, dug beds
   float in_ = in2(p); vec4 m = vec4(0);
-  if (in_ > 0.) { vec2 wp = p + (vec2(fb(p / 23.), fb(p / 23. + 9.)) - .5) * 5.; m = texture(uMask, uvOf(uL2, wp)); 
-    float earth = smoothstep(.20, .62, m.r + (fb(p / 13.) - .5) * .62 + (fine(p / 4.) - .5) * .22);
-    vec3 dirt = mix(vec3(.105, .080, .054), vec3(.180, .146, .102), fb(p / 9.)) * (.72 + .56 * fine(p / 3.1));
-    c = mix(c, dirt, earth * in_ * .92); c *= 1. - .45 * m.g * in_; }
+  if (in_ > 0.) { vec2 u2 = uvOf(uL2, p); vec2 wp = p + (vec2(fb(p / 23.), fb(p / 23. + 9.)) - .5) * 3.; m = texture(uMask, u2); m.r = texture(uMask, uvOf(uL2, wp)).r; float home = smoothstep(.98, .80, max(abs(u2.x - .5), abs(u2.y - .5)) * 2.);
+    float dry = fb(p / 31. + 2.) * .6 + fb(p / 88. + 6.) * .4; c = mix(c, mix(vec3(.052, .064, .026), vec3(.120, .100, .056), smoothstep(.30, .62, dry)) * (.82 + .36 * fine(p / 11.)), home * .86);
+    float lie = m.r + (fb(p / 13.) - .5) * .50 + (fine(p / 4.) - .5) * .26, earth = smoothstep(.16, .66, lie);
+    vec3 dirt = mix(vec3(.108, .086, .060), vec3(.178, .148, .106), fb(p / 9.)) * (.72 + .56 * fine(p / 3.1));
+    c = mix(c, mix(c, vec3(.130, .110, .062), .6), smoothstep(-.05, .3, lie - .02) * step(.02, m.r) * in_ * .7); c = mix(c, dirt, earth * in_ * .85);
+    vec3 dug = vec3(.058, .043, .030) * (.7 + .6 * fine(p / 1.7)); c = mix(c, dug, smoothstep(.25, .6, m.b) * in_ * .88); c = mix(c, mix(vec3(.046, .104, .030), vec3(.110, .140, .044), fb(p / 5. + 3.)) * (.7 + .8 * fine(p / 1.1)), smoothstep(.12, .45, m.a + (fine(p / 1.3) - .5) * .5) * in_ * .9);
+    c *= 1. - .50 * m.g * in_; }
   // stem and clod, only where they can be seen
   if (near > 0.) { float g1 = fine(p / 1.9), g2 = N(p / .83 + fb(p / 6.) * .6).b, g3 = fb(p / 5.3); float turf = 1. - m.r; c *= mix(1., (.50 + .65 * g1 + .55 * g2 * turf) * (.78 + .44 * g3), near * .85); c = mix(c, c * vec3(1.12, .96, .80), near * smoothstep(.5, .7, g3) * .7); }
-  float beach = smoothstep(4.5, .8, l.shore + (sm - .5) * 3.) * smoothstep(.22, .08, steep); c = mix(c, vec3(.060, .054, .050) * (.8 + .5 * sm), beach);
+  float beach = smoothstep(4.5, .8, l.shore + (sm - .5) * 3.) * smoothstep(170., 70., texture(uFar, uvOf(uL0, p)).r * 14000.) * smoothstep(.22, .08, steep); c = mix(c, vec3(.060, .054, .050) * (.8 + .5 * sm), beach);
   rough = rock; return c;
 }
 
@@ -125,10 +126,21 @@ vec3 picture(vec3 living, vec3 albedo, bool isLand, float h, float shore, float 
   col *= 1. - q.r * (1. - vec3(.030, .016, .008)); col = mix(col, col * vec3(.24, .045, .016), q.g); col = mix(col, col * vec3(.12, .17, .19), q.b);
   return col;
 }
+// past the edge of the sheet: the skin frays, then there is only mist. Lost, the mist comes in over the chart itself
+vec3 unmapped(vec3 c, vec2 s, vec2 at) {
+  if (uPlace.z < .5) return c; vec2 q = abs(s - vec2(1200., 780.)) - vec2(1200., 780.); float d = length(max(q, 0.)) + min(0., max(q.x, q.y)); if (d < -420. || uFray <= 0. && d < -4.) return c;
+  vec2 go = vec2(uTime * 1.1, uTime * .45); float bays = soft(s / 470. + 8.) * .62 + soft(s / 170. + 5.) * .38, tongues = fb(s / 60.) * .6 + fb(s / 19. + 3.) * .4; vec2 lay = s * vec2(.36, 1.) + vec2(0., (soft(s / 900.) - .5) * 60.); float slow = soft((lay + go) / 460. + 2.) * .62 + soft((lay - go * .7) / 170.) * .30 + soft((lay + go * .4) / 62.) * .08;
+  // the edge is eaten in bays and tongues, never along a line; while the eye is far from it, it holds
+  float e = d + uFray * (smoothstep(.30, .72, bays) * 250. - 20. + (tongues - .5) * 95.), torn = smoothstep(-2., 7., e + (fine(s / 7.) - .5) * 14.);
+  vec3 m = mix(vec3(.385, .395, .370), vec3(.545, .548, .505), smoothstep(.25, .75, slow));
+  c *= 1. - .34 * smoothstep(-34., 4., e) * (1. - torn) * (.35 + 1.1 * tongues) * uFray;      // browned where it gave way
+  float veil = smoothstep(-210. - 160. * uLost, 60., e + (slow - .5) * 420.) * .80 * uFray; veil = max(veil, uLost * smoothstep(.10, 1.1, length((at - .5) * 1.5) + (slow - .5) * 1.6 + uLost * .40));
+  return mix(c, m, max(torn, veil) * smoothstep(.5, .95, uPlace.z));
+}
 vec3 film(vec3 c, float drawn) { vec3 a = c * 1.42; a = a * (2.51 * a + .03) / (a * (2.43 * a + .59) + .14); c = mix(a, c, smoothstep(0., .75, drawn)); return pow(clamp(c, 0., 1.), vec3(1. / 2.2)); }
 vec3 mist(vec3 c, vec2 p, float h) {
   float k = bell(900., 4200., 8500., 17000., uAcross); if (k <= 0.) return c; vec2 d = vec2(uTime * 3., uTime * 1.2);
-  float m = smoothstep(.44, .78, soft((p + d) / 15000. + 6.) * .56 + soft((p + d * 1.6) / 4700.) * .28 + fb((p + d * 2.) / 2600.) * .16) * smoothstep(460., 40., h); return mix(c, vec3(.52, .57, .60), m * k * .62);
+  float m = smoothstep(.44, .78, soft((p + d) / 15000. + 6.) * .56 + soft((p + d * 1.6) / 4700.) * .28 + fb((p + d * 2.) / 2600.) * .16) * smoothstep(460., 40., h) * smoothstep(500., 2300., length(p - uL2.xy + (vec2(soft(p / 2100.), soft(p / 2100. + 4.)) - .5) * 1500.)); return mix(c, vec3(.52, .57, .60), m * k * .62);
 }
 `;
   const landV = head + levels + ground + `
@@ -152,7 +164,7 @@ void main() {
     col = alb * (vec3(2.35, 2.05, 1.62) * d + vec3(.34, .42, .52) * (.55 + .45 * n.y)); col = mist(col, vP, vH);
   } else { alb = seaColour(vP, l.shore, far); col = alb * (1.12 + .25 * l.sun); col = mist(col, vP, 0.); }
   float hz = smoothstep(3000., 30000., uAcross) * .10; col = mix(col, vec3(.40, .47, .52), hz);
-  o = vec4(film(picture(col, alb, isLand, max(vH, 0.), l.shore, shade, vP, s, far, frag), uPlace.z), 1.);
+  o = vec4(film(unmapped(picture(col, alb, isLand, max(vH, 0.), l.shore, shade, vP, s, far, frag), s, frag), uPlace.z), 1.);
 }`;
   // everything that is not island: open sea, or bare skin
   const seaV = head + `void main() { gl_Position = vec4(vec2(gl_VertexID % 2, gl_VertexID / 2) * 4. - 1., .99999, 1.); }`;
@@ -161,16 +173,20 @@ out vec4 o; uniform mat4 uBack;
 void main() { vec2 frag = gl_FragCoord.xy * uPx; vec4 a = uBack * vec4(frag * 2. - 1., -1., 1.), b = uBack * vec4(frag * 2. - 1., 1., 1.); vec3 A = a.xyz / a.w, B = b.xyz / b.w; vec2 p = (A + (B - A) * (A.y / (A.y - B.y))).xz;
   vec2 u = uvOf(uL0, p), d = max(abs(u - .5) - .5, 0.) * 2. * uL0.z; float far = min(14000., texture(uFar, clamp(u, .001, .999)).r * 14000. + length(d));
   vec3 alb = uPlace.z < 1. ? seaColour(p, -20., far) : vec3(.02), col = alb * 1.37; if (uPlace.z < 1.) col = mist(col, p, 0.); col = mix(col, vec3(.40, .47, .52), smoothstep(3000., 30000., uAcross) * .10);
-  o = vec4(film(picture(col, alb, false, 0., -20., 1., p, toSheet(p), far, frag), uPlace.z), 1.); }`;
+  o = vec4(film(unmapped(picture(col, alb, false, 0., -20., 1., p, toSheet(p), far, frag), toSheet(p), frag), uPlace.z), 1.); }`;
   const roofV = head + levels + ground + `
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; out vec3 vN, vP; out vec4 vC;
 void main() { vP = aP; vN = aN; vC = aC; gl_Position = uView * vec4(place(aP.xz, aP.y), 1.); }`;
   const roofF = head + levels + skin + `
 in vec3 vN, vP; in vec4 vC; out vec4 o; uniform mat4 uBack; uniform float uRoof;      // vC: across the slope m, down the slope m, seed, 0 wall 1 roof
 void main() { vec3 n = normalize(vN); vec2 frag = gl_FragCoord.xy * uPx; float k = smoothstep(500., 90., uAcross); vec3 c;
-  if (vC.w > .5) { float a = N(vec2(vC.x / 3.7, vC.y / 15.) + vC.z * 7.).g, b = N(vec2(vC.x / 1.3, vC.y / 6.) + vC.z * 3.).b, m = fb(vP.xz / 7. + vC.z * 9.);
-    c = mix(vec3(.150, .118, .070), vec3(.082, .074, .062), smoothstep(.15, .8, fract(vC.z * 5.3))); c = mix(c, vec3(.200, .150, .078), step(.86, fract(vC.z * 9.1))); c = mix(c, c * vec3(.46, .62, .32), smoothstep(.40, .74, m + (vC.y - 3.) * .03) * .75); c *= mix(1., .42 + .75 * a + .55 * b, .35 + .65 * k);
-    n = normalize(n + vec3(a - .5, 0., b - .5) * .8 * k); c *= mix(1., .7, smoothstep(.5, .0, vC.y)); }
+  if (vC.w > 1.5) {      // leaf: light on top, dark within
+    float a = fine(vP.xz / 1.5 + vP.y / 1.1), b = fb(vP.xz / 40. + vC.z), kd = fract(vC.w) * 10.; c = mix(vec3(.062, .084, .030), vec3(.100, .106, .042), fract(vC.z * 7.7)); c = mix(c, vec3(.112, .122, .070), step(.5, kd) * (1. - step(1.5, kd)) * fract(vC.z * 3.1)); c *= (.70 + .95 * mix(.55, a, .3 + .7 * k)) * (.70 + .45 * n.y) * (.9 + .5 * b); n = normalize(n + (vec3(a, b, N(vP.xz / 2.1).b) - .5) * .9 * k); }
+  else if (vC.w > .5) { float r1 = fract(vC.z * 5.3), r2 = fract(vC.z * 9.1), r3 = fract(vC.z * 13.7), a = N(vec2(vC.x / 3.7, vC.y / 15.) + vC.z * 7.).g, b = N(vec2(vC.x / 1.3, vC.y / 6.) + vC.z * 3.).b, m = fb(vP.xz / 7. + vC.z * 9.), patchy = fb(vP.xz / 4.3 + vC.z * 5.);
+    // thatch from last autumn's gold through dun and silver to nearly black, mended in patches, green where it holds the wet
+    vec3 old = r1 < .5 ? mix(vec3(.128, .098, .060), vec3(.112, .098, .078), r1 * 2.) : mix(vec3(.112, .098, .078), vec3(.066, .058, .047), (r1 - .5) * 2.); c = mix(old, vec3(.176, .132, .068), smoothstep(.84, .92, r2)); c = mix(c, mix(vec3(.160, .122, .068), vec3(.060, .052, .043), r3), smoothstep(.60, .67, patchy) * .55 * step(.45, r3));
+    c = mix(c, vec3(.052, .064, .025), smoothstep(.44 + .22 * r3, .80 + .1 * r3, m - (vC.y - 2.) * .03) * .85); c *= mix(1., .42 + .75 * a + .55 * b, .35 + .65 * k); c *= .86 + .28 * fb(vP.xz / 11. + vC.z * 2.);
+    n = normalize(n + vec3(a - .5, 0., b - .5) * .8 * k); c *= mix(1., .66, smoothstep(.55, .0, vC.y)); }
   else { float st = fine(vP.xz / 2.1 + vP.y / 1.7), j = N(vec2(vC.x / 2.4, vP.y / 1.3)).b; c = vec3(.270, .225, .165) * (.45 + .6 * st + .45 * j); }
   float d = max(0., dot(n, SUN)); c = c * (vec3(2.35, 2.05, 1.62) * d + vec3(.34, .42, .52) * (.55 + .45 * n.y)); c = mist(c, vP.xz, vP.y);
   o = vec4(film(c, uPlace.z), uRoof); }`;

@@ -50,16 +50,17 @@ namespace Tekton.Tests
         public void TheRealShoreAndTheChartsShoreStayTogetherOnScreen(double aspect)
         {
             var z = Make(aspect); var drawn = Json.Arr(Json.Get(home, "shore")).Select(o => z.Chart.ToPlan(Pt(o))).ToList(); drawn.Add(drawn[0]);
+            var skerries = Json.Arr(Json.Get(home, "skerries")).Select(r => Json.Arr(r).Select(o => z.Chart.ToPlan(Pt(o))).ToList()).ToList();      // bits of the land that stand off its coast are drawn as rings of their own; the generator's outline takes in the outermost
             double from = z.ZFor(2 * z.Chart.R * Zoom.InkFrom), worst = 0; int seen = 0;
             for (int i = 0; i <= 30; i++)
             {
                 var v = z.At(from + (1 - from) * i / 30); double px = Short / Math.Min(1, aspect) / 2;
                 V2 Screen(V2 p) { var q = v.Project(z.Place(v, p, 0)); return new V2(q.X * v.Aspect * px, q.Y * px); }
-                var line = drawn.Select(Screen).ToList();
+                var lines = skerries.Prepend(drawn).Select(l => l.Select(Screen).ToList()).ToList();
                 foreach (var p in shore.Value)
                 {
                     var q = v.Project(V3.Plan(p, 0)); if (Math.Abs(q.X) > 1 || Math.Abs(q.Y) > 1) continue;
-                    seen++; worst = Math.Max(worst, Geo.LineDist(new V2(q.X * v.Aspect * px, q.Y * px), line, out _, out _));
+                    seen++; worst = Math.Max(worst, lines.Min(l => Geo.LineDist(new V2(q.X * v.Aspect * px, q.Y * px), l, out _, out _)));
                 }
             }
             Assert.True(seen > 3000, $"only {seen} shore points seen");
@@ -104,6 +105,47 @@ namespace Tekton.Tests
             for (int i = 1; i <= 1000; i++) { var v = z.At(i / 1000.0); Assert.True(v.Across > p.Across && v.Eye.Y > p.Eye.Y && v.Drawn >= p.Drawn && v.Flat >= p.Flat && v.Lift >= p.Lift && v.Told >= p.Told && v.Tilt >= p.Tilt - 1e-9); if (v.Flat > 0) Assert.True(v.Drawn >= v.Flat); if (v.Lift > 1) Assert.Equal(1, v.Flat, 9); p = v; }
             double q = 0.3; q = z.Pinch(q, 0.5); Assert.Equal(z.At(0.3).Across * 2, z.At(q).Across, 3); q = z.Pinch(q, 2); Assert.Equal(0.3, q, 9);
             Assert.Equal(0, z.Pinch(0.01, 1e9)); Assert.Equal(1, z.Pinch(0.99, 1e-9));
+        }
+
+        [Theory] [InlineData(Tall)] [InlineData(Wide)]
+        public void PastTheChartsEdgeYouAreAdriftAndNotBefore(double aspect)
+        {
+            var z = Make(aspect); Assert.Equal(0, z.Adrift(z.At(0))); Assert.Equal(0, z.Adrift(z.At(1)));
+            foreach (var (x, y) in new[] { (100.0, 100.0), (2300, 100), (1200, 780), (100, 1460) }) Assert.Equal(0, z.Adrift(z.Chart.ToPlan(new V2(x, y))));      // everywhere that is charted
+            foreach (var by in new[] { new V2(9000, 0), new V2(-9000, 0), new V2(0, 9000), new V2(0, -9000), new V2(7000, 7000) })
+            {
+                V2 pan = default; double last = 0; for (int i = 0; i < 600; i++) { var next = z.Drag(pan, by); double a = z.Adrift(z.At(1, next)); Assert.True(a >= last - 1e-9 && a - last < 0.25, "it comes on by degrees"); pan = next; last = a; }
+                Assert.True(last > 0.98, $"a long drag ends lost: {last}"); for (int i = 0; i < 10; i++) pan = z.Drag(pan, by * -1); Assert.Equal(0, z.Adrift(z.At(1, pan)));      // and the way back by hand is free
+            }
+        }
+
+        [Theory] [InlineData(Tall)] [InlineData(Wide)]
+        public void LookingOverHomeEndsAboveTheVillageWithoutAJolt(double aspect)
+        {
+            var z = Make(aspect); var pan = z.PanTo(z.Chart.ToPlan(new V2(z.Chart.W + 300, 500))); var a = z.At(1, pan); Assert.True(z.Adrift(a) > 0.9);
+            var s = z.Homeward(1, pan, 0); Assert.True(s.z == 1 && (s.pan - pan).Len == 0); var e = z.Homeward(1, pan, 1); var v = z.At(e.z, e.pan);
+            Assert.Equal(Zoom.OverHome, v.Across, 6); Assert.Equal(0, z.Adrift(v)); Assert.Equal(0, v.Drawn); Assert.True(v.Tilt > 50, $"looking down: {v.Tilt}");
+            var door = v.Project(Look); Assert.True(Math.Abs(door.X) < 0.2 && Math.Abs(door.Y) < 0.2, "home lies in the middle");
+            // how fast the picture moves: the slide in screen halves and the zoom in doublings, a second. No step differs from the last by more than a little
+            const int n = 700; double was = 0, most = 0; ZoomView p = a; double lost = 1;
+            for (int i = 1; i <= n; i++)
+            {
+                var h = z.Homeward(1, pan, (double)i / n); var q = z.At(h.z, h.pan); double slide = (q.Focus - p.Focus).Len / p.Across * 2, sink = Math.Log(p.Across / q.Across, 2), speed = (slide + sink) * n / Zoom.HomewardSeconds;
+                Assert.True(Math.Abs(speed - was) < 0.12, $"a jolt at {(double)i / n}: {was} then {speed}"); Assert.True(z.Adrift(q) <= lost + 1e-9); was = speed; most = Math.Max(most, speed); lost = z.Adrift(q); p = q;
+            }
+            Assert.True(most < 5, $"too fast: {most}"); Assert.True(was < 0.02, "it comes to rest");
+        }
+
+        [Fact]
+        public void TheBrowserDriftsTheSame()
+        {
+            V2 pan = default; double aspect = 0;
+            foreach (var row in Json.Arr(Json.Parse(File.ReadAllText(Path.Combine(Fix.Repo, "tools", "zoom", "data", "drift.json")))))
+            {
+                var r = Json.Arr(row).Select(q => Json.Num(q)).ToArray(); var z = Make(r[0]); if (r[0] != aspect) { aspect = r[0]; pan = default; } double at = 1; var now = pan;
+                if (r[1] == 0) now = pan = z.Drag(pan, new V2(17000, -9000)); else (at, now) = z.Homeward(1, pan, r[2]);
+                Assert.True(Math.Abs(at - r[3]) < 1e-9 && (now - new V2(r[4], r[5])).Len < 1e-3 && Math.Abs(z.Adrift(z.At(at, now)) - r[6]) < 1e-9, $"row {string.Join(", ", r)}");
+            }
         }
 
         [Fact]

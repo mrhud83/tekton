@@ -74,7 +74,8 @@ namespace Tekton
         /// 0 to 1 as `across` goes from a to b, even in how far the fingers move, with no corner at either end.
         static double Ease(double a, double b, double across) { double t = Math.Max(0, Math.Min(1, Math.Log(across / a) / Math.Log(b / a))); return t * t * t * (t * (t * 6 - 15) + 10); }
 
-        public ZoomView At(double z)
+        /// pan: how far the chart has been dragged, in plan metres. It counts only on the chart and is let go on the way down.
+        public ZoomView At(double z, V2 pan = default)
         {
             double A = across0 * Math.Pow(across1 / across0, z), inkTo = island * InkTo, end = Math.Max(across1, inkTo * 1.5); var v = new ZoomView { Z = z, Across = A, Aspect = Aspect };
             v.Drawn = Ease(island * InkFrom, inkTo, A);
@@ -91,12 +92,46 @@ namespace Tekton
             double turn = -heading0; while (turn > 180) turn -= 360; while (turn < -180) turn += 360;
             v.Heading = heading0 + turn * Ease(60, 7000, A);
 
-            var look = new V2(look0.X, look0.Z); var at = look + (Chart.Mid - look) * Ease(1200, 22000, A) + (rest - Chart.Mid) * Ease(inkTo * 0.8, end, A);
+            var look = new V2(look0.X, look0.Z); var at = look + (Chart.Mid - look) * Ease(3000, 30000, A) + (rest + pan - Chart.Mid) * Ease(inkTo * 0.8, end, A);
             v.Focus = V3.Plan(at, look0.Y * (1 - Ease(100, 6000, A)));
             v.Distance = A / small / (2 * Math.Tan(v.Fov / 2 / Deg));
             double h = v.Heading / Deg, t = v.Tilt / Deg, sh = Math.Sin(h), ch = Math.Cos(h), st = Math.Sin(t), ct = Math.Cos(t);
             v.Forward = new V3(sh * ct, -st, ch * ct); v.Right = new V3(ch, 0, -sh); v.Up = new V3(sh * st, ct, ch * st);
             v.Eye = v.Focus - v.Forward * v.Distance; return v;
+        }
+
+        // ---- past the edge of the chart ----
+        /// Sheet px: being lost begins this far inside the sheet's edge, and is complete this far beyond it.
+        public const double LostFrom = 60, LostAt = 360;
+        /// The ground kept across the screen's shorter side when looking over home, metres; and how long the way back takes, seconds.
+        public const double OverHome = 620, HomewardSeconds = 9;
+
+        /// The one state the interface needs: 0 on the charted sea, 1 wholly lost. For a voyage give the boat's own plan place;
+        /// for a drag use the view.
+        public double Adrift(V2 plan) { double t = Math.Max(0, Math.Min(1, (Beyond(Chart.ToSheet(plan)) + LostFrom) / (LostFrom + LostAt))); return t * t * t * (t * (t * 6 - 15) + 10); }
+        public double Adrift(ZoomView v) => Adrift(new V2(v.Focus.X, v.Focus.Z));
+        /// Sheet px from the sheet's edge: below 0 on it, above 0 past it.
+        double Beyond(V2 s)
+        {
+            double x = Math.Abs(s.X - Chart.W / 2) - Chart.W / 2, y = Math.Abs(s.Y - Chart.H / 2) - Chart.H / 2;
+            return Math.Sqrt(Math.Max(x, 0) * Math.Max(x, 0) + Math.Max(y, 0) * Math.Max(y, 0)) + Math.Min(0, Math.Max(x, y));
+        }
+        /// The pan that puts a plan place (a boat, say) in the middle of the chart.
+        public V2 PanTo(V2 plan) => plan - rest;
+        /// A drag on the chart. Past the edge it goes ever more heavily outward, freely back, and never further than lost.
+        public V2 Drag(V2 pan, V2 by)
+        {
+            V2 a = rest + pan, b = a + by; double before = Beyond(Chart.ToSheet(a)), after = Beyond(Chart.ToSheet(b));
+            if (after > before) { b = a + by * (1 - 0.9 * Adrift(a)); after = Beyond(Chart.ToSheet(b)); }
+            if (after > LostAt) { V2 s = Chart.ToSheet(b), on = new V2(Math.Max(0, Math.Min(Chart.W, s.X)), Math.Max(0, Math.Min(Chart.H, s.Y))); b = Chart.ToPlan(on + (s - on) * (LostAt / after)); }
+            return b - rest;
+        }
+        /// Look over home: the whole way back as a plain function of t, 0 to 1, from wherever the view was. First home is drawn
+        /// in under the eye, then the view sinks out of the drawing and stops above the player's own house and village.
+        public (double z, V2 pan) Homeward(double z, V2 pan, double t)
+        {
+            double S(double a, double b) { double u = Math.Max(0, Math.Min(1, (t - a) / (b - a))); return u * u * u * (u * (u * 6 - 15) + 10); }
+            return (z + (ZFor(OverHome) - z) * S(0.2, 1), pan * (1 - S(0, 0.55)));
         }
 
         /// Where a point of the ground stands while the island is drawn: on the ground itself at first, then sunk along the

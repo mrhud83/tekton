@@ -78,7 +78,7 @@ def main():
     H, S = home.pack(100.0 * 1.6), sheet.pack(2600.0)
     open(os.path.join(out, 'chart.js'), 'w').write('window.TEKTON_CHART=' + json.dumps({'home': H, 'sheet': S, 'paper': 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()}, separators=(',', ':')) + ';\n')
     shore = homeland.smooth(L.main[:-1], 0.7, True)      # what the pen follows, before the hand wanders
-    json.dump({'note': 'The home island on the chart: its shore in sheet px, as the pen follows it. ZoomTests holds it against Landscape.ShoreOutline.', **{q: meta['chart'][q] for q in meta['chart']}, 'follow': meta['follow'], 'shore': [[round(float(x), 3), round(float(y), 3)] for x, y in px(shore)]}, open(os.path.join(out, 'home.json'), 'w'), separators=(',', ':'))
+    json.dump({'note': 'The home island on the chart: its shore in sheet px, as the pen follows it. ZoomTests holds it against Landscape.ShoreOutline.', **{q: meta['chart'][q] for q in meta['chart']}, 'follow': meta['follow'], 'skerries': [[[round(float(x), 3), round(float(y), 3)] for x, y in px(q)] for q in L.skerries], 'shore': [[round(float(x), 3), round(float(y), 3)] for x, y in px(shore)]}, open(os.path.join(out, 'home.json'), 'w'), separators=(',', ':'))
     print({'home': (H['strokes'], H['stations']), 'sheet': (S['strokes'], S['stations'])}, {f: os.path.getsize(os.path.join(out, f)) // 1024 for f in os.listdir(out)})
 
 
