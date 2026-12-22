@@ -35,17 +35,19 @@ namespace Tekton
         }
 
         /// Many isles at staggered distances, each of one of five kinds: sheer stacks, terraced hills,
-        /// long low skerries, rounded domes with sea cliffs, and one high peak far out with cloud on
-        /// its shoulder. Sea arches stand beside some stacks. Three isles and the peak are set in the
+        /// long low skerries, rounded domes with sea cliffs, and one high peak far out, its head left to the mist and
+        /// it. Sea arches stand beside some stacks. Three isles and the peak are set in the
         /// street's own view; the rest are spread over the open sea.
         void MakeIsles()
         {
             var ri = Rng.For("isles", seed, Purpose.Structure);
-            double lo = -112 * Deg, hi = CitadelBearing - 13 * Deg;
+            double lo = CitadelBearing - 13 * Deg - 2 * Math.PI + 26 * Deg, hi = CitadelBearing - 13 * Deg;   // all round the island, but not behind the crag
             void Add(IsleKind kind, double bearing, double dist, double clear = 650)
             {
                 var dir = Dir(bearing); dist = Math.Max(dist, Rim(dir) + clear);
                 if (CragE(c + dir * dist, out _) < 2.6) return;
+                // the island's own shore decides how near an isle may lie: push out until it stands in open water
+                for (int k = 0; k < 40 && (Height(c + dir * dist) > Sea - 8 || Height(c + dir * (dist - 160)) > Sea - 3); k++) dist += 120;
                 var isle = new Isle { Kind = kind, At = c + dir * dist, Turn = ri.Range(0, Math.PI), Long = 1, N = new ValueNoise(ri.NextU()) };
                 switch (kind)
                 {
@@ -76,10 +78,10 @@ namespace Tekton
             Add(IsleKind.Dome, mid - wid * ri.Range(0.2, 0.8), edge + ri.Range(5600, 6400));
             // the rest of the sea, in the same five bands
             double[] bands = { 300, 800, 1500, 3000, 6000 };
-            for (int i = 0; i < 34; i++)
+            for (int i = 0; i < 60; i++)
             {
                 double u = ri.Next(), b = lo + (hi - lo) * ri.Next(), band = bands[i % 5], d = Rim(Dir(b)) + band * ri.Range(0.8, 1.25);
-                if (band < 1000) { Add(u < 0.5 ? IsleKind.Stack : IsleKind.Skerry, b, d, 260); continue; }
+                if (band < 1000) { Add(u < 0.5 ? IsleKind.Stack : IsleKind.Skerry, b, d, 260); if (isles[isles.Count - 1].Kind == IsleKind.Stack && band < 500) { var near = isles[isles.Count - 1]; near.R = Math.Min(near.R, 55); near.Long = Math.Min(near.Long, 1.4); } continue; }
                 Add(u < 0.3 ? IsleKind.Stack : u < 0.5 ? IsleKind.Skerry : u < 0.75 ? IsleKind.Dome : IsleKind.Terraced, b, d);
             }
         }
@@ -97,24 +99,28 @@ namespace Tekton
                 case IsleKind.Stack:
                     // sheer sides, a broken sloping top, a skirt of fallen rock
                     {
-                        // sheer where the sea cuts it, leaning back above, the summit off-centre and never level;
-                        // ledges where the beds break; a skirt of fallen rock
-                        double dx = (x / s.R - 0.28) , dy = y / s.R + 0.1, ds = Math.Sqrt(dx * dx + dy * dy) / wob;
-                        double wall = Math.Pow(S(1.0, 0.72 + 0.16 * n2, d), 0.7), lean = Math.Pow(Math.Max(0, 1 - ds / 1.35), 0.55 + 0.5 * n);
-                        h = s.H * wall * (0.38 + 0.62 * lean) * (0.85 + 0.3 * n);
-                        double bed = s.H / 6, t = h / bed + 0.7 * n2, f = Math.Floor(t); h = Lerp(h, (f + S(0.3, 0.7, t - f) - 0.7 * n2) * bed, 0.45);
-                        h += 6 * S(1.28, 0.95, d) * (0.4 + 1.2 * n2); break;
+                        // No drum: sheer only where the sea cuts it (one side, by the seed), a talus skirt on the
+                        // lee, leaning beds, the summit off-centre under a broken crown.
+                        double sheerAng = 6.28 * s.N.At(0.5, 0.5), sheer = S(-0.5, 0.7, Math.Cos(ang - sheerAng)), talus = S(-0.2, 0.8, Math.Cos(ang - sheerAng - 2.6));
+                        double dx = x / s.R - 0.3 * Math.Cos(sheerAng), dy = y / s.R - 0.3 * Math.Sin(sheerAng), ds = Math.Sqrt(dx * dx + dy * dy) / wob;
+                        double inner = Lerp(0.18, 0.78, sheer) + 0.14 * (n2 - 0.5);
+                        double wall = Math.Pow(S(1.0, inner, d), Lerp(1.25, 0.6, sheer)), lean = Math.Pow(Math.Max(0, 1 - ds / 1.3), 0.5 + 0.6 * n);
+                        h = s.H * wall * (0.3 + 0.7 * lean) * (0.85 + 0.3 * n);
+                        h *= 1 - 0.5 * Math.Max(0, s.N.At(p.X / (s.R * 0.22) + 40, p.Y / (s.R * 0.22)) - 0.5) * S(0.3, 0.8, h / s.H);   // notches in the crown
+                        double tilt = 0.3 * x + 0.12 * y, bed = s.H / 7, t = (h + tilt) / bed + 0.7 * n2, f = Math.Floor(t);
+                        h = Lerp(h, Math.Max(0, (f + S(0.3, 0.7, t - f) - 0.7 * n2) * bed - tilt), 0.5 * S(0.05, 0.3, h / s.H));
+                        h += (s.H * 0.3 * talus + 6) * Math.Pow(S(1.3, 0.5, d), 1.6) * (0.5 + n2); break;
                     }
                 case IsleKind.Terraced:
                     {
                         double b = s.H * Math.Pow(Math.Max(0, 1 - d * d), 0.8) * (0.75 + 0.5 * n), step = s.H / 9, t = b / step, f = Math.Floor(t);
-                        h = Lerp(b, (f + S(0.6, 0.95, t - f)) * step, 0.75 * S(0.5, 0.75, s.N.At(p.X / 240, p.Y / 240 + 3))) + 9 * S(1.03, 0.93, d); break;
+                        h = Lerp(b, (f + S(0.6, 0.95, t - f)) * step, 0.75 * S(0.5, 0.75, s.N.At(p.X / 240, p.Y / 240 + 3))) + 9 * S(1.03, 0.93, d) * S(0.3, 0.6, s.N.At(8 + 1.5 * Math.Cos(ang), 1.5 * Math.Sin(ang))); break;
                     }
                 case IsleKind.Skerry:
                     h = s.H * Math.Max(0, 1 - d * d) * Math.Max(0, 2.4 * n - 0.75) * (0.5 + n2) - 1.5 * (1 - n); break;   // a broken line of reefs, awash between
                 case IsleKind.Dome:
                     // a rounded back, higher at one end, dropping to sea cliffs
-                    h = s.H * Math.Pow(Math.Max(0, 1 - d * d), 0.65) * (0.6 + 0.5 * n + 0.25 * (x / s.R)) + (14 + 22 * n) * S(1.04, 0.92, d); break;
+                    h = s.H * Math.Pow(Math.Max(0, 1 - d * d), 0.65) * (0.6 + 0.5 * n + 0.25 * (x / s.R)) + (14 + 22 * n) * S(1.04, 0.92, d) * S(0.35, 0.6, s.N.At(8 + 1.5 * Math.Cos(ang), 1.5 * Math.Sin(ang))); break;
                 default:
                     {
                         // a mountain from the sea: ridges running down from a summit set off-centre
@@ -149,7 +155,21 @@ namespace Tekton
                         int i2 = (i + 1) % ns, q = i0 + j * ns + i, q2 = i0 + j * ns + i2, u = q + ns, u2 = q2 + ns;
                         part.Tri.Add(q); part.Tri.Add(u2); part.Tri.Add(q2); part.Tri.Add(q); part.Tri.Add(u); part.Tri.Add(u2);
                     }
-                if (s.Kind == IsleKind.Peak) Cloud(mb, s);
+            }
+            // greenery on the ledges and backs of the nearer isles: low mounds in drifts
+            var rg = Rng.For("isle-green", seed, Purpose.Vegetation);
+            foreach (var s in isles)
+            {
+                if (s.Kind == IsleKind.Peak || s.Kind == IsleKind.Skerry || (s.At - c).Len > 2600) continue;
+                int want = s.Kind == IsleKind.Stack ? 70 : 260; double e = s.R * 0.03;
+                for (int k = 0; k < want; k++)
+                {
+                    var p = s.At + new V2(rg.Range(-1, 1) * s.Long, rg.Range(-1, 1)) * s.R; double size = rg.Range(1.2, 2.6), tone = rg.Next() * 0.7, turn = rg.Range(0, 6.28);
+                    double h = IsleHeight(s, p); if (h < 4) continue;
+                    double hx = IsleHeight(s, new V2(p.X + e, p.Y)) - h, hy = IsleHeight(s, new V2(p.X, p.Y + e)) - h, steep = 1 - new V3(-hx, e, -hy).Norm.Y;
+                    if (steep > 0.3 || s.N.At(p.X / 45 + 9, p.Y / 45) < 0.45) continue;
+                    Bush(part, new V3(p.X, Sea + h, p.Y), size, tone, turn, false, rg, 1e4);
+                }
             }
             // sea arches: a bent rib of rock from the stack's foot out to a leg standing in the water
             foreach (var ar in arches)
@@ -177,34 +197,11 @@ namespace Tekton
             }
         }
 
-        /// Cloud lying on the peak's shoulder: a few long flattened banks, drifted to one side.
-        void Cloud(MeshBuilder mb, Isle s)
-        {
-            var part = mb.Of("cloud"); var rc = Rng.For("cloud", seed, Purpose.Structure); double lee = rc.Range(0, 6.28);
-            for (int b = 0; b < 4; b++)
-            {
-                double a = lee + rc.Range(-1.3, 1.3), off = s.R * rc.Range(0.15, 0.4); var at = V3.Plan(s.At + new V2(Math.Cos(a), Math.Sin(a)) * off, Sea + s.H * rc.Range(0.5, 0.68));
-                double rx = s.R * rc.Range(0.45, 0.8), rz = s.R * rc.Range(0.3, 0.5), ry = s.H * rc.Range(0.035, 0.06), turn = rc.Range(0, 3.14); int nu = 18, nv = 9, i0 = part.P.Count; var nc = new ValueNoise(rc.NextU());
-                for (int j = 0; j <= nv; j++) for (int i = 0; i < nu; i++)
-                    {
-                        double th = 2 * Math.PI * i / nu, ph = Math.PI * j / nv - Math.PI / 2, k = 0.7 + 0.6 * nc.At(2 + 1.8 * Math.Cos(th) * Math.Cos(ph), 1.8 * Math.Sin(th) * Math.Cos(ph) + 2.2 * Math.Sin(ph));
-                        double x = Math.Cos(th) * Math.Cos(ph) * rx * k, z = Math.Sin(th) * Math.Cos(ph) * rz * k, y = Math.Sin(ph) * ry * (ph < 0 ? 0.45 : 1) * k;
-                        var o = new V3(x * Math.Cos(turn) - z * Math.Sin(turn), y, x * Math.Sin(turn) + z * Math.Cos(turn));
-                        part.P.Add(at + o); part.N.Add(new V3(o.X / rx, o.Y / ry * 3, o.Z / rz).Norm); part.UV.Add(new V2(o.X, o.Z)); part.W.Add(new V3(0, 0, 0));
-                    }
-                for (int j = 0; j < nv; j++) for (int i = 0; i < nu; i++)
-                    {
-                        int i2 = (i + 1) % nu, q = i0 + j * nu + i, q2 = i0 + j * nu + i2, u = q + nu, u2 = q2 + nu;
-                        part.Tri.Add(q); part.Tri.Add(u2); part.Tri.Add(q2); part.Tri.Add(q); part.Tri.Add(u); part.Tri.Add(u2);
-                    }
-            }
-        }
-
         /// A few quiet places of old magic beyond the map: a ring of standing stones on a headland, a lone
         /// stone on a far hill, a light on a far isle. Rare, small, never a spectacle; our own design.
         /// The stones are built; the light is only a position for the renderer (a small warm point).
         public readonly List<(string kind, V3 at)> Magic = new List<(string, V3)>();
-        V2 ringAt; bool ringOn;
+        V2 ringAt; bool ringOn; readonly List<(string kind, Isle isle, V2 at)> mysteries = new List<(string, Isle, V2)>();
         void FindMagic()
         {
             var rm = Rng.For("magic", seed, Purpose.Structure);
@@ -219,8 +216,18 @@ namespace Tekton
                 if (score > best) { best = score; ringAt = p; ringOn = true; }
             }
             if (ringOn) Magic.Add(("stone-ring", new V3(ringAt.X, Height(ringAt), ringAt.Y)));
+            // on the isles: a lone tower on one, a stair cut down to the water on another, a ring of stones on a third
+            int given = 0;
+            foreach (var s in isles)
+            {
+                if (s.Kind != IsleKind.Dome && s.Kind != IsleKind.Terraced || (s.At - c).Len > 4200 || given >= 3) continue;
+                V2 top = s.At; double th = 0; for (int k = 0; k < 80; k++) { var q = s.At + new V2(rm.Range(-1, 1), rm.Range(-1, 1)) * (s.R * 0.7); double h = IsleHeight(s, q); if (h > th) { th = h; top = q; } }
+                if (th < 12) continue;
+                string kind = given == 0 ? "tower" : given == 1 ? "stair" : "stone-ring"; given++;
+                mysteries.Add((kind, s, top)); Magic.Add((kind, new V3(top.X, Sea + th, top.Y)));
+            }
             // a light on a far isle: the top of a middle-distance dome or terraced hill
-            foreach (var s in isles) if ((s.Kind == IsleKind.Dome || s.Kind == IsleKind.Terraced) && (s.At - c).Len > 1800)
+            foreach (var s in isles) if ((s.Kind == IsleKind.Dome || s.Kind == IsleKind.Terraced) && (s.At - c).Len > 1800 && !mysteries.Exists(m => m.isle == s))
                 {
                     V2 top = s.At; double th = 0; for (int k = 0; k < 80; k++) { var q = s.At + new V2(rm.Range(-1, 1), rm.Range(-1, 1)) * (s.R * 0.8); double h = IsleHeight(s, q); if (h > th) { th = h; top = q; } }
                     if (th > 5) { Magic.Add(("light", new V3(top.X, Sea + th + 2.5, top.Y))); break; }
@@ -228,7 +235,64 @@ namespace Tekton
         }
         void BuildMagic(MeshBuilder mb)
         {
-            if (!ringOn) return; var part = mb.Of("land"); var rm = Rng.For("magic", seed, Purpose.Structure, 1);
+            var part = mb.Of("land"); var rm = Rng.For("magic", seed, Purpose.Structure, 1);
+            if (ringOn) StoneRing(part, ringAt, Height, rm);
+            var keep = mb.Weights; mb.Weights = p => new V3(0, 0, 0);
+            foreach (var my in mysteries)
+            {
+                var s = my.isle; Func<V2, double> ground = q => Sea + IsleHeight(s, q);
+                if (my.kind == "stone-ring") StoneRing(part, my.at, ground, rm);
+                else if (my.kind == "tower")
+                {
+                    // a lone round-shouldered tower, windowless but for one dark slit, its head broken
+                    double y = ground(my.at), h = rm.Range(13, 18), w = rm.Range(2.6, 3.3); var d = new V2(Math.Cos(rm.Range(0, 3.14)), Math.Sin(rm.Range(0, 3.14))).Norm;
+                    Block(mb, "ashlar", my.at, d, y - 3, y + h, w + 0.9, w + 0.9, w * 0.82, w * 0.78);
+                    Block(mb, "ashlar", my.at + d * (w * 0.3), d, y + h, y + h + rm.Range(1.5, 2.6), w * 0.4, w * 0.75, w * 0.3, w * 0.7);
+                    var f3 = V3.Plan(d.Perp, 0); var p0 = V3.Plan(my.at + d.Perp * (w * 0.83), y + h * 0.7);
+                    Q(mb, Mat.Dark, p0 - V3.Plan(d, 0) * 0.2, p0 + V3.Plan(d, 0) * 0.2, p0 + V3.Plan(d, 0) * 0.2 + Up * 1.5, p0 - V3.Plan(d, 0) * 0.2 + Up * 1.5, f3);
+                }
+                else
+                {
+                    // a stair cut in the rock from the height down to the water, wandering with the slope
+                    var dirOut = (my.at - s.At).Len > 1 ? (my.at - s.At).Norm : new V2(1, 0); var q = my.at; double turn = 0;
+                    for (int k = 0; k < 400 && ground(q) > Sea + 0.3; k++)
+                    {
+                        turn = turn * 0.9 + rm.Range(-0.12, 0.12); var d = (dirOut + dirOut.Perp * turn).Norm; q = q + d * 0.9; double y = ground(q);
+                        Block(mb, Mat.Stone, q, d, y - 0.5, y + 0.12, 0.55, rm.Range(0.8, 1.15), 0.5, rm.Range(0.75, 1.0));
+                    }
+                }
+            }
+            Drowned(mb, rm);
+            mb.Weights = keep;
+        }
+        /// A stair that goes down into the sea and a line of stubby broken columns walking out after it,
+        /// lower and lower until the water closes over them. Small and lonely, on the shore beside the cove.
+        void Drowned(MeshBuilder mb, Rng rm)
+        {
+            if (!HarbourOn) return;
+            var lat = HarbourOut.Perp; int sgn = rm.Chance(0.5) ? 1 : -1; var w = Waterline(HarbourAt + lat * (sgn * rm.Range(85, 110)));
+            var d = (HarbourOut + lat * rm.Range(-0.25, 0.25)).Norm; var across = d.Perp;
+            if ((w - c).Len < Rim(w - c) + 10) return;
+            Magic.Add(("drowned-stair", new V3(w.X, Sea, w.Y)));
+            // the stair: broad worn treads from the turf down under the water
+            for (int k = -9; k < 12; k++)
+            {
+                var q = w + d * (k * 0.85) + across * rm.Range(-0.12, 0.12); double y = Math.Min(Height(q) + 0.1, Sea + 1.6) - Math.Max(0, k) * 0.17 - (k > 0 ? 0 : 0);
+                if (k < 0) y = Math.Min(y, Sea + 0.15 - k * 0.17);
+                Block(mb, Mat.Stone, q, (d + across * rm.Range(-0.05, 0.05)).Norm, y - 1.2, y, 0.5, rm.Range(1.5, 1.9), 0.46, rm.Range(1.4, 1.8));
+            }
+            // the columns: two uneven rows, some only drums awash, one fallen across
+            for (int k = 0; k < 7; k++) foreach (int e in new[] { -1, 1 })
+                {
+                    if (rm.Chance(0.25)) continue;
+                    var q = w + d * (9 + k * 5.2 + rm.Range(-0.5, 0.5)) + across * (e * (2.6 + rm.Range(-0.3, 0.3)));
+                    double stand = Math.Max(0.25, rm.Range(1.2, 3.4) * (1 - k / 8.5)), sink = 0.8 + k * 0.28;
+                    var prof = new List<V2> { new V2(0.62, 0), new V2(0.6, sink * 0.5), new V2(0.52, sink), new V2(0.56, sink + stand * 0.5), new V2(0.6, sink + stand), new V2(0.3, sink + stand + rm.Range(0.02, 0.25)), new V2(0.0, sink + stand + 0.05) };
+                    mb.Lathe("ashlar", new V3(q.X, Sea - sink, q.Y), prof, 9, rm.Range(0, 6.28));
+                }
+        }
+        static void StoneRing(Part part, V2 ringAt, Func<V2, double> Height, Rng rm)
+        {
             // seven or nine stones, unevenly spaced, some leaning, one fallen, one taller than the rest
             int n = rm.Chance(0.5) ? 7 : 9; double rad = rm.Range(6.5, 8.5); int tall = rm.Int(n), fallen = (tall + 2 + rm.Int(n - 3)) % n;
             for (int i = 0; i < n; i++)

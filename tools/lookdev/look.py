@@ -619,7 +619,7 @@ def land(mat):
     # maquis: dusty grey-greens, a tone to each bush, darker in its own hollows
     # three tones by the bush's own weight: deep lentisk green, grey sage, sun-dried broom
     b01 = g.math("MULTIPLY", (w, "Blue"), 1.7, clamp=True); b12 = g.math("SUBTRACT", (w, "Blue"), 0.68); b12b = g.math("MULTIPLY", (b12, 0), 3.2, clamp=True)
-    bush0 = g.mix((b01, 0), (lin(98), lin(108), lin(80), 1), (lin(148), lin(154), lin(128), 1))
+    bush0 = g.mix((b01, 0), (lin(66), lin(78), lin(58), 1), (lin(138), lin(146), lin(120), 1))
     bushc = g.mix((b12b, 0), (bush0, "Result"), (lin(176), lin(166), lin(124), 1))
     leafn = g.world_noise(1.6, 2.0); leaff = g.world_noise(11.0, 3.0); lf = g.math("ADD", (leafn, "Fac"), (leaff, "Fac"))
     lk = g.math("MULTIPLY", (lf, 0), 0.30); lk2 = g.math("ADD", (lk, 0), 0.72)
@@ -667,7 +667,7 @@ def sea(mat):
     mix = g.node("ShaderNodeMixShader"); g.link(k, 0, mix, 0); g.link(body, 0, mix, 1); g.link(gl, 0, mix, 2)
     g.link(mix, 0, g.out, "Surface")
     mat["aerial_length"] = HAZE_LENGTH_SEA
-SEA_BODY = (0.028, 0.125, 0.300); SEA_MIRROR = 0.45
+SEA_BODY = (0.012, 0.032, 0.042); SEA_MIRROR = 0.30   # dark, still water: about sRGB (34, 58, 66) seen from above
 
 def aerial(mat, length=None, amount=1.0):
     """Aerial perspective in the shader: clear near, then toward the far air's colour with view distance."""
@@ -709,7 +709,6 @@ def apply(objs, far, paint=0.0):
         "ashlar": lambda m: ashlar(m),
         "land": lambda m: land(m),
         "sea": lambda m: sea(m),
-        "cloud": lambda m: flat(m, (236, 238, 242), 1.0),   # cloud banks on the far peak
         # the grand buildings (tools/lookdev/monument.py)
         "marble": lambda m: __import__("monument").marble(m),
         "paintred": lambda m: __import__("monument").paint(m, "paintred"),
