@@ -208,14 +208,14 @@ def wall(mat):
     cwv = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(cw, "Color", cwv, 0); cwv.inputs["Scale"].default_value = 0.5
     cadd = g.node("ShaderNodeVectorMath", operation="ADD"); g.link(tcc, "Object", cadd, 0); g.link(cwv, 0, cadd, 1)
     cr = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", in_Scale=1.1); g.link(cadd, 0, cr, "Vector")
-    crl = _ramp(g, (cr, "Distance"), 0.012, 0.0); where = _ramp(g, (big, "Fac"), 0.5, 0.62)
+    crl = _ramp(g, (cr, "Distance"), 0.004, 0.0); where = _ramp(g, (big, "Fac"), 0.63, 0.7)
     crack = g.math("MULTIPLY", (crl, "Result"), (where, "Result"))
-    ck = g.math("MULTIPLY", (crack, 0), 0.6)
+    ck = g.math("MULTIPLY", (crack, 0), 0.4)
     lime = g.mix((ck, 0), (lime, "Result"), (0.45, 0.4, 0.34, 1), blend="MULTIPLY")
 
     # ---- mortar bed: earthy lime mud, pitted
     grit = g.world_noise(23.0, 4.0)
-    bed = g.mix((grit, "Fac"), (lin(92), lin(78), lin(62), 1), (lin(136), lin(120), lin(98), 1))
+    bed = g.mix((grit, "Fac"), (lin(118), lin(102), lin(82), 1), (lin(160), lin(142), lin(116), 1))
 
     # ---- stones: one rock scan, each stone with its own value and warmth
     _, rock = g.graded("masonry", uv_st)

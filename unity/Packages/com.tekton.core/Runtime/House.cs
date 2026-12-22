@@ -29,7 +29,7 @@ namespace Tekton
     {
         public double FloorMin = 2.8, FloorMax = 3.2, ParapetMin = 0.22, ParapetMax = 0.75, ParapetThick = 0.42;
         public double DoorWMin = 1.0, DoorWMax = 1.1, DoorHMin = 1.9, DoorHMax = 2.0, DoorDepth = 0.45, WinDepth = 0.4;
-        public double FootMin = 0.45, FootMax = 0.95, Batter = 0.025, Lumps = 0.035, Sag = 0.1, Bulge = 0.06;
+        public double FootMin = 0.45, FootMax = 0.95, Batter = 0.025, Lumps = 0.035, Sag = 0.14, Bulge = 0.06;
         /// Stones = false and a larger Cell give a lighter mesh for houses beyond the hero distance.
         public bool Stones = true;
         /// 2: each stone a 16-point pillow (18 triangles); 1: an 8-point one (10 triangles).
@@ -107,7 +107,7 @@ namespace Tekton
             var start = Mark(mb);
 
             Edge galleryEdge = null;
-            if (gallery) foreach (var v in vols) foreach (var e in v.Edges) if (e.Kind == EdgeKind.Front && e.Length >= 4.2 && (galleryEdge == null || e.Length > galleryEdge.Length)) galleryEdge = e;
+            if (gallery) foreach (var v in vols) foreach (var e in v.Edges) if (e.Kind == EdgeKind.Front && e.Length >= 4.2 && (galleryEdge == null || Wide(e) > Wide(galleryEdge) + 0.01 || (Math.Abs(Wide(e) - Wide(galleryEdge)) <= 0.01 && e.Length > galleryEdge.Length))) galleryEdge = e;
 
             foreach (var v in vols)
             {
@@ -158,6 +158,8 @@ namespace Tekton
             mb.Weights = p => new V3(0, 0, 0);
             return res;
         }
+
+        static double Wide(Edge e) => e.Street != null ? e.Street.Width : 0;
 
         /// The rounding at the corner where edge `a` ends and edge `b` begins, or null where the corner is
         /// hidden, concave or too tight.
@@ -444,13 +446,15 @@ namespace Tekton
             var F = new double[nu, nv];
             for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++) F[i, j] = Field(U[i], Vv[j]);
 
-            var part = mb.Of(Mat.Wall);
+            var part = mb.Of(Mat.Wall); int tri0 = part.Tri.Count, vert0 = part.P.Count;
             // the render thins towards its broken edge
             double LimeOff(double fv) { double t = Clamp01((fv - 0.05) / 0.45); return -step * 0.5 * t * t * (3 - 2 * t); }
             void Vert(double u, double v, double off, double wr)
             {
                 var p = Pt(u, v, off);
-                part.P.Add(p); part.N.Add(outward); part.UV.Add(new V2(f.UvU + u, v)); part.W.Add(new V3(wr, dirt(p), tone));
+                // the true outward direction here: it turns with the rounded corners
+                var tu = Pt(Math.Min(L, u + 0.01), v, off) - Pt(Math.Max(0, u - 0.01), v, off); var nn = V3.Cross(tu, up); if (V3.Dot(nn, outward) < 0) nn = nn * -1;
+                part.P.Add(p); part.N.Add(nn.Len > 1e-9 ? nn.Norm : outward); part.UV.Add(new V2(f.UvU + u, v)); part.W.Add(new V3(wr, dirt(p), tone));
             }
             // a fan of facade points (u, v) at one depth, facing outward
             void Poly(bool bedSide, params (double u, double v, double f)[] q)
@@ -458,8 +462,16 @@ namespace Tekton
                 int i0 = part.P.Count;
                 foreach (var t in q) Vert(t.u, t.v, bedSide ? -step : LimeOff(t.f), bedSide ? 0.5 : 0);
                 // seen from outside, u runs to the left, so an outward face is clockwise in (u, v)
-                bool ccw = (q[1].u - q[0].u) * (q[2].v - q[0].v) - (q[1].v - q[0].v) * (q[2].u - q[0].u) < 0;
-                for (int k = 1; k + 1 < q.Length; k++) { part.Tri.Add(i0); part.Tri.Add(i0 + (ccw ? k : k + 1)); part.Tri.Add(i0 + (ccw ? k + 1 : k)); }
+                double sa = 0; for (int k = 0; k < q.Length; k++) { var p0 = q[k]; var p1 = q[(k + 1) % q.Length]; sa += p0.u * p1.v - p1.u * p0.v; }
+                if (Math.Abs(sa) < 1e-7) { part.P.RemoveRange(i0, q.Length); part.N.RemoveRange(i0, q.Length); part.UV.RemoveRange(i0, q.Length); part.W.RemoveRange(i0, q.Length); return; }
+                bool ccw = sa < 0;
+                for (int k = 1; k + 1 < q.Length; k++)
+                {
+                    // hair-thin slivers (under a square centimetre) are left out: they turn over when the wall is displaced
+                    double ta = Math.Abs((q[k].u - q[0].u) * (q[k + 1].v - q[0].v) - (q[k].v - q[0].v) * (q[k + 1].u - q[0].u)) / 2;
+                    if (ta < 1e-4) continue;
+                    part.Tri.Add(i0); part.Tri.Add(i0 + (ccw ? k : k + 1)); part.Tri.Add(i0 + (ccw ? k + 1 : k));
+                }
             }
             // the broken edge of the render between two crossing points; `ru, rv` is a point on the masonry side
             void Step((double u, double v) a, (double u, double v) b, double ru, double rv)
@@ -471,6 +483,8 @@ namespace Tekton
                 bool flip = (b.u - a.u) * (rv - a.v) - (b.v - a.v) * (ru - a.u) < 0;
                 if (flip) { part.Tri.Add(i0); part.Tri.Add(i0 + 1); part.Tri.Add(i0 + 2); part.Tri.Add(i0); part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 3); }
                 else { part.Tri.Add(i0); part.Tri.Add(i0 + 2); part.Tri.Add(i0 + 1); part.Tri.Add(i0); part.Tri.Add(i0 + 3); part.Tri.Add(i0 + 2); }
+                var sn = V3.Cross(part.P[i0 + 1] - part.P[i0], part.P[i0 + 3] - part.P[i0]) * (flip ? 1 : -1);
+                if (sn.Len > 1e-12) for (int k = 0; k < 4; k++) part.N[i0 + k] = sn.Norm;
             }
             void March((double u, double v, double f) a, (double u, double v, double f) b, (double u, double v, double f) c)
             {
@@ -502,7 +516,16 @@ namespace Tekton
                     var p00 = (U[i], Vv[j], F[i, j]); var p10 = (U[i + 1], Vv[j], F[i + 1, j]); var p11 = (U[i + 1], Vv[j + 1], F[i + 1, j + 1]); var p01 = (U[i], Vv[j + 1], F[i, j + 1]);
                     if (((i + j) & 1) == 0) { March(p00, p10, p11); March(p00, p11, p01); } else { March(p00, p10, p01); March(p10, p11, p01); }
                 }
+            tri0 = part.Tri.Count; vert0 = part.P.Count;
             if (rubble != null && hp.Stones) Stones(mb, f, y0 + 0.2, y1, floor0, ops, Field, dirt, hp, r);
+            // the stones' normals from their faces as built
+            for (int i = vert0; i < part.P.Count; i++) part.N[i] = new V3(0, 0, 0);
+            for (int t = tri0; t < part.Tri.Count; t += 3)
+            {
+                int ia = part.Tri[t], ib = part.Tri[t + 1], ic = part.Tri[t + 2]; var fn = V3.Cross(part.P[ib] - part.P[ia], part.P[ic] - part.P[ia]);
+                part.N[ia] = part.N[ia] + fn; part.N[ib] = part.N[ib] + fn; part.N[ic] = part.N[ic] + fn;
+            }
+            for (int i = vert0; i < part.P.Count; i++) part.N[i] = part.N[i].Len > 1e-12 ? part.N[i].Norm : outward;
 
             // the wall top: a rounded cap back to the roof deck, following the same lattice
             if (e.Kind != EdgeKind.Party)
@@ -511,9 +534,9 @@ namespace Tekton
                 for (int i = 0; i + 1 < nu; i++)
                 {
                     double ua = U[i], ub = U[i + 1];
-                    QuadN(mb, Mat.Wall, Pt(ua, y1, 0), Pt(ub, y1, 0), Pt(ub, y1 + 0.05, -t * 0.45), Pt(ua, y1 + 0.05, -t * 0.45), up);
-                    QuadN(mb, Mat.Wall, Pt(ua, y1 + 0.05, -t * 0.45), Pt(ub, y1 + 0.05, -t * 0.45), Pt(ub, y1 - 0.01, -t), Pt(ua, y1 - 0.01, -t), up);
-                    if (y1 - 0.01 > deck) QuadN(mb, Mat.Wall, Pt(ua, deck, -t), Pt(ub, deck, -t), Pt(ub, y1 - 0.01, -t), Pt(ua, y1 - 0.01, -t), outward * -1);
+                    QuadT(mb, Mat.Wall, Pt(ua, y1, 0), Pt(ub, y1, 0), Pt(ub, y1 + 0.05, -t * 0.45), Pt(ua, y1 + 0.05, -t * 0.45), up);
+                    QuadT(mb, Mat.Wall, Pt(ua, y1 + 0.05, -t * 0.45), Pt(ub, y1 + 0.05, -t * 0.45), Pt(ub, y1 - 0.01, -t), Pt(ua, y1 - 0.01, -t), up);
+                    if (y1 - 0.01 > deck) QuadT(mb, Mat.Wall, Pt(ua, deck, -t), Pt(ub, deck, -t), Pt(ub, y1 - 0.01, -t), Pt(ua, y1 - 0.01, -t), outward * -1);
                 }
             }
 
@@ -607,6 +630,9 @@ namespace Tekton
                 double tu = jr.Range(-0.018, 0.018), tv = jr.Range(-0.014, 0.014), rot = jr.Range(-0.22, 0.22), cr = Math.Cos(rot), sr = Math.Sin(rot);
                 // each stone overruns its place a little and sits askew, so pillows meet along broken lines
                 double gu = w * jr.Range(0.0, 0.16), gv = hc * jr.Range(0.0, 0.4); u0 -= gu * jr.Next(); w += gu; y -= gv * jr.Next(); hc += gv;
+                // at the wall's ends a stone stays square and inside, so nothing folds over the corner
+                if (u0 < 0) { w += u0; u0 = 0; } if (u0 + w > L) w = L - u0; if (u0 < 0.12 || u0 + w > L - 0.12) { rot = 0; cr = 1; sr = 0; }
+                if (w < 0.06) return;
                 double fc = field(u0 + w / 2, y + hc / 2); if (fc < 0.5) return;
                 double washed = 1 - 0.14 * Clamp01((0.8 - fc) / 0.3);   // near the render's edge its remains still cling
                 foreach (var op in ops) if (u0 < op.U1 + 0.03 && u0 + w > op.U0 - 0.03 && y < floor0 + op.V1 + 0.03 && y + hc > floor0 + op.V0 - 0.03) return;
@@ -618,7 +644,7 @@ namespace Tekton
                     for (int k = 0; k < 8; k++)
                     {
                         bool rim = k < 4; int ci = (k & 3) == 0 || (k & 3) == 3 ? 0 : 1, cj = (k & 3) < 2 ? 0 : 1;
-                        double s = rim ? ci : (ci == 0 ? a1 : 1 - a2) + jr.Range(-0.07, 0.07), t = rim ? cj : (cj == 0 ? b1 : 1 - b2) + jr.Range(-0.07, 0.07);
+                        double s = rim ? ci : (ci == 0 ? a1 : 1 - a2) + jr.Range(-0.04, 0.04), t = rim ? cj : (cj == 0 ? b1 : 1 - b2) + jr.Range(-0.04, 0.04);
                         if (rim) { double pull = jr.Range(0.02, 0.16); s += (0.5 - s) * pull; t += (0.5 - t) * pull * 1.3; }
                         double du = (s - 0.5) * (w - gap), dv = (t - 0.5) * (hc - gap);
                         double pu = u0 + w / 2 + du * cr - dv * sr, pv = y + hc / 2 + du * sr + dv * cr;
@@ -635,9 +661,9 @@ namespace Tekton
                     {
                         bool rim = i == 0 || i == 3 || j == 0 || j == 3, cornerPt = (i == 0 || i == 3) && (j == 0 || j == 3);
                         double s = su[i], t = sv[j];
-                        if (cornerPt) { double pull = jr.Range(0.04, 0.26); s += (0.5 - s) * pull; t += (0.5 - t) * pull * 1.3; }
+                        if (cornerPt) { double pull = jr.Range(0.04, 0.18); s += (0.5 - s) * pull; t += (0.5 - t) * pull * 1.3; }
                         else if (rim) { if (i == 0 || i == 3) s += (0.5 - s) * jr.Range(-0.04, 0.1); else t += (0.5 - t) * jr.Range(-0.04, 0.12); }
-                        else { s += jr.Range(-0.07, 0.07); t += jr.Range(-0.07, 0.07); }
+                        else { s += jr.Range(-0.04, 0.04); t += jr.Range(-0.04, 0.04); }
                         double du = (s - 0.5) * (w - gap), dv = (t - 0.5) * (hc - gap);
                         double pu = u0 + w / 2 + du * cr - dv * sr, pv = y + hc / 2 + du * sr + dv * cr;
                         pv += (nz.At(pu * 1.3, course * 7.31) - 0.5) * 0.08 + (nz.At(pu * 0.35 + 9, 0.5) - 0.5) * 0.16;
@@ -648,7 +674,9 @@ namespace Tekton
                 for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++)
                     {
                         int q = i0 + j * 4 + i;
-                        part.Tri.Add(q); part.Tri.Add(q + 5); part.Tri.Add(q + 1); part.Tri.Add(q); part.Tri.Add(q + 4); part.Tri.Add(q + 5);
+                        // every corner square is cut from its rim corner to the stone's top, so no triangle lies wholly in the rim
+                        if ((i == 2 && j == 0) || (i == 0 && j == 2)) { part.Tri.Add(q); part.Tri.Add(q + 4); part.Tri.Add(q + 1); part.Tri.Add(q + 1); part.Tri.Add(q + 4); part.Tri.Add(q + 5); }
+                        else { part.Tri.Add(q); part.Tri.Add(q + 5); part.Tri.Add(q + 1); part.Tri.Add(q); part.Tri.Add(q + 4); part.Tri.Add(q + 5); }
                     }
             }
         }
@@ -660,12 +688,14 @@ namespace Tekton
         {
             var d = b - a; double L = d.Len; if (L < 1e-6) return; var ax = d * (1 / L);
             var v = V3.Cross(ax, side).Norm; var u = V3.Cross(v, ax).Norm;
-            int n = Math.Max(1, (int)Math.Ceiling(L / 0.9)); double ch = Math.Min(hw, hh) * r.Range(0.06, 0.16);
+            int n = Math.Max(2, (int)Math.Ceiling(L / 0.6)); double ch = Math.Min(hw, hh) * r.Range(0.06, 0.16);
+            double bow = L * r.Range(-0.012, 0.012), bow2 = L * r.Range(-0.008, 0.008), taper = r.Range(-0.1, 0.1);
             var rings = new V3[n + 1][]; var mids = new V3[n + 1];
             for (int k = 0; k <= n; k++)
             {
-                var c = a + ax * (L * k / n) + u * r.Range(-rough, rough) + v * r.Range(-rough, rough);
-                double w = hw * (1 + r.Range(-0.07, 0.07)), h = hh * (1 + r.Range(-0.07, 0.07)), cc = ch * r.Range(0.6, 1.3);
+                double tk = (double)k / n, arch = Math.Sin(Math.PI * tk), tp = 1 + taper * (tk - 0.5);
+                var c = a + ax * (L * tk) + u * (r.Range(-rough, rough) + bow2 * arch) + v * (r.Range(-rough, rough) + bow * arch);
+                double w = hw * tp * (1 + r.Range(-0.07, 0.07)), h = hh * tp * (1 + r.Range(-0.07, 0.07)), cc = ch * r.Range(0.6, 1.3);
                 var pts = new (double x, double y)[] { (w - cc, -h), (w, -h + cc), (w, h - cc), (w - cc, h), (-w + cc, h), (-w, h - cc), (-w, -h + cc), (-w + cc, -h) };
                 rings[k] = new V3[8]; mids[k] = c;
                 double chip = k == 0 || k == n ? 1.4 : 0.4;   // the ends are chipped and never cut square
@@ -839,7 +869,7 @@ namespace Tekton
             // plank parapet with small gaps, a cap rail
             int np = (int)(len / 0.21);
             for (int k = 0; k < np; k++)
-                mb.Box(Mat.Timber, P(u0 + len * (k + 0.5) / np, deckY + 0.47 + r.Range(-0.02, 0.02), proj - 0.12), along, up, outward, len / np / 2 - 0.012, 0.45, 0.02);
+                { double us = u0 + len * (k + 0.5) / np, top = deckY + 0.92 + r.Range(-0.03, 0.03); Beam(mb, Mat.Timber, P(us, deckY + 0.03, proj - 0.12), P(us + r.Range(-0.012, 0.012), top, proj - 0.12), along, 0.02, len / np / 2 - r.Range(0.008, 0.02), r, 0.004); }
             Beam(mb, Mat.Timber, P(u0 - 0.08, deckY + 0.95, proj - 0.11), P(u0 + len + 0.08, deckY + 0.95, proj - 0.11), outward, 0.06, 0.045, r, 0.008);
             // lean-to roof: rafters from the wall down to a beam on the posts, planks across
             Beam(mb, Mat.Timber, P(u0 - 0.25, postTop + 0.08, proj - 0.1), P(u0 + len + 0.25, postTop + 0.08, proj - 0.1), outward, 0.085, 0.085, r, 0.012);
@@ -919,6 +949,15 @@ namespace Tekton
         {
             var n = V3.Cross(b - a, d - a);
             if (V3.Dot(n, want) >= 0) mb.Quad(mat, a, b, c, d); else mb.Quad(mat, b, a, d, c);
+        }
+        /// A quad as two triangles, each turned to face `want` on its own: for strips that fold at rounded corners.
+        static void QuadT(MeshBuilder mb, string mat, V3 a, V3 b, V3 c, V3 d, V3 want)
+        {
+            foreach (var (p, q, r) in new[] { (a, b, c), (a, c, d) })
+            {
+                var n = V3.Cross(q - p, r - p); if (n.Len < 1e-9) continue;
+                if (V3.Dot(n, want) >= 0) mb.Tri(mat, p, q, r); else mb.Tri(mat, p, r, q);
+            }
         }
         public static void GridOut(MeshBuilder mb, string mat, V3 a, V3 b, V3 c, V3 d, V3 want, double cell = 0.5)
         {
