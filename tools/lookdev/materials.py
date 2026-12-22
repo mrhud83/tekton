@@ -9,7 +9,7 @@ import bpy, os, glob
 GREY = {
     "wall": 0.62, "roof": 0.48, "timber": 0.12, "door": 0.16, "stone": 0.55, "interior": 0.025,
     "ground": 0.45, "pottery": 0.42, "basket": 0.32, "linen": 0.72, "bark": 0.2, "leaf": 0.18, "grass": 0.4, "reed": 0.45, "ashlar": 0.55, "land": 0.4, "sea": 0.05,
-    "marble": 0.66, "paintred": 0.3, "paintochre": 0.46, "paintblue": 0.24, "band": 0.6, "tile": 0.4,
+    "marble": 0.66, "paintred": 0.3, "paintochre": 0.46, "paintblue": 0.24, "band": 0.6, "tile": 0.4, "thatch": 0.34,
 }
 
 def _principled(name, value):

@@ -144,10 +144,10 @@ namespace Tekton.Tests
                 var (mb, res, site) = Make(c.role, c.ring, seed, c.h);
                 Assert.StartsWith("steading-", res.Variant);
                 foreach (var kv in mb.Parts) foreach (var v in kv.Value.P) Assert.True(v.Y <= res.Floor + 8.5, $"{kv.Key} at {v.Y - res.Floor:0.0} m");
-                Assert.True(mb.Parts.ContainsKey(Mat.Reed) || mb.Parts.ContainsKey(Mat.Grass), "no thatch or turf");
+                Assert.True(mb.Parts.ContainsKey(Civic.Thatch) || mb.Parts.ContainsKey(Mat.Grass), "no thatch or turf");
                 // several roofs at different heights: ridge heights spread by at least 0.3 m
                 var tops = new SortedSet<double>();
-                foreach (var m in new[] { Mat.Reed, Mat.Grass }) if (mb.Parts.TryGetValue(m, out var p)) foreach (var v in p.P) if (v.Y > res.Floor + 3) tops.Add(Math.Round(v.Y, 1));
+                foreach (var m in new[] { Civic.Thatch, Mat.Grass }) if (mb.Parts.TryGetValue(m, out var p)) foreach (var v in p.P) if (v.Y > res.Floor + 3) tops.Add(Math.Round(v.Y, 1));
                 Assert.True(tops.Count >= 3 && tops.Max - tops.Min > 0.3, "one roof line");
                 foreach (var m in new[] { "marble", "band", "paintred", "paintblue", "paintochre", "tile", "ashlar" }) Assert.False(mb.Parts.ContainsKey(m), m + " on a village barn");
                 if (name == "asclepeion") Assert.True(mb.Parts.ContainsKey(Mat.Dark), "no basin");
