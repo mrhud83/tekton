@@ -27,6 +27,8 @@ Scanned nature (cached outside git in `$TEKTON_ASSET_CACHE/polyhaven/<id>/2k/`, 
 | `polyhaven/pine_sapling_medium` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/pine_sapling_medium | CC0 1.0 | Rob Tuytel, Rico Cilliers |
 | `polyhaven/pine_tree_01` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/pine_tree_01 | CC0 1.0 | Rob Tuytel, Rico Cilliers |
 | `polyhaven/jacaranda_tree` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/jacaranda_tree | CC0 1.0 | Rob Tuytel, Rico Cilliers |
+| `polyhaven/forrest_ground_01` (ground scan, 2k) | Poly Haven, https://polyhaven.com/a/forrest_ground_01 | CC0 1.0 | Rob Tuytel |
+| `polyhaven/leafy_grass` (ground scan, 2k) | Poly Haven, https://polyhaven.com/a/leafy_grass | CC0 1.0 | Charlotte Baglioni |
 | `polyhaven/rock_face_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_face_01 | CC0 1.0 | Dario Barresi |
 | `polyhaven/rock_face_02` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_face_02 | CC0 1.0 | Dario Barresi, Rico Cilliers |
 | `polyhaven/namaqualand_rocks_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/namaqualand_rocks_01 | CC0 1.0 | Greg Zaal, Jenelle van Heerden |

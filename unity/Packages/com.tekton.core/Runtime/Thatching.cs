@@ -38,7 +38,7 @@ namespace Tekton
 
     public static class Thatching
     {
-        public const string Straw = "straw", Shingle = "shingle", Slab = "slab";
+        public const string Straw = "straw", Shingle = "shingle", Slab = "slab", Shake = "shake";
         static readonly V3 Up = new V3(0, 1, 0);
         static double C01(double x) => x < 0 ? 0 : x > 1 ? 1 : x;
         static double Sm(double a, double b, double x) { double t = C01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
@@ -48,12 +48,12 @@ namespace Tekton
             var res = new RoofOut(); var ring = Geo.Ccw(ring0); int n = ring.Count;
             var began = new Dictionary<string, (int p, int t)>(); foreach (var kv in mb.Parts) began[kv.Key] = (kv.Value.P.Count, kv.Value.Tri.Count);
             var nz = new ValueNoise(r.NextU());
-            bool thatch = s.Stuff == RoofStuff.FreshThatch || s.Stuff == RoofStuff.OldThatch || s.Stuff == RoofStuff.Fallen || s.Stuff == RoofStuff.HomeThatch;
+            bool thatch = s.Stuff == RoofStuff.FreshThatch || s.Stuff == RoofStuff.OldThatch || s.Stuff == RoofStuff.Fallen || s.Stuff == RoofStuff.HomeThatch || s.Stuff == RoofStuff.MossThatch;
             bool turf = s.Stuff == RoofStuff.Turf; int lv = s.Level;
-            string mat = thatch || turf ? Mat.Thatch : s.Stuff == RoofStuff.Shingle ? Shingle : Slab;
+            string mat = thatch || turf ? Mat.Thatch : s.Stuff == RoofStuff.Shingle || s.Stuff == RoofStuff.Boards ? Shingle : Slab;
             double thick = thatch ? r.Range(0.3, 0.42) : turf ? r.Range(0.22, 0.3) : s.Stuff == RoofStuff.Slab ? 0.09 : 0.06;
             double over = s.Stuff == RoofStuff.Slab ? Math.Min(s.Over, 0.2) : s.Over;
-            double tone = s.Stuff == RoofStuff.FreshThatch ? r.Range(0.0, 0.12) : s.Stuff == RoofStuff.OldThatch ? r.Range(0.45, 0.7) : s.Stuff == RoofStuff.HomeThatch ? 0.42 : s.Stuff == RoofStuff.Fallen ? 0.8 : turf ? 1 : r.Next() * 0.8;
+            double tone = s.Stuff == RoofStuff.FreshThatch ? r.Range(0.0, 0.12) : s.Stuff == RoofStuff.OldThatch ? r.Range(0.45, 0.7) : s.Stuff == RoofStuff.HomeThatch ? 0.42 : s.Stuff == RoofStuff.MossThatch ? 0.76 : s.Stuff == RoofStuff.Fallen ? 0.8 : turf ? 1 : r.Next() * 0.8;
 
             // the frame: s along the longest side, t across
             V2 ax = new V2(1, 0); double best = 0; int longest = 0;
@@ -100,8 +100,8 @@ namespace Tekton
                 { var p = ax * a + cr * b; if (Sd(p, out _, out _) + rr <= 0) continue; double e = Run(p); if (e > R) { R = e; peak2 = p; } }
             double S = Math.Max(0.38, Math.Min(s.Pitch, s.MaxRise / (0.82 * R)));
             double baseY = s.WallTop - over * S - 0.03;
-            double course = thatch ? r.Range(0.4, 0.55) : s.Stuff == RoofStuff.Slab ? r.Range(0.45, 0.7) : s.Stuff == RoofStuff.Shingle ? r.Range(0.5, 0.75) : 0.6;
-            double step = lv == 0 ? 0 : thatch ? 0.05 : s.Stuff == RoofStuff.Slab ? 0.055 : s.Stuff == RoofStuff.Shingle ? 0.03 : 0, slopeLen = Math.Sqrt(1 + S * S);
+            double course = thatch ? r.Range(0.4, 0.55) : s.Stuff == RoofStuff.Slab ? r.Range(0.45, 0.7) : s.Stuff == RoofStuff.Shingle ? r.Range(0.5, 0.75) : s.Stuff == RoofStuff.Boards ? r.Range(1.5, 2.1) : 0.6;
+            double step = lv == 0 ? 0 : thatch ? 0.05 : s.Stuff == RoofStuff.Slab ? 0.055 : s.Stuff == RoofStuff.Shingle ? 0.03 : s.Stuff == RoofStuff.Boards ? 0.045 : 0, slopeLen = Math.Sqrt(1 + S * S);
             // sunken places, and for a roof part fallen in, the hole
             var dips = new List<(V2 at, double rad, double depth)>(); int nd = thatch || turf ? 1 + r.Int(3) : r.Int(2);
             for (int k = 0; k < nd; k++) dips.Add((ax * r.Range(s0, s1) + cr * r.Range(t0, t1), r.Range(0.7, 1.5), r.Range(0.08, 0.2)));
@@ -336,7 +336,7 @@ namespace Tekton
                             Strand(On(p, 0.0), (Up * rs.Range(0.2, 1) + V3.Plan(cr, 0) * rs.Range(-1, 1) + V3.Plan(ax, 0) * rs.Range(-0.6, 0.6)).Norm, Up, rs.Range(0.05, 0.2), strandW);
                         }
                 }
-                if (s.Stuff == RoofStuff.Shingle)
+                if (s.Stuff == RoofStuff.Shingle || s.Stuff == RoofStuff.Boards)
                 {
                     // a driftwood pole along the ridge and stones to hold the boards down
                     for (int k = 0; k + 1 < res.Ridge.Count; k++) Props.Bar(mb, Mat.Timber, res.Ridge[k] + Up * 0.05, res.Ridge[k + 1] + Up * 0.05, 0.05);
@@ -370,7 +370,7 @@ namespace Tekton
             // ---- growth: grass and weeds where damp gathers, on the shaded side, at the ridge and in the hollows
             if (lv >= 1 && (thatch || turf) && s.Stuff != RoofStuff.FreshThatch)
             {
-                int clusters = turf ? 5 + r.Int(5) : s.Stuff == RoofStuff.HomeThatch ? 5 : 1 + r.Int(4);
+                int clusters = turf || s.Stuff == RoofStuff.MossThatch ? 6 + r.Int(6) : s.Stuff == RoofStuff.HomeThatch ? 5 : 1 + r.Int(4);
                 for (int k = 0; k < clusters; k++)
                 {
                     V2 at = peak2; bool ok = false;
@@ -386,6 +386,67 @@ namespace Tekton
                         if (Sd(p, out _, out _) + rr < 0.12 || InHole(p) || !Free(V3.Plan(p, 0), 0.75)) continue;
                         Plants.Tuft(mb, V3.Plan(p, Top(p) - 0.015), r.Range(0.07, turf ? 0.3 : 0.2), r, lv >= 2 ? 0.5 : 0.12);
                     }
+                }
+            }
+
+            // ---- a turf roof is a meadow: living grass all over it, long and combed downhill, thin and brown on the dry
+            // ridge, hanging over the eave. Without it the turf reads as putty.
+            // An old mossed thatch has the same only in patches: on the shaded side, by the ridge, in the hollows.
+            bool mossy = s.Stuff == RoofStuff.MossThatch;
+            if (lv >= 1 && (turf || mossy))
+            {
+                var blades = mb.Of("turf"); double area = Math.Abs(Geo.Area(ring)); int want = (int)Math.Min(lv >= 2 ? 42000 : 26000, area * (lv >= 2 ? 520 : 340));
+                void T3(V3 a, V3 b, V3 c, double va, double vb, double vc, V3 nn, V3 w)
+                {
+                    // wound to face the way its light normal points, and that normal never square to the blade
+                    var fn = V3.Cross(b - a, c - a); if (fn.Len < 1e-10) return; fn = fn.Norm; if (V3.Dot(fn, nn) < 0) { (b, c) = (c, b); (vb, vc) = (vc, vb); fn = fn * -1; } if (V3.Dot(fn, nn) < 0.35) nn = (nn + fn * 0.6).Norm;
+                    int i = blades.P.Count; blades.P.Add(a); blades.P.Add(b); blades.P.Add(c); for (int q = 0; q < 3; q++) { blades.N.Add(nn); blades.W.Add(w); }
+                    blades.UV.Add(new V2(0, va)); blades.UV.Add(new V2(1, vb)); blades.UV.Add(new V2(0.5, vc)); blades.Tri.Add(i); blades.Tri.Add(i + 1); blades.Tri.Add(i + 2);
+                }
+                for (int k = 0; k < want; k++)
+                {
+                    var p = ax * r.Range(s0 - over, s1 + over) + cr * r.Range(t0 - over, t1 + over); double e = Sd(p, out _, out _) + rr, pick = r.Next(); if (e < 0.015) continue;
+                    double up01 = C01(Run(p) / R), thickness = C01(nz.At(p.X * 0.8 + 60, p.Y * 0.8) * 1.5 - 0.1 + (nz.At(p.X * 4 + 9, p.Y * 4) - 0.5) * 0.6), eave = Sm(0.3, 0.05, e);
+                    var gn = NormalAt(p); if (mossy) { thickness = Sm(0.5, 0.95, thickness + 0.35 * C01(gn.Z * 1.6) + 0.25 * Sm(0.7, 0.95, up01) - 0.2); if (pick > thickness) continue; }
+                    if (pick > 0.3 + 0.7 * thickness + eave || !Free(V3.Plan(p, 0), 0.3)) continue; var down = new V3(gn.X, 0, gn.Z); down = down.Len > 0.03 ? down.Norm : V3.Plan(cr, 0); var root = V3.Plan(p, Top(p) - 0.01);
+                    double h = r.Range(0.05, 0.13) * (0.7 + 0.8 * thickness) * (1 + 0.7 * eave), a = r.Range(0, 6.28); var side = new V3(Math.Cos(a), 0, Math.Sin(a)) * r.Range(0.0022, 0.0042);
+                    var stand = (gn * 0.6 + Up * 0.5 + new V3(r.Range(-0.45, 0.45), 0, r.Range(-0.45, 0.45))).Norm; var mid = root + stand * (h * 0.55) + down * (h * 0.12); var tip = mid + stand * (h * 0.22) + down * (h * r.Range(0.25, 0.55)) - Up * (h * (0.1 + 0.55 * eave));
+                    double dry = C01(0.25 + 0.5 * up01 * up01 + (nz.At(p.X * 0.5, p.Y * 0.5 + 33) - 0.5) * 1.1 + r.Range(-0.2, 0.2)); var w = new V3(dry, r.Chance(0.08 + 0.12 * up01) ? 1 : 0, 0); var nn = (gn * 1.5 + stand).Norm;
+                    T3(root - side, root + side, mid + side * 0.7, 0, 0, 0.55, nn, w); T3(root - side, mid + side * 0.7, mid - side * 0.7, 0, 0.55, 0.55, nn, w); T3(mid - side * 0.7, mid + side * 0.7, tip, 0.55, 0.55, 1, nn, w);
+                }
+            }
+
+            // ---- a wooden roof is real split wood: every shake or plank its own piece, riven, uneven in width and length,
+            // lapped over the two below and lifting a little at the butt. Drawn on a flat surface it reads as tiles.
+            if (lv >= 1 && (s.Stuff == RoofStuff.Shingle || s.Stuff == RoofStuff.Boards))
+            {
+                var wood = mb.Of(Shake); bool plank = s.Stuff == RoofStuff.Boards; double show = plank ? r.Range(1.0, 1.35) : r.Range(0.2, 0.27), lenK = plank ? 1.25 : 2.3, wLo = plank ? 0.13 : 0.07, wHi = plank ? 0.24 : 0.17;
+                void Q4(V3 a, V3 b, V3 c, V3 d, V3 want, V2 ta, V2 tb, V2 tc, V2 td, V3 w)
+                {
+                    var nn = V3.Cross(b - a, d - a); if (nn.Len < 1e-9) return; nn = nn.Norm; bool turn = V3.Dot(nn, want) < 0; if (turn) nn = nn * -1; int i = wood.P.Count;
+                    foreach (var (v, t) in new[] { (a, ta), (b, tb), (c, tc), (d, td) }) { wood.P.Add(v); wood.N.Add(nn); wood.UV.Add(t); wood.W.Add(w); }
+                    foreach (int q in turn ? new[] { 0, 2, 1, 0, 3, 2 } : new[] { 0, 1, 2, 0, 2, 3 }) wood.Tri.Add(i + q);
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    double L = (inner[(i + 1) % n] - inner[i]).Len; if (L < 0.3) continue; double run = show / slopeLen;
+                    for (int row = 0; row * run < 2.2 * R + 1; row++)
+                        for (double u = -rr - 3; u < L + rr + 3;)
+                        {
+                            double w = r.Range(wLo, wHi), gap = r.Range(0.002, 0.01), jig = r.Range(-0.12, 0.12) * run, tone01 = r.Next(), tiltA = r.Range(-0.035, 0.035), lift = r.Range(0.004, plank ? 0.02 : 0.03); bool gone = r.Chance(plank ? 0.01 : 0.018); double lenR = r.Range(0.9, 1.1), tu = r.Range(0, 9), tv = r.Range(0, 9);
+                            double uc = u + w / 2; u += w + gap; if (gone) continue;
+                            var butt2 = inner[i] + eDir[i] * uc + eIn[i] * (row * run + jig - rr + 0.02); if (Sd(butt2, out _, out _) + rr < 0.01) continue;
+                            var gn = NormalAt(butt2 + eIn[i] * 0.1); var fall = new V2(gn.X, gn.Z); if (fall.Len < 0.15 || V2.Dot(fall.Norm, eIn[i]) > -0.8) continue;      // this side's slope only
+                            double len = show * lenK * lenR; var head2 = butt2 + eIn[i] * (len / slopeLen); if (Run(head2) > R * 1.02 || Sd(head2, out _, out _) + rr < 0.01) { len *= 0.55; head2 = butt2 + eIn[i] * (len / slopeLen); if (Sd(head2, out _, out _) + rr < 0.01) continue; }
+                            if (!Free(V3.Plan(butt2, 0), w)) continue;
+                            var bt = V3.Plan(butt2, Smooth(butt2)) + gn * (step + 0.012 + lift); var hd = V3.Plan(head2, Smooth(head2)) + gn * (step + 0.004); var al = (hd - bt).Norm; var sd = V3.Cross(gn, al).Norm; sd = (sd + al * tiltA).Norm; double th = plank ? 0.028 : 0.017;
+                            V3 aq = bt - sd * (w / 2), bq = bt + sd * (w / 2), cq = hd + sd * (w / 2), dq = hd - sd * (w / 2), dn = gn * th; double ragged = r.Range(-0.02, 0.02); bq = bq + al * ragged;
+                            var wt = new V3(tone01, 0, 0.3); var we = new V3(tone01, 1, 0.3);
+                            Q4(aq, bq, cq, dq, gn, new V2(tu, tv), new V2(tu + w, tv), new V2(tu + w, tv + len), new V2(tu, tv + len), wt);
+                            Q4(aq, bq, bq - dn, aq - dn, al * -1, new V2(tu, tv), new V2(tu + w, tv), new V2(tu + w, tv + th), new V2(tu, tv + th), we);
+                            Q4(aq, dq, dq - dn, aq - dn, sd * -1, new V2(tu, tv), new V2(tu, tv + len), new V2(tu + th, tv + len), new V2(tu + th, tv), wt);
+                            Q4(bq, cq, cq - dn, bq - dn, sd, new V2(tu, tv), new V2(tu, tv + len), new V2(tu + th, tv + len), new V2(tu + th, tv), wt);
+                        }
                 }
             }
 

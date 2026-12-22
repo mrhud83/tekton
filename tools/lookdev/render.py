@@ -174,7 +174,7 @@ def position_frame(path):
         g_, e_, o_ = t.nodes.new("ShaderNodeNewGeometry"), t.nodes.new("ShaderNodeEmission"), t.nodes.new("ShaderNodeOutputMaterial")
         t.links.new(g_.outputs["Position"], e_.inputs["Color"]); t.links.new(e_.outputs[0], o_.inputs[0])
     im, keep = scene.render.image_settings, (scene.cycles.samples, scene.cycles.use_denoising, scene.render.film_transparent, scene.render.image_settings.color_mode, scene.render.image_settings.color_depth, scene.render.filepath, scene.cycles.sample_clamp_direct, scene.cycles.sample_clamp_indirect)
-    vl.material_override = mt; scene.cycles.samples = 4; scene.cycles.use_denoising = False; scene.render.film_transparent = True
+    vl.material_override = mt; scene.cycles.samples = 16; scene.cycles.use_denoising = False; scene.render.film_transparent = True
     im.color_mode = "RGBA"; im.color_depth = "32"; scene.render.filepath = path; scene.cycles.sample_clamp_direct = scene.cycles.sample_clamp_indirect = 0
     # emission cannot be negative: shift everything up, and back again below
     sh = 100000.0; e_ = mt.node_tree.nodes["Emission"]; g_ = mt.node_tree.nodes["Geometry"]
@@ -224,7 +224,7 @@ for cam in frames["cameras"]:
         b_ = np.array(cam_.matrix_world.to_3x3()); s3 = np.array(ts_, "float32")
         shadow = mist.SunShadow(np.array(mid_, "float32"), b_[:, 0].astype("float32"), b_[:, 1].astype("float32"), s3, 130.0, np.where(cs_ > 0.4, ps_ @ s3, -1e9).astype("float32"))
         scene.render.resolution_x, scene.render.resolution_y = res_; scene.camera = co; bpy.data.objects.remove(cam_)
-        post = lambda lin: mist.apply(lin, pos, cover, tuple(at), r @ m.T, tuple(-travel), {**mist.MIST, **L.get("mist", {})}, gaps=GAPS, shift=SHIFT, clouds="cloud" in L, shadow=shadow, lamps=LAMPS, hearths=[tuple(to_bl(p)) for p in frames.get("hearths", [])])
+        post = lambda lin: mist.apply(lin, pos, cover, tuple(at), r @ m.T, tuple(-travel), {**mist.MIST, **L.get("mist", {})}, gaps=GAPS, shift=SHIFT, clouds=L.get("clouds", "cloud" in L), shadow=shadow, lamps=LAMPS, hearths=[tuple(to_bl(p)) for p in frames.get("hearths", [])])
     # the frame itself comes last: before it no picture has been loaded, so the passes above cost little memory
     bpy.ops.render.render(write_still=True)
     for im_ in bpy.data.images: im_.buffers_free()

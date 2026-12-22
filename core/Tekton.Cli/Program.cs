@@ -48,6 +48,7 @@ if (outDir != null)
     if (slice.HomeId != null) Views.Home(town, plan, slice);
     Views.Clear(town, slice);
     Views.Trees(town, slice);
+    Views.NearGround(town, slice);
     town.Mesh.WriteObj(Path.Combine(outDir, "slice.obj"), town.Origin);
     var ci = CultureInfo.InvariantCulture; var o = town.Origin;
     string P3(V3 v) => string.Format(ci, "[{0:0.###},{1:0.###},{2:0.###}]", v.X - o.X, v.Y - o.Y, -(v.Z - o.Z));

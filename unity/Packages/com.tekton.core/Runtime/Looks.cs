@@ -13,7 +13,7 @@ using System.Runtime.CompilerServices;
 
 namespace Tekton
 {
-    public enum RoofStuff { FreshThatch, OldThatch, Turf, Shingle, Slab, Fallen, HomeThatch }
+    public enum RoofStuff { FreshThatch, OldThatch, Turf, Shingle, Slab, Fallen, HomeThatch, MossThatch, Boards }
     public enum RidgeKind { Hipped, Gabled, HalfHipped, LeanTo, Stepped }
     public enum WallStuff { Boulder, Rubble, Lime, Daub, Boards }
 
@@ -32,6 +32,9 @@ namespace Tekton
     {
         public const double Near = 25, EaveStep = 0.3;
         const int Block = 37;
+        /// What a village house is roofed with (owner, 2026-12-22): thatch in every age and state, and now and then weathered
+        /// wood. Turf and stone slab stay for other buildings of the world, not for these.
+        static readonly RoofStuff[] Kinds = { RoofStuff.FreshThatch, RoofStuff.OldThatch, RoofStuff.MossThatch, RoofStuff.Shingle, RoofStuff.Boards, RoofStuff.Fallen };
         sealed class Memo { public readonly Dictionary<string, HouseLook> Look = new Dictionary<string, HouseLook>(); public readonly Dictionary<string, double> Eave = new Dictionary<string, double>(); }
         static readonly ConditionalWeakTable<Plan, Memo> memo = new ConditionalWeakTable<Plan, Memo>();
 
@@ -54,11 +57,11 @@ namespace Tekton
             int start = (int)(Rng.Hash($"{ci}|{cj}|cell|{seed}") % Block);
             int i = cls * Block + (start + rank) % Block, r30 = i % 30, q = i / 30;
             var r = Rng.For(b.Id, seed, Purpose.Structure, 77);
-            var look = new HouseLook { Roof = (RoofStuff)(r30 % 6), Ridge = (RidgeKind)(r30 % 5), Wall = (WallStuff)((q + 2 * r30) % 5) };
+            var look = new HouseLook { Roof = Kinds[r30 % 6], Ridge = (RidgeKind)(r30 % 5), Wall = (WallStuff)((q + 2 * r30) % 5) };
             if (home) { look.Roof = RoofStuff.HomeThatch; look.Ridge = r.Chance(0.5) ? RidgeKind.Hipped : RidgeKind.HalfHipped; look.Wall = WallStuff.Boulder; }
             // a lean-to roof only suits a small or narrow footprint
             double area = Math.Abs(Geo.Area(b.Ring));
-            look.Pitch = look.Roof == RoofStuff.Slab ? r.Range(0.5, 0.68) : look.Roof == RoofStuff.Shingle ? r.Range(0.62, 0.85) : look.Roof == RoofStuff.Turf ? r.Range(0.7, 0.95) : r.Range(0.98, 1.32);
+            look.Pitch = look.Roof == RoofStuff.Boards ? r.Range(0.6, 0.78) : look.Roof == RoofStuff.Shingle ? r.Range(0.62, 0.85) : r.Range(0.98, 1.32);
             if (home) look.Pitch = r.Range(1.18, 1.3);
             look.Eave = EaveOf(plan, b, seed, m) + (home ? 0.0 : 0);
             lock (m) m.Look[key] = look;

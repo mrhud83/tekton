@@ -60,6 +60,16 @@ WEATHER = {
             "air": 1 / 2600.0, "sea": (1 / 95.0, 22.0, 150.0), "drift": (1 / 13.0, 7.0, 30.0), "clear": 5.0,
             "sky_edge": (1.02, 0.95, 0.82), "sky_sun": (1.0, 0.92, 0.78)},
     },
+    # "morning": the fog has burnt off. A clear warm sun from the side, blue sky with a few clouds, long shadows on wet
+    # grass; only a thin breath of mist left lying in the low ground far off.
+    "morning": {
+        "sun_strength": 6.2, "sun_color": (1.0, 0.86, 0.67), "sun_angle": 0.6, "sun_elevation": 27.0, "sun_ahead": 104.0,
+        "sky_horizon": tuple(srgb8(c) for c in (196, 210, 220)), "sky_zenith": tuple(srgb8(c) for c in (92, 136, 188)),
+        "ambient_tint": (0.95, 0.93, 0.92), "haze": tuple(srgb8(c) for c in (186, 200, 208)), "exposure": 0.95, "knee": 0.76, "clouds": "fair",
+        "mist": {
+            "color": (0.46, 0.55, 0.62), "glow": (1.0, 0.86, 0.66), "glow_power": 4.0, "glow_amount": 0.5, "glow_base": 0.25,
+            "air": 1 / 5200.0, "sea": (1 / 900.0, 14.0, 160.0), "drift": (1 / 420.0, 1.6, 30.0), "clear": 12.0},
+    },
     # "lamplit": the blue half hour after the sun has gone. The last light is in the sky; fires and lamps own the ground.
     "lamplit": {
         "sun_strength": 0.22, "sun_color": (0.62, 0.78, 1.0), "sun_angle": 9.0, "sun_elevation": 24.0, "sun_ahead": 40.0,

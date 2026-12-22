@@ -84,7 +84,36 @@ def heavy_sky(rgb, d, to_sun, seed=5, edge_sun=(1.5, 1.0, 0.58), disc=(1.0, 0.62
     belly, edge = belly * light, edge * light; sky = rgb + np.array(disc, "float32") * light * (0.55 * s ** 10 + 0.9 * s ** 90)
     return sky * (1 - c * 0.93) + (belly + (edge - belly) * (lit[:, None] ** 1.6) * (0.35 + 0.65 * s)) * c * 0.93
 
-def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(0, 0), clouds=False, shadow=None, hearths=(), lamps=()):
+def fair_sky(rgb, d, to_sun, seed=17):
+    """Fair weather: loose white cloud in broken banks, soft-edged, bright where the sun strikes, grey-blue beneath,
+    with blue sky between and high thin streaks. d (n, 3) view directions."""
+    import numpy as np
+    up = np.maximum(d[:, 2], 0.015); q = np.stack([d[:, 0] / (up + 0.16), d[:, 1] / (up + 0.16), np.zeros(len(d))], -1).astype("float32")
+    def fbm(q): return sum(a * _noise(q * s + o, seed + i) for i, (a, s, o) in enumerate([(0.46, 0.8, 0), (0.25, 1.9, 3.1), (0.14, 4.3, 9.7), (0.08, 9.6, 5.5), (0.045, 21.0, 2.2), (0.025, 46.0, 7.7)]))
+    q[:, :2] += 0.35 * np.stack([_noise(q * 1.7 + 4, seed + 9), _noise(q * 1.7 + 11, seed + 10)], -1); n = fbm(q)
+    toward = np.array([to_sun[0], to_sun[1], 0.0], "float32"); lit = np.clip((n - fbm(q + toward * 0.13)) * 5 + 0.55, 0, 1)[:, None]
+    c = np.clip((n - 0.47) / 0.24, 0, 1); c = (c * c * (3 - 2 * c))[:, None] * np.clip(d[:, 2:3] * 7, 0, 1)
+    wisp = np.clip((_noise(q * np.array([0.5, 2.6, 1], "float32") + 20, seed + 12) - 0.5) * 1.2, 0, 1)[:, None] * 0.22 * np.clip(d[:, 2:3] * 4, 0, 1)
+    s = np.clip(d @ np.asarray(to_sun, "float32"), 0, 1)[:, None]; white = np.array([0.98, 0.93, 0.86], "float32") * (0.86 + 0.5 * s ** 3); under = np.array([0.42, 0.49, 0.58], "float32")
+    sky = rgb + np.array([1.0, 0.88, 0.68], "float32") * (0.18 * s ** 6 + 0.8 * s ** 300); sky = sky * (1 - wisp) + white * wisp
+    return sky * (1 - 0.9 * c) + (under + (white - under) * lit) * 0.9 * c
+
+def apply(rgb, pos, cover, eye, rays, to_sun, *a, **kw):
+    """_apply, with clean edges: a pixel half leaf and half sky gets the leaf's mist and the sky's mist, each
+    for its own share. One mist for both leaves a speckled, glowing rim round every tree and roof."""
+    import numpy as np
+    edge = (cover > 0.004) & (cover < 0.996); solid = np.where(cover > 0.004, 1.0, 0.0).astype("float32"); own = rgb
+    if not edge.any() or not (cover <= 0.004).any(): return _apply(rgb, pos, solid, eye, rays, to_sun, *a, **kw)
+    # what the plain sky was behind those pixels: a smooth function of direction, fitted where only sky is seen
+    def terms(d): x, y, z = d[..., 0], d[..., 1], d[..., 2]; return np.stack([np.ones_like(x), x, y, z, x * x, y * y, x * y, x * z, y * z], -1)
+    sky = cover <= 0.004; A = terms(rays[sky])[::7]; k, *_ = np.linalg.lstsq(A.astype("float64"), rgb[sky][::7].astype("float64"), rcond=None); behind = np.maximum(terms(rays) @ k, 0).astype("float32")
+    c = cover[..., None]; own = np.where(edge[..., None], np.clip((rgb - (1 - c) * behind) / np.maximum(c, 0.12), 0, np.maximum(rgb, 0)), rgb).astype("float32")
+    out = _apply(own, pos, solid, eye, rays, to_sun, *a, **kw)
+    h, w = cover.shape; half = _apply(behind[::2, ::2], pos[::2, ::2], np.zeros_like(cover[::2, ::2]), eye, rays[::2, ::2], to_sun, *a, **kw)
+    far = np.repeat(np.repeat(half, 2, 0), 2, 1)[:h, :w]
+    return np.where(edge[..., None], out * c + far * (1 - c), out)
+
+def _apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(0, 0), clouds=False, shadow=None, hearths=(), lamps=()):
     """rgb (h,w,3) linear; pos (h,w,3) world hit points, z up; cover (h,w) 1 where something was hit;
     eye (3,); rays (h,w,3) unit view directions; to_sun (3,) unit. Returns the frame in mist."""
     import numpy as np
@@ -108,10 +137,10 @@ def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(
         step = T * (1 - np.exp(-od)); T *= np.exp(-od); full += step
         g = sun_through(mid, to_sun, gaps, shift) if gaps is not None else np.ones(len(dist), "float32")
         if shadow is not None and k and a.min() < shadow.reach:   # walls and trees throw shadows through the mist
-            g = g * sum(shadow.sees_sun(eye + d * (a + (b - a) * ((j + jit) / 3 % 1))[:, None]) for j in range(3)) / 3
+            g = g * (0.35 + 0.65 * sum(shadow.sees_sun(eye + d * (a + (b - a) * ((j + jit) / 3 % 1))[:, None]) for j in range(3)) / 3)      # mist scatters light into its own shadows: a shaft never has a hard dark side
         lit += step * g; a = b
     if shadow is not None:   # the jitter's grain goes, the shafts stay: a small blur of how sunlit each ray's mist is
-        q = (lit / np.maximum(full, 1e-6)).reshape(h, w); r = max(1, w // 420)
+        q = (lit / np.maximum(full, 1e-6)).reshape(h, w); r = max(2, w // 130)
         for ax in (0, 1):
             pad = np.pad(q, [(r + 1, r) if i == ax else (0, 0) for i in (0, 1)], mode="edge"); c = np.cumsum(pad, axis=ax, dtype="float64"); m = 2 * r + 1
             q = ((c[m:, :] - c[:-m, :]) if ax == 0 else (c[:, m:] - c[:, :-m])) / m
@@ -120,7 +149,8 @@ def apply(rgb, pos, cover, eye, rays, to_sun, M=MIST, seed=7, gaps=None, shift=(
     s = np.clip(d @ np.asarray(to_sun, "float32"), 0, 1)[:, None] ** M["glow_power"] * M["glow_amount"] + M["glow_base"]
     air = np.array(M["color"], "float32") * (full - lit * np.minimum(s, 1)) + np.array(M["glow"], "float32") * s * lit
     base = rgb.reshape(-1, 3)
-    if clouds: base = np.where(cov[:, None] < 0.999, base * cov[:, None] + heavy_sky(base, d, to_sun, edge_sun=M.get("sky_edge", (1.5, 1.0, 0.58)), disc=M.get("sky_sun", (1.0, 0.62, 0.32)), light=M.get("sky_light", 1.0)) * (1 - cov[:, None]), base)
+    if clouds == "fair": base = np.where(cov[:, None] < 0.999, base * cov[:, None] + fair_sky(base, d, to_sun) * (1 - cov[:, None]), base)
+    elif clouds: base = np.where(cov[:, None] < 0.999, base * cov[:, None] + heavy_sky(base, d, to_sun, edge_sun=M.get("sky_edge", (1.5, 1.0, 0.58)), disc=M.get("sky_sun", (1.0, 0.62, 0.32)), light=M.get("sky_light", 1.0)) * (1 - cov[:, None]), base)
     out = base * T + air
     for lamp in lamps:
         if np.hypot(lamp["flame"][0] - eye[0], lamp["flame"][1] - eye[1]) < 140: out = _spill(out, lamp, eye, d, np.where(cov > 0.5, hit, 400.0), M)
@@ -156,12 +186,12 @@ def _smoke(rgb, at, eye, d, hit, to_sun, M, i, gaps, shift):
         return at[:2] + k + np.stack([np.sin(s * 0.9 + i * 2.1) * curl, np.cos(s * 0.7 + i) * curl], -1)
     for _ in range(5):
         t = ((axis(s) - eye[:2]) * d[:, :2]).sum(1) / flat; s = np.clip(eye[2] + d[:, 2] * t - at[2], -1, 16).astype("float32")
-    p = eye + d * t[:, None]; off = np.hypot(*(p[:, :2] - axis(s)).T); r = 0.13 + 0.085 * np.maximum(s, 0)
+    p = eye + d * t[:, None]; off = np.hypot(*(p[:, :2] - axis(s)).T); r = 0.12 + 0.07 * np.maximum(s, 0)
     ok = (t > 1) & (t < hit + 0.2) & (s > 0) & (s < 15.9) & (off < 3 * r)
     if not ok.any(): return rgb
     q = p[ok]; q[:, 2] -= 1.7 * i; so, ro = s[ok], r[ok]
     n = 0.6 * _noise(q / np.array([0.5, 0.5, 0.9], "float32"), 71 + i) + 0.4 * _noise(q / np.array([0.17, 0.17, 0.3], "float32"), 97 + i)
-    a = 1 - np.exp(-1.15 * np.exp(-(off[ok] / ro) ** 2) * np.clip(n * 2.3 - 0.55, 0, 1.4) * (0.13 / ro) ** 0.55 * np.clip(so / 0.5, 0, 1) * np.clip((15 - so) / 9, 0, 1))
+    a = 1 - np.exp(-0.8 * np.exp(-(off[ok] / ro) ** 2) * np.clip(n * 2.3 - 0.55, 0, 1.4) * (0.13 / ro) ** 0.55 * np.clip(so / 0.5, 0, 1) * np.clip((9.5 - so) / 8, 0, 1) ** 1.5)
     a = (a * np.exp(-t[ok] / 180.0))[:, None]; g = (sun_through(p[ok], to_sun, gaps, shift) if gaps is not None else np.ones(ok.sum()))[:, None]
     c = np.clip(d[ok] @ np.asarray(to_sun, "float32"), 0, 1)[:, None]
     col = np.array(M["color"], "float32") * 1.1 + np.array(M["glow"], "float32") * (0.18 + 0.55 * c ** 3) * g

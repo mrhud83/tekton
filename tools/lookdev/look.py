@@ -240,9 +240,9 @@ def wall(mat):
     rock2 = g.mix((redm, 0), (rock2, "Result"), (1.5, 0.92, 0.7, 1), blend="MULTIPLY")
     # lichen: pale grey-green and ochre crusts over about a quarter of the stone
     li_n = g.world_noise(4.2, 5.0); li_f = g.world_noise(46.0, 3.0)
-    li = g.math("MULTIPLY", (_ramp(g, (li_n, "Fac"), 0.54, 0.6), "Result"), (_ramp(g, (li_f, "Fac"), 0.36, 0.56), "Result"))
+    li = g.math("MULTIPLY", (_ramp(g, (li_n, "Fac"), 0.55, 0.72), "Result"), (_ramp(g, (li_f, "Fac"), 0.4, 0.75), "Result"))
     _key("lichenrock", "lichen_rock", (150, 148, 122)); _, li_c = g.graded("lichenrock", g.uv(0.7, 0.4, (0.21, 0.63)))
-    rock2 = g.mix((g.math("MULTIPLY", (li, 0), 0.8), 0), (rock2, "Result"), (li_c, 0))
+    rock2 = g.mix((g.math("MULTIPLY", (li, 0), 0.6), 0), (rock2, "Result"), (li_c, 0))
 
     # remains of the render cling to the masonry: thick near the broken edge (R just under 1), thin elsewhere
     near = _ramp(g, (w, "Red"), 0.99, 0.88); rem_n = g.world_noise(9.0, 5.0)
@@ -477,6 +477,10 @@ def ground(mat):
     verge, verge_h, verge_m = layer("verge2", 3.0, 0.05, 2, flatten=0.35)
     scree, scree_h, scree_m = layer("earth", 4.1, 0.015, 3)
     slab, slab_h, slab_m = layer("slab", 2.2, 0.06, 4, flatten=0.2)
+    # the sward between the blades: scanned turf with its twigs, clover and dead leaves, never a flat green
+    ANCHOR["sward"] = (88, 88, 60); SRC["sward"] = "forrest_ground_01" if have("forrest_ground_01") else "rocks_ground_06"
+    ANCHOR["sward2"] = (92, 84, 58); SRC["sward2"] = "leafy_grass" if have("leafy_grass") else "rocks_ground_06"
+    sw1, sw1_h, sw1_m = layer("sward", 2.3, 0.05, 5, desat=0.15); sw2, sw2_h, sw2_m = layer("sward2", 2.0, 0.05, 6, desat=0.15)
 
     # the lane: packed dust, stones showing on the crown and the track's edges, paler wheel paths
     crown = mul(R, (g.math("SUBTRACT", 1.0, mul(B, 0.85)), 0))
@@ -523,8 +527,10 @@ def ground(mat):
     broken = mul(sm(add(nz(9.0, 3.0, 30.0), mul(nz(40.0, 2.0, 31.0), 0.5), mul(turf, 0.35)), 0.62, 0.86), turf)
     tgrain = (g.math("ADD", mul(nz(120.0, 2.0, 32.0), 0.9), 0.55), 0)
     tsc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(tcol, "Result", tsc, 0); g.link(tgrain[0], tgrain[1], tsc, "Scale")
-    base = g.mix(mul(broken, 0.9), (base, "Result"), (tsc, 0))
-    base_m = add(base_m, mul(mul(broken, nz(120.0, 2.0, 32.0)), 0.02))
+    swk = sm(nz(0.4, 3.0, 43.0), 0.4, 0.6); sward = g.mix(swk, sw1, sw2); sw_m = fmix(swk, sw1_m, sw2_m)
+    sward = g.mix(0.22, (sward, "Result"), (tsc, 0))      # a little of the drift of green to straw over it
+    cov = sm(add(turf, mul(broken, 0.4), mul((g.math("SUBTRACT", fmix(swk, sw1_h, sw2_h), 0.5), 0), 0.7)), 0.3, 0.62)      # it comes in over the earth by its own height
+    base = g.mix(cov, (base, "Result"), (sward, "Result")); base_m = fmix(cov, base_m, sw_m)
     # no kerb: where lane and verge meet, dust and dry litter lie in drifts across the join
     band = mul(mul(Gn, (g.math("SUBTRACT", 1.0, Gn), 0)), 4.0)
     litter = mul(mul(band, sm(nz(1.7, 4.0, 15.0), 0.42, 0.62)), 0.45)
@@ -973,6 +979,7 @@ def apply(objs, far, paint=0.0):
         "straw": lambda m: __import__("roofs").straw(m),
         "shingle": lambda m: __import__("roofs").shingle(m),
         "slab": lambda m: __import__("roofs").slab(m),
+        "shake": lambda m: __import__("roofs").shake(m),
         **__import__("wonder").TABLE,   # the wonders (tools/lookdev/wonder.py)
     }
     for o in objs:

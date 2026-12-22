@@ -9,6 +9,6 @@ Read `docs/BRIEF.md` first. It holds the goal, the method, the lessons from Layr
 
 ## Hard rules
 - The look comes before phone tuning. Judge by fixed frames compared with the concept comp, never by tests alone.
-- Don't put buildings where the map has none. No people or animals. No visible tiling. Snow only if it is really snowing. It must be buttery smooth.
+- Don't put buildings where the map has none. People are sparse; animals only as `docs/DECISIONS.md` allows (owner, 2026-12-22). No visible tiling. Snow only if it is really snowing. It must be buttery smooth.
 - Original art only: take methods, never assets, names or layouts from existing games or films. Record every asset's source and licence in `ASSETS.md`.
 - Never force-push. Confirm with the owner before outward-facing actions. Report what was verified and what wasn't.

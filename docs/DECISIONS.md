@@ -265,3 +265,19 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - The player's own house has no calling yet: finding it is theirs.
 - "You will meet and learn and be challenged by these different sources, and practice in your
   neighborhood" (owner): each neighbour is a teacher, a practice nearby and a test. See `docs/NEIGHBOURS.md`.
+
+## 2026-12-22, morning: the look first, seen from above too (owner)
+- "No let's nail the look": the look comes before a phone build.
+- "Roofs should all be variations on thatched roofs? Or some wood, others thatch." Village houses are thatch in every
+  age and state (fresh, old, mossed, part fallen), about a third weathered wood (split shakes or long planks), each piece
+  real. No turf or slate on them. "And fix the weird tiled roof": wood is never a drawn pattern.
+- "The ground doesn't look quite right where it's smooth and green": scanned sward and real blades, never a flat green.
+- "Tree needs to realistically go into the ground": soil, moss and grass are heaped over a great tree's roots.
+- "Make sure mist ends gradually": leaf and sky in one pixel each get their own mist; shafts have soft sides.
+- "Let's see with less mist and more sunshine": weather `morning`.
+- People and animals, replacing the earlier "no people or animals": "What kind of farm animals should we include? Will need
+  to design the people who wander in this game. But they are sparse."
+- The player: "there should be a walking/running figure of the user seen from above (but when inside, no). They need to have
+  a girl and boy option, different clothes and hair options. Make this overhead view of the character super realistic
+  without crashing our space. Or best to just be a magical indicator?" Outdoors the game is seen from above (camera
+  `follow`), indoors through the player's own eyes. Our proposal, awaiting the owner: a real figure, not an indicator.

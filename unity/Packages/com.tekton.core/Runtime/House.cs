@@ -1333,7 +1333,7 @@ namespace Tekton
             if (vi > 0)
             {
                 sp.Ridge = home ? RidgeKind.LeanTo : (RidgeKind)(((int)look.Ridge + vi) % 5); sp.Pitch = look.Pitch * (vi % 2 == 1 ? 0.82 : 1.1);
-                if (vi % 2 == 1) sp.Stuff = look.Roof == RoofStuff.Turf ? RoofStuff.OldThatch : home ? RoofStuff.Turf : look.Roof == RoofStuff.Fallen ? RoofStuff.Shingle : look.Roof;
+                if (vi % 2 == 1) sp.Stuff = home ? RoofStuff.MossThatch : look.Roof == RoofStuff.MossThatch ? RoofStuff.OldThatch : look.Roof == RoofStuff.Fallen ? RoofStuff.Shingle : look.Roof;
             }
             return sp;
         }

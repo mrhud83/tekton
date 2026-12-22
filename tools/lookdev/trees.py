@@ -56,6 +56,45 @@ def _material(mat, folder):
     link(sh, out.inputs["Surface"])
 
 
+def _open(me, cap=2.0, cell=0.5):
+    """Some trees come with knots: one spot holding twenty times the leaf of its neighbours, which reads as a black
+    clump against the sky. Whole sprays are taken out of any half-metre cell holding more than `cap` m2 of leaf."""
+    import numpy as np
+    n, nv = len(me.polygons), len(me.vertices); leafy = [i for i, m in enumerate(me.materials) if m and any(w in m.name.lower() for w in LEAFY)]
+    if not leafy or len(me.loops) != 3 * n: return me
+    vi, mi, co = np.empty(3 * n, "int32"), np.empty(n, "int32"), np.empty(3 * nv, "float32"); me.loops.foreach_get("vertex_index", vi); me.polygons.foreach_get("material_index", mi); me.vertices.foreach_get("co", co)
+    f, co = vi.reshape(-1, 3), co.reshape(-1, 3); is_leaf = np.isin(mi, leafy); lf = f[is_leaf]; lab = np.arange(nv)      # each spray is one connected piece
+    for _ in range(60):
+        lo = lab[lf].min(1); new = lab.copy()
+        for k in range(3): np.minimum.at(new, lf[:, k], lo)
+        new = new[new]
+        if (new == lab).all(): break
+        lab = new
+    spray = lab[lf[:, 0]]; p = co[lf]; area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2; at = np.floor(p.mean(1) / cell).astype("int64")
+    _, c = np.unique(at, axis=0, return_inverse=True); c = c.ravel(); full = np.bincount(c, area)[c]      # leaf in the cell each face stands in
+    ids, s = np.unique(spray, return_inverse=True); s = s.ravel(); most = np.bincount(s, full * area) / np.maximum(np.bincount(s, area), 1e-9)
+    dice = ((ids * 2654435761) % 4294967296) / 4294967296.0; stay = dice < cap / np.maximum(most, cap); keep = np.ones(n, bool); keep[is_leaf] = stay[s]
+    if keep.all(): return me
+    used, back = np.unique(f[keep], return_inverse=True); m = int(keep.sum()); loops = np.repeat(keep, 3)
+    out = bpy.data.meshes.new("open"); out.vertices.add(len(used)); out.vertices.foreach_set("co", co[used].ravel()); out.loops.add(3 * m); out.loops.foreach_set("vertex_index", back.ravel().astype("int32"))
+    out.polygons.add(m); out.polygons.foreach_set("loop_start", np.arange(0, 3 * m, 3, dtype="int32"))
+    for x in me.materials: out.materials.append(x)
+    out.polygons.foreach_set("material_index", mi[keep]); uv = np.empty(6 * n, "float32"); me.uv_layers[0].data.foreach_get("uv", uv); out.uv_layers.new(name=me.uv_layers[0].name).data.foreach_set("uv", uv.reshape(-1, 2)[loops].ravel())
+    nor = np.empty(9 * n, "float32"); me.corner_normals.foreach_get("vector", nor); out.update(); out.validate(); out.polygons.foreach_set("use_smooth", np.ones(m, bool)); out.normals_split_custom_set(nor.reshape(-1, 3)[loops]); out.update()
+    print("  opened", me.name, n, "->", m, "triangles"); name = me.name; bpy.data.meshes.remove(me); out.name = name; out.use_fake_user = True; return out
+
+
+def open_library():
+    """Applies _open to a library that is already prepared."""
+    idx = json.load(open(INDEX)); keep = set()
+    with bpy.data.libraries.load(BLEND, link=False) as (src, dst): dst.meshes = list(src.meshes)
+    for me in list(dst.meshes):
+        if me.get("opened"): keep.add(me); continue
+        o = _open(me); o["opened"] = 1; keep.add(o)
+        if o.name in idx: idx[o.name]["triangles"] = len(o.polygons)
+    bpy.data.libraries.write(BLEND + ".new", keep, path_remap="ABSOLUTE", fake_user=True); os.replace(BLEND + ".new", BLEND); json.dump(idx, open(INDEX, "w"), indent=1); print("wrote", BLEND)
+
+
 def prepare(items=ITEMS):
     import numpy as np
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
@@ -70,7 +109,7 @@ def prepare(items=ITEMS):
             if "LOD" in o.name and "LOD0" not in o.name: continue
             me = o.data; me.transform(o.matrix_world); n = len(me.vertices); co = np.empty(n * 3, "float32"); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
             lo, hi = co.min(0), co.max(0); foot = co[co[:, 2] < lo[2] + 0.03 * (hi[2] - lo[2])]; c = np.median(foot, axis=0)      # stand it on its bole, not on the middle of its crown
-            me.transform(Matrix.Translation((-float(c[0]), -float(c[1]), -float(lo[2])))); key = "tree_" + o.name.replace("_LOD0", "").split(".")[0]; me.name = key; me.use_fake_user = True; keep.add(me)
+            me.transform(Matrix.Translation((-float(c[0]), -float(c[1]), -float(lo[2])))); key = "tree_" + o.name.replace("_LOD0", "").split(".")[0]; me.name = key; me = _open(me); me["opened"] = 1; me.use_fake_user = True; keep.add(me)
             index[key] = {"item": name, "height": round(float(hi[2] - lo[2]), 2), "span": round(float(max(hi[0] - lo[0], hi[1] - lo[1])), 2), "triangles": len(me.loop_triangles) or sum(1 for _ in me.polygons)}
             print("prepared", key, index[key])
         for o in new: bpy.data.objects.remove(o)
@@ -112,6 +151,19 @@ def choose(t):
     main = int(wet * 0.999 * len(pool)); name, lo, hi = pool[main if c < 0.6 else int(a * 0.999 * len(pool))]      # one species leads a grove, others mix in
     return name, lo + (hi - lo) * (0.25 * a + 0.75 * min(1.0, max(0.0, (t["size"] - 3.5) / 6.5))) * (0.8 + 0.4 * c)
 
+def _rooted(m):
+    """Bark near the ground carries the ground: soil and moss climbing the roots, gone by knee height."""
+    b = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if m.node_tree else None
+    if not b or not b.inputs["Base Color"].is_linked or any(w in m.name.lower() for w in LEAFY) or m.get("rooted"): return
+    nt = m.node_tree; new, link = nt.nodes.new, nt.links.new; m["rooted"] = 1; src = b.inputs["Base Color"].links[0].from_socket
+    tc, sep, n1, n2 = new("ShaderNodeTexCoord"), new("ShaderNodeSeparateXYZ"), new("ShaderNodeTexNoise"), new("ShaderNodeTexNoise")
+    link(tc.outputs["Object"], sep.inputs[0]); n1.inputs["Scale"].default_value = 3.0; n2.inputs["Scale"].default_value = 40.0; link(tc.outputs["Object"], n1.inputs["Vector"]); link(tc.outputs["Object"], n2.inputs["Vector"])
+    h = new("ShaderNodeMapRange"); link(sep.outputs["Z"], h.inputs["Value"]); h.inputs["From Min"].default_value = 0.25; h.inputs["From Max"].default_value = 2.2; h.inputs["To Min"].default_value = 1.0; h.inputs["To Max"].default_value = 0.0
+    a = new("ShaderNodeMath"); a.operation = "ADD"; link(h.outputs[0], a.inputs[0]); link(n1.outputs["Fac"], a.inputs[1])
+    f = new("ShaderNodeMapRange"); link(a.outputs[0], f.inputs["Value"]); f.inputs["From Min"].default_value = 0.85; f.inputs["From Max"].default_value = 1.3; f.inputs["To Max"].default_value = 0.85
+    c = new("ShaderNodeMix"); c.data_type = "RGBA"; link(n2.outputs["Fac"], c.inputs["Factor"]); c.inputs["A"].default_value = (0.030, 0.036, 0.014, 1); c.inputs["B"].default_value = (0.115, 0.125, 0.045, 1)
+    mx = new("ShaderNodeMix"); mx.data_type = "RGBA"; link(f.outputs[0], mx.inputs["Factor"]); link(src, mx.inputs["A"]); link(c.outputs["Result"], mx.inputs["B"]); link(mx.outputs["Result"], b.inputs["Base Color"])
+
 def load(scene, slice_dir, finish=None):
     path = os.path.join(slice_dir, "trees.json")
     if not os.path.exists(path) or not os.path.exists(BLEND): return 0
@@ -129,13 +181,14 @@ def load(scene, slice_dir, finish=None):
             if u in idx: todo.append((u, 0.7 + 0.6 * _u(round(x * 20), 7), {**t, "at": [x + 1.4 * math.cos(q), y, z + 1.4 * math.sin(q)], "yaw": q, "great": False}))
     if not todo: return 0
     ms = meshes({n for n, _, _ in todo}); coll = bpy.data.collections.new("trees"); scene.collection.children.link(coll)
+    for m in {m for me in ms.values() for m in me.materials if m}: _rooted(m)
     if finish:
         for m in {m for me in ms.values() for m in me.materials if m}: finish(m)
     for i, (name, s, t) in enumerate(todo):
         x, y, z = t["at"]; o = bpy.data.objects.new(f"standing_{i}", ms[name]); coll.objects.link(o); a, b = _u(i, 11) - 0.5, _u(i, 12) - 0.5
-        o.location = (x, -z, y - 0.05 * s); k = 1 + 0.16 * a; o.scale = (s * k, s * k, s); lean = 0.0 if t["great"] else 0.07
+        o.location = (x, -z, y - (0.05 if t["great"] else 0.14) * s); k = 1 + 0.16 * a; o.scale = (s * k, s * k, s); lean = 0.0 if t["great"] else 0.07
         o.rotation_euler = Euler((lean * a, lean * b, t["yaw"]))
-    scene.cycles.transparent_max_bounces = 48
+    scene.cycles.transparent_max_bounces = 512      # a dense spray is hundreds of cut-outs deep: any less and it goes to a black clump
     return len(todo)
 
 
@@ -161,4 +214,5 @@ def sheet(out):
 if __name__ == "__main__" and "--" in sys.argv:
     a = sys.argv[sys.argv.index("--") + 1:]
     if a[0] == "prepare": prepare(a[1:] or ITEMS)
+    elif a[0] == "open": open_library()
     elif a[0] == "sheet": sheet(a[1])

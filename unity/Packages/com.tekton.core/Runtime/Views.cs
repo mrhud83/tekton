@@ -90,6 +90,32 @@ namespace Tekton
             res.Cameras.InsertRange(0, list);
         }
 
+        /// `follow`: how the player is seen outdoors, from above and behind, walking up to the home's door. Indoors the
+        /// player sees through their own eyes (the `door` view and beyond). Taken from the side no tree crown hides.
+        static void Follow(TownResult res, Slice slice)
+        {
+            var o = slice.HomeOut; var at = slice.HomeFront + o * 4.5; double best = double.NegativeInfinity; V2 from = at + o * 9;
+            for (double a = -70; a <= 70; a += 10)
+            {
+                var p = at + Turn(o, a) * 8.5; double s = -Math.Abs(a) / 60;
+                foreach (var t in res.Trees) { double crown = Math.Min(t.Size * 0.5, 7); if (Geo.SegDist(new V2(t.At.X, t.At.Z), p, at, out _) < crown) s -= t.Great ? 3 : 1; }
+                if (s > best + 1e-9) { best = s; from = p; }
+            }
+            double y = res.Ground(at); res.Cameras.Add(new Camera { Name = "follow", At = V3.Plan(from, y + 9.5), Look = V3.Plan(at - o * 1.0, y + 0.9), Fov = 48 });
+        }
+
+        /// The ground just ahead of the home's own views is seen at arm's length: give it real grass. After Clear.
+        public static void NearGround(TownResult res, Slice slice)
+        {
+            if (slice.HomeId == null || res.LayTurf == null) return;
+            Follow(res, slice);
+            foreach (var name in new[] { "home", "out" })
+            {
+                var c = res.Cameras.Find(q => q.Name == name); if (c == null) continue;
+                var at = new V2(c.At.X, c.At.Z); res.LayTurf(at + (new V2(c.Look.X, c.Look.Z) - at).Norm * 5, 7);
+            }
+        }
+
         /// Sets the listed trees round the home's views, as someone laying out a garden would: nothing stands between
         /// the eye and the door, nothing crowds the doorstep, and the great tree is a frame at the side of both views,
         /// its crown over the roof. Call it after Clear.
@@ -119,7 +145,7 @@ namespace Tekton
                     double s = -Math.Abs(h - 21) / 7 - Math.Abs(Math.Min(w, 60) - 34) / 22 - Math.Max(0, (p - front).Len - 9) * 0.12 - Math.Max(0, 13 - (p - he).Len) * 0.15;
                     if (s > best + 1e-9) { best = s; at = p; }
                 }
-            great.At = V3.Plan(at, res.Ground(at));
+            great.At = V3.Plan(at, res.Ground(at) + 0.02); res.Settle?.Invoke(at);
         }
 
         /// Moves every eye-level view that stands in a wall, a trunk, a prop or a tree's crown, or looks straight into

@@ -246,7 +246,7 @@ namespace Tekton
                 c.trees.Add((gt, 3.5)); c.keepOut.Add((gt, 1.1));
                 // the stones its roots hold, each with moss on its north side
                 var stone = mb.Of(Mat.Stone); var mossP = mb.Of(Moss); double a = r.Range(0, 6.28);
-                for (int k = 0; k < 9; k++)
+                for (int k = 0; k < 9 && mb.Standing == null; k++)      // (a listed tree is placed later, by Views.Trees, and settled there)
                 {
                     a += r.Range(0.5, 0.95); double d = r.Range(0.7, 2.0), rad = r.Range(0.18, 0.46) * (k % 3 == 0 ? 1.3 : 1); var p = gt + new V2(Math.Cos(a), Math.Sin(a)) * d;
                     if (c.ViewDist(p) < 1.6 || c.TrackDist(p) < 0.3 || c.DoorDist(p) < 0.3) continue;
@@ -745,7 +745,14 @@ namespace Tekton
                 {
                     double t = r.Next() * 0.85; var bp = V3Lerp(P[(int)(t * n)], P[Math.Min(n, (int)(t * n) + 1)], t * n - (int)(t * n));
                     double a = r.Range(0, 6.28); var ld = (new V3(Math.Cos(a), r.Range(0.1, 0.7), Math.Sin(a))).Norm; double ll = h * 0.24 * (1 - 0.75 * t);
-                    Trees.Blade(herb, bp, ld, V3.Cross(ld, Up).Norm, ll, ll * 0.28, w);
+                    // a midrib with narrowing pairs of spined lobes, drooping toward its tip
+                    var lp = bp; var dir = ld; const int lobes = 5;
+                    for (int q = 0; q < lobes; q++)
+                    {
+                        double f = 1 - q / (lobes + 1.0), seg = ll / lobes; var sd = V3.Cross(dir, Up).Norm; Trees.Blade(herb, lp, dir, sd, seg * 1.5, ll * 0.05 * f + 0.002, w);
+                        foreach (int sg in new[] { -1, 1 }) { var od = (sd * sg + dir * r.Range(0.3, 0.7) + Up * r.Range(-0.1, 0.35)).Norm; Trees.Blade(herb, lp, od, V3.Cross(od, Up).Norm, ll * 0.27 * f * r.Range(0.7, 1.2), ll * 0.055 * f + 0.0015, w); }
+                        lp = lp + dir * seg; dir = (dir - Up * r.Range(0.08, 0.25)).Norm;
+                    }
                 }
                 var top = P[n];
                 for (int k = 0; k < 9; k++) { var bd = (d + new V3(r.Range(-0.6, 0.6), r.Range(0, 0.4), r.Range(-0.6, 0.6))).Norm; Trees.Blade(flower, top, bd, V3.Cross(bd, new V3(0.3, 0.2, 0.9)).Norm, 0.035 + 0.02 * r.Next(), 0.02, new V3(r.Next(), 0, 1)); }

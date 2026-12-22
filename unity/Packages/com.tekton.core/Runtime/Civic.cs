@@ -145,6 +145,13 @@ namespace Tekton
                 {
                     var pp = kv.Value.P; marks.TryGetValue(kv.Key, out int from);
                     for (int i = from; i < pp.Count; i++) pp[i] = Warp(cx, pp[i]);
+                    // settling can tip a blade or a splinter past square to its own normal: wind those few to face it again
+                    var tri = kv.Value.Tri; var nn = kv.Value.N;
+                    for (int t = 0; t + 2 < tri.Count; t += 3)
+                    {
+                        int ta = tri[t], tb = tri[t + 1], tc = tri[t + 2]; if (ta < from) continue;
+                        if (V3.Dot(V3.Cross(pp[tb] - pp[ta], pp[tc] - pp[ta]), nn[ta] + nn[tb] + nn[tc]) < 0) { tri[t + 1] = tc; tri[t + 2] = tb; }
+                    }
                 }
             mb.Weights = saved;
             return cx.Res;

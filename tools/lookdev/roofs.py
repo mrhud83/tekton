@@ -147,10 +147,31 @@ def _laid(mat, key, width, uscale, vspan, joint, tint_lo, tint_hi, rough, normal
 def shingle(mat):
     """Driftwood boards laid down the slope: silvered, split, each its own grey."""
     look._key("shingle", "weathered_planks", (126, 118, 106))
-    return _laid(mat, "shingle", 0.19, 0.5, 0.45, 0.07, (0.62, 0.6, 0.58, 1), (1.25, 1.22, 1.16, 1), 0.85, 1.6, 0.35, swap=True)
+    return _laid(mat, "shingle", 0.12, 0.5, 0.45, 0.05, (0.62, 0.6, 0.58, 1), (1.25, 1.22, 1.16, 1), 0.85, 1.6, 0.35, swap=True)
 
 
 def slab(mat):
     """Heavy split-stone slabs, lapped like scales, lichened."""
     look._key("slab", "lichen_rock", (96, 94, 88))
     return _laid(mat, "slab", 0.5, 0.45, 0.3, 0.035, (0.6, 0.6, 0.62, 1), (1.2, 1.15, 1.08, 1), 0.88, 1.4, 0.3)   # dark basalt flags
+
+
+def shake(mat):
+    """One split-wood shake or plank (Thatching.cs lays each as its own piece): grain along its length, silvered by
+    weather, no two the same value; dark wet butt ends (G), moss creeping up from the laps. UV is metres: x across, y along."""
+    look._key("shake", "weathered_planks", (112, 103, 90))
+    g = look.G(mat); w = look._weights(g); tc = g.node("ShaderNodeTexCoord"); sep = g.node("ShaderNodeSeparateXYZ"); g.link(tc, "UV", sep, "Vector")
+    uv = g.node("ShaderNodeCombineXYZ"); g.link(g.math("MULTIPLY", (sep, "Y"), 0.55), 0, uv, "X"); g.link(g.math("MULTIPLY", (sep, "X"), 0.8), 0, uv, "Y")      # the scan's grain runs along its x
+    t, col = g.graded("shake", uv)
+    tint = g.mix((w, "Red"), (0.62, 0.58, 0.52, 1), (1.42, 1.42, 1.40, 1)); c = g.mix(1.0, (col, 0), (tint, "Result"), blend="MULTIPLY")
+    warm = g.math("FRACT", g_(g.math("MULTIPLY", (w, "Red"), 17.3))); c = g.mix(1.0, (c, "Result"), (g.mix((warm, 0), (1.12, 0.98, 0.82, 1), (0.96, 1.0, 1.04, 1)), "Result"), blend="MULTIPLY")
+    # fine riven grain
+    gn = g.node("ShaderNodeTexNoise", in_Scale=1.0, in_Detail=4.0); mp = g.node("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (170.0, 5.0, 1.0); g.link(tc, "UV", mp, "Vector"); g.link(mp, 0, gn, "Vector")
+    c = _mul(g, g.math("MULTIPLY", (look._ramp(g, (gn, "Fac"), 0.62, 0.4), "Result"), 0.5), (c, "Result"), (0.5, 0.46, 0.42, 1))
+    c = _mul(g, g.math("MULTIPLY", (w, "Green"), 0.8), (c, "Result"), (0.35, 0.31, 0.27, 1))
+    north = _north(g); mn = g.world_noise(2.1, 5.0); fine = g.world_noise(34.0, 3.0); thr = g.math("SUBTRACT", 0.70, g_(g.math("MULTIPLY", (north, "Result"), 0.12)))
+    mk = g.node("ShaderNodeMapRange", clamp=True); g.link(mn, "Fac", mk, "Value"); g.link(thr, 0, mk, "From Min"); g.link(g.math("ADD", (thr, 0), 0.08), 0, mk, "From Max")
+    mk2 = g.math("MULTIPLY", (mk, "Result"), (look._ramp(g, (fine, "Fac"), 0.35, 0.6), "Result")); c = g.mix(g_(g.math("MULTIPLY", (mk2, 0), 0.8)), (c, "Result"), (lin(82), lin(90), lin(48), 1))
+    cm = look.macro(g, (c, "Result"), 0.1); g.link(cm, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.82; g.bsdf.inputs["Specular IOR Level"].default_value = 0.25
+    b = g.node("ShaderNodeBump", in_Strength=0.8, in_Distance=0.006); g.link(gn, "Fac", b, "Height"); g.link(b, 0, g.bsdf, "Normal")
+    return g

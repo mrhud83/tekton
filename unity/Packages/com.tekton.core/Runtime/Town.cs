@@ -33,6 +33,10 @@ namespace Tekton
         public List<(V2 at, double radius)> KeepOut = new List<(V2, double)>();
         /// The height of the finished ground (lane, ruts, verges), not the raw terrain under it.
         public Func<V2, double> Ground;
+        /// Lays short real turf round a point, for wherever an eye turns out to stand (Views.NearGround).
+        public Action<V2, double> LayTurf;
+        /// Heaps soil, moss and grass over the foot of a great tree, so its roots go down into the ground.
+        public Action<V2> Settle;
         /// Fires and lamps: where, how bright (1 = a small hearth seen through a door).
         public List<Fire> Lamps = new List<Fire>();
         /// Where hearth smoke leaves a roof.
@@ -213,6 +217,20 @@ namespace Tekton
             var turfAt = new List<V2> { OnLine(slice.S0 + 4, 0) };
             foreach (var d in doors) if (d.b != null && d.b.Id == slice.HomeId) turfAt.Add(new V2(d.at.X, d.at.Z) + new V2(d.outward.X, d.outward.Z) * 5);
             foreach (var tp in turfAt) Turf(mb, slice, seed, gf, tp, 14);
+            res.Settle = p =>
+            {
+                Turf(mb, slice, seed, gf, p, 4.0, 0.75); var tr = Rng.For($"foot:{p.X:0},{p.Y:0}", seed, Purpose.Vegetation);
+                for (int k = 0; k < 26; k++) { double a = tr.Range(0, 6.28), d = tr.Range(0.55, 2.1); var q = p + new V2(Math.Cos(a), Math.Sin(a)) * d; if (Free(slice, q, 0.1)) Plants.Tuft(mb, V3.Plan(q, gf.Height(q) - 0.02), tr.Range(0.08, 0.24), tr, 0.6); }
+                for (int k = 0; k < 9; k++) { double a = tr.Range(0, 6.28), d = tr.Range(0.7, 1.9); var q = p + new V2(Math.Cos(a), Math.Sin(a)) * d; if (Free(slice, q, 0.1)) Props.Rock(mb, V3.Plan(q, gf.Height(q)), tr.Range(0.04, 0.13), tr, 7, 4, 0.45, 0.6); }
+                // the soil the roots have lifted: ground and all that grows on it rise together
+                foreach (var name in new[] { "ground", "turf", Mat.Grass, "moss", "herb", "flower" })
+                    if (mb.Parts.TryGetValue(name, out var pt)) for (int k = 0; k < pt.P.Count; k++)
+                        {
+                            var v = pt.P[k]; double d = (new V2(v.X, v.Z) - p).Len; if (d > 2.6) continue; double t = 1 - d / 2.6;
+                            pt.P[k] = new V3(v.X, v.Y + 0.27 * t * t * (3 - 2 * t), v.Z);
+                        }
+            };
+            res.LayTurf = (p, reach) => Turf(mb, slice, seed, gf, p, reach, 0.3);
             if (slice.HomeId != null && turfAt.Count > 1)
             {   // the lane given back to the land (Lanes.cs): standing water in the hollows, stone in the stony stretches, deep grass off the track
                 bool DoorWay(V2 p, double reach, double pad) { foreach (var d in doors) { var a = new V2(d.at.X, d.at.Z); if (Geo.SegDist(p, a, a + new V2(d.outward.X, d.outward.Z) * reach, out _) < d.width / 2 + pad) return true; } return false; }
@@ -385,7 +403,7 @@ namespace Tekton
         /// where the ground is damp and thinning raggedly into bare earth, with low three-leaved plants,
         /// dead stems, fallen leaves and small stones in it. Material "turf": weights x tone (olive to
         /// grey-green to straw), y dead, z low leaf; UV y runs foot to tip.
-        static void Turf(MeshBuilder mb, Slice slice, ulong seed, GroundField gf, V2 at, double reach)
+        static void Turf(MeshBuilder mb, Slice slice, ulong seed, GroundField gf, V2 at, double reach, double floor = 0.02)
         {
             var r = Rng.For($"turf:{at.X:0},{at.Y:0}", seed, Purpose.Vegetation); var nz = new ValueNoise(seed ^ 0x7F21);
             var part = mb.Of("turf"); var up = new V3(0, 1, 0);
@@ -412,7 +430,7 @@ namespace Tekton
                 var g = gf.At(p); if (g.Track > 0.55) continue;
                 // thick in the heart of a damp patch, ragged and thin at its edge; a little everywhere off the track
                 double d = g.Damp + (nz.At(p.X * 1.3, p.Y * 1.3) - 0.5) * 0.7 + (nz.At(p.X * 5.5 + 3, p.Y * 5.5) - 0.5) * 0.45 - g.Track * 0.8;
-                double want = Math.Max(0, Math.Min(1, (d - 0.12) / 0.5)); want = want * want + 0.02 * (1 - g.Track);
+                double want = Math.Max(0, Math.Min(1, (d - 0.12) / 0.5)); want = want * want + floor * (1 - g.Track);
                 if (pick > want || !Free(slice, p, 0.03)) continue;
                 var root = new V3(p.X, g.H - 0.004, p.Y); double tone = Math.Max(0, Math.Min(1, nz.At(p.X * 0.8 + 50, p.Y * 0.8) + r.Range(-0.3, 0.3)));
                 if (kind < 0.86)
