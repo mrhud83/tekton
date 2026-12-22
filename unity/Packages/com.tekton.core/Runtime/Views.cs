@@ -16,7 +16,7 @@ namespace Tekton
         {
             var home = slice.Around.Find(b => b.Id == slice.HomeId); if (home == null) return;
             var site = plan.Site(home); var outF = slice.HomeOut; var front = slice.HomeFront; var list = new List<Camera>();
-            var g = new Ground(res, slice, home);
+            var g = new Ground(res, slice, plan);
             double wallTop = 3.0;
 
             // home: three quarters on, from across the lane, 12-18 m away; nearer and steeper where walls leave no room
@@ -75,11 +75,11 @@ namespace Tekton
                     for (double d = 2; d <= 11; d += 1)
                     {
                         var p = m + Turn(e.Out, a) * d; double room = g.Room(p); if (room < 0.5) continue;
-                        double s = -Math.Abs(d - 8.5) * 0.35 - facing - Math.Abs(Math.Abs(a) - 25) / 40 - Math.Max(0, 1.5 - room) - 6 * g.Blocked(p, m, 0.3) - 1.5 * g.Leaves(p, m) - (g.OnStreet(p) ? 1.5 : 0) + Math.Min(e.Length, 10) * 0.05;
+                        double s = -Math.Abs(d - 8.5) * 0.35 - facing - Math.Abs(Math.Abs(a) - 45) / 40 - Math.Max(0, 1.5 - room) - 6 * g.Blocked(p, m, 0.3) - 1.5 * g.Leaves(p, m) - (g.OnStreet(p) ? 2.5 : 0) + Math.Min(e.Length, 10) * 0.05;
                         if (s > best + 1e-9) { best = s; at = p; wall = m; }
                     }
             }
-            if (best > double.NegativeInfinity) list.Add(new Camera { Name = "yard", At = g.Stand(at), Look = V3.Plan(wall, res.Ground(wall) + 1.9), Fov = 58 });
+            if (best > double.NegativeInfinity) list.Add(new Camera { Name = "yard", At = g.Stand(at), Look = V3.Plan(V2.Lerp(wall, slice.HomeYard, 0.35), res.Ground(wall) + 1.6), Fov = 62 });
 
             // above: 45 m up, from over the lane's side, the home within its streets
             {
@@ -89,35 +89,37 @@ namespace Tekton
             res.Cameras.InsertRange(0, list);
         }
 
-        /// Moves every eye-level view that stands in a wall, a trunk or a prop to the nearest free standing place.
+        /// Moves every eye-level view that stands in a wall, a trunk, a prop or a tree's crown, or looks straight into
+        /// a trunk, to the nearest free standing place. A view that is already clear is left exactly where it is.
         public static void Clear(TownResult res, Slice slice)
         {
-            var g = new Ground(res, slice, null);
+            var g = new Ground(res, slice);
             foreach (var cam in res.Cameras)
             {
                 var p = new V2(cam.At.X, cam.At.Z); double up = cam.At.Y - res.Ground(p);
-                if (up > 3 || cam.Name == "out" || g.Room(p) >= 0.35) continue;
+                if (up > 3 || cam.Name == "out" || cam.Name == "stall") continue;
+                var way = (new V2(cam.Look.X, cam.Look.Z) - p).Norm; if (g.Room(p) >= 0.35 && !g.InCrown(p, way)) continue;
                 for (double r = 0.25; r <= 12; r += 0.25)
                 {
                     V2 best = p; double room = 0.5; bool found = false;
-                    for (int k = 0; k < 24; k++) { var q = p + Turn(new V2(1, 0), k * 15) * r; double m = g.Room(q); if (m > room) { room = m; best = q; found = true; } }
+                    for (int k = 0; k < 24; k++) { var q = p + Turn(new V2(1, 0), k * 15) * r; double m = g.InCrown(q, way) ? 0 : g.Room(q); if (m > room) { room = m; best = q; found = true; } }
                     if (found) { cam.At = V3.Plan(best, res.Ground(best) + up); break; }
                 }
             }
         }
 
         /// How much free ground is round a standing place, for reports and tests: 0 inside a building, a trunk or a prop.
-        public static double Room(TownResult res, Slice slice, V2 p) => new Ground(res, slice, null).Room(p);
+        public static double Room(TownResult res, Slice slice, V2 p) => new Ground(res, slice).Room(p);
 
         static V2 Turn(V2 v, double deg) { double a = deg * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a); return new V2(v.X * c - v.Y * s, v.X * s + v.Y * c); }
         static V2 Near(Street st, V2 p) { Geo.LineDist(p, st.Line, out int seg, out double t); return V2.Lerp(st.Line[seg], st.Line[seg + 1], t); }
 
         sealed class Ground
         {
-            readonly TownResult res; readonly Slice slice; readonly Building home;
-            public Ground(TownResult r, Slice s, Building h) { res = r; slice = s; home = h; }
+            readonly TownResult res; readonly Slice slice; readonly Plan plan;
+            public Ground(TownResult r, Slice s, Plan p = null) { res = r; slice = s; plan = p; }
             public V3 Stand(V2 p) => V3.Plan(p, res.Ground(p) + Eye);
-            public bool OnStreet(V2 p) => Geo.LineDist(p, slice.Street.Line, out _, out _) < slice.Street.Width / 2;
+            public bool OnStreet(V2 p) { if (plan != null) foreach (var st in plan.World.Streets) if (st.Kind != "trail" && Geo.LineDist(p, st.Line, out _, out _) < st.Width / 2) return true; return false; }
             public bool Free(V2 p, double clear) => Room(p) >= clear;
             /// Metres to the nearest wall, trunk or prop.
             public double Room(V2 p)
@@ -145,6 +147,13 @@ namespace Tekton
                     if (bad) hit++;
                 }
                 return hit == 0 ? 0 : 0.5 + (double)hit / n;
+            }
+            /// True where a trunk is within 3.2 m (inside a crown), or stands less than 1.3 m off the line of sight in the first 7 m.
+            public bool InCrown(V2 p, V2 way)
+            {
+                bool Bad(V2 t) { var d = t - p; double on = V2.Dot(d, way); return d.Len < 3.2 || on > 0 && on < 7 && Math.Abs(V2.Dot(d, way.Perp)) < 1.3; }
+                foreach (var t in slice.Trees) if (Bad(t.At)) return true;
+                return res.KeepOut.Count > 0 && Bad(res.KeepOut[0].at);   // the lane's own olive is the first thing Town keeps clear
             }
             /// 0-1: how much a tree's crown hangs in the view.
             public double Leaves(V2 from, V2 to)

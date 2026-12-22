@@ -80,7 +80,8 @@ if (town != null)
 }
 town = null; GC.Collect();   // a whole slice is over a gigabyte in memory
 Console.WriteLine($"picker why: {slice.Parts}; street {slice.Street.Width:0.0} of the map's {slice.Street.MapWidth:0.0} m, relief under the street stretch {Math.Abs(world.Height.At(Geo.At(slice.Street.Line, slice.S0, out _)) - world.Height.At(Geo.At(slice.Street.Line, slice.S1, out _))):0.0} m");
-// each building alone, as Town builds it: Civic where it takes the footprint, House otherwise
+// each building alone, as Town builds it: Civic where it takes the footprint, House otherwise (Civic stands on
+// ashlar and has open courts, so the wall-base and roof-cover checks are only for houses)
 var civic = new HashSet<string>();
 HouseResult AsBuilt(MeshBuilder m, Plan pl, Site st, ulong sd, bool gal)
 {
@@ -107,7 +108,7 @@ foreach (var r in reps)
         if (r.AllOut > 2.3) p.Add($"parts {r.AllOut:0.00} m outside footprint");
         if (!r.RoofOk && !civic.Contains(r.Id)) p.Add($"roof covers {r.RoofCover * 100:0}% of footprint");
         if (r.DoorDrop > 0.9) p.Add($"door sill {r.DoorDrop:0.0} m above the lane");
-        if (r.Floating > 0.05) p.Add($"wall base floats {r.Floating:0.00} m");
+        if (r.Floating > 0.05 && !civic.Contains(r.Id)) p.Add($"wall base floats {r.Floating:0.00} m");
         if (r.Buried > 3.0) p.Add($"wall base buried {r.Buried:0.0} m");
         if (r.StreetIn > 1.0) p.Add($"street {r.StreetInId} runs {r.StreetIn:0.0} m into the footprint");
         if (r.Fronts == 0 && r.Doors == 0) p.Add("no front, no door");
@@ -117,7 +118,7 @@ foreach (var r in reps)
     if (p.Count > 0) issues.Add($"  {r.Id} {r.Role} {r.Area:0} m2 relief {r.Relief:0.0} m: {string.Join("; ", p)}");
 }
 int C(Func<BuildingReport, bool> f) => reps.Count(f);
-Console.WriteLine($"checks: exceptions {C(r => r.Error != null)}, no geometry {C(r => r.Error == null && r.Triangles == 0)}, wall >0.3 m out {C(r => r.WallOut > 0.30)}, roof not covering the footprint once {C(r => r.Error == null && !r.RoofOk && !civic.Contains(r.Id))}, door sill >0.9 m up {C(r => r.DoorDrop > 0.9)}, base floating {C(r => r.Floating > 0.05)}, buried >3 m {C(r => r.Buried > 3)}, street >1 m inside {C(r => r.StreetIn > 1.0)}, no front and no door {C(r => r.Error == null && r.Fronts == 0 && r.Doors == 0)}");
+Console.WriteLine($"checks: exceptions {C(r => r.Error != null)}, no geometry {C(r => r.Error == null && r.Triangles == 0)}, wall >0.3 m out {C(r => r.WallOut > 0.30)}, roof not covering the footprint once {C(r => r.Error == null && !r.RoofOk && !civic.Contains(r.Id))}, door sill >0.9 m up {C(r => r.DoorDrop > 0.9)}, base floating {C(r => r.Floating > 0.05 && !civic.Contains(r.Id))}, buried >3 m {C(r => r.Buried > 3)}, street >1 m inside {C(r => r.StreetIn > 1.0)}, no front and no door {C(r => r.Error == null && r.Fronts == 0 && r.Doors == 0)}");
 int unpaired = Checks.UnpairedParty(plan, slice.Around, out int parties);
 Console.WriteLine($"plan: party edges {parties}, one-sided {unpaired}; max wall out {reps.Select(r => r.WallOut).DefaultIfEmpty().Max():0.00} m, max any-part out {reps.Select(r => r.AllOut).DefaultIfEmpty().Max():0.00} m, max relief under one footprint {reps.Select(r => r.Relief).DefaultIfEmpty().Max():0.0} m");
 foreach (var s in issues.Take(40)) Console.WriteLine(s);
@@ -133,7 +134,7 @@ if (json != null)
         $"\"areaMin\":{J(Q(0))}", $"\"areaMed\":{J(Q(0.5))}", $"\"areaP90\":{J(Q(0.9))}", $"\"areaMax\":{J(areas.LastOrDefault())}", $"\"over400\":{big}", $"\"floors1\":{f1}", $"\"floors2\":{f2}",
         $"\"triangles\":{ms.Triangles}", $"\"ms\":{J(buildMs)}", $"\"nan\":{ms.NaN}", $"\"zeroArea\":{ms.ZeroArea}", $"\"flipped\":{ms.Flipped}", $"\"strays\":{strays}", $"\"crash\":{(crash != null ? "true" : "false")}",
         $"\"exceptions\":{C(r => r.Error != null)}", $"\"wallOut\":{C(r => r.WallOut > 0.30)}", $"\"roofBad\":{C(r => r.Error == null && !r.RoofOk && !civic.Contains(r.Id))}", $"\"doorHigh\":{C(r => r.DoorDrop > 0.9)}",
-        $"\"floating\":{C(r => r.Floating > 0.05)}", $"\"buried\":{C(r => r.Buried > 3)}", $"\"streetIn\":{C(r => r.StreetIn > 1.0)}", $"\"noFront\":{C(r => r.Error == null && r.Fronts == 0 && r.Doors == 0)}",
+        $"\"floating\":{C(r => r.Floating > 0.05 && !civic.Contains(r.Id))}", $"\"buried\":{C(r => r.Buried > 3)}", $"\"streetIn\":{C(r => r.StreetIn > 1.0)}", $"\"noFront\":{C(r => r.Error == null && r.Fronts == 0 && r.Doors == 0)}",
         $"\"relief\":{J(relief)}", $"\"maxFootRelief\":{J(reps.Select(r => r.Relief).DefaultIfEmpty().Max())}", $"\"partyOneSided\":{unpaired}", $"\"party\":{parties}", $"\"civic\":{civic.Count}", $"\"noDoor\":{noDoor}", $"\"doorHighBuilt\":{highDoor}", $"\"doorWorst\":{J(worstDoor)}", $"\"width\":{J(slice.Street.Width)}", $"\"closed\":{J(slice.Closed)}", $"\"peakMB\":{Process.GetCurrentProcess().PeakWorkingSet64 / 1048576}", $"\"citadelOnMap\":{(citadelOnMap ? "true" : "false")}" }) + "}\n");
 }
 

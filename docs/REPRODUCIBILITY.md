@@ -17,12 +17,12 @@ Eight public places, two seeds each (1 and 7), on the merged code. No crash, exc
 | Alfama, Lisbon | road | 4.4 m | 1.00 | 8 (8) | 86 | 47 / 5.3 m | 1 | 10 | 1 | 4.3, 4.4 M | 19 s |
 | Positano | road | 3.5 m | 1.00 | 7 (7) | 63 | 99-101 / 6.5 m | 1 | 46 | 0 | 7.0, 6.7 M | 38-40 s |
 
-Doors are measured as built, against the finished ground 1 m in front of the sill. Build times were taken while other work shared the machine, so read them as upper bounds. The buildings still without a door (Siena 6, Alfama 1, Positano 1) have no free wall of 2.5 m: neighbours stand against every side.
+Doors are measured as built, against the finished ground 1 m in front of the sill. Build times were taken while other work shared the machine, so read them as upper bounds. The buildings still without a door in Siena and Positano have no free wall of 2.5 m: neighbours stand against nearly every side. The one in Alfama (`bgg8jjd`) has since been given a door onto the passage beside it (seed 1 surveyed again: none without a door).
 
 ### What changed
 
 - **The picker looks for a village lane** (`Slice.cs`). It measures how close the walls stand on each side every 3 m along the stretch, counts houses, joined houses, trees and open ground, and marks down main roads, service alleys, big blocks, steep ground, stretches under buildings and the edge of the map. Pavements, aisles, drives, steps and field paths are never picked; pedestrian lanes can be. `picks <world>` prints the ten best streets and the reasons. B5 is fixed and B6 is a penalty.
-- **A house faces its road, not the pavement before it** (`Plan.cs`), and never through another building. Without this, any suburb with mapped pavements had few or no fronts.
+- **A house faces its road, not the pavement before it** (`Plan.cs`), and never through another building. Before this, pavements took the fronts: in Old Town the default street scored 10.4, and with fronts given back to the roads three other streets score over 13.
 - **Every building gets a way in**: where no street reaches it, the free wall that best faces the nearest street becomes its door side (`Edge.DoorSide`). B8 is fixed as far as free walls allow.
 - **A street is no wider than the gap between its walls.** The map gives a class width (6.5 m for a road); `Plan` narrows it to the tightest tenth of the street and never widens it. Streets inside footprints (B7) fell from 9 to 0 in Positano and from 7 to 1 in Alfama, though the last also has a new stretch.
 - **Home mode**: `slice <world> --home` builds round the player's own building, the one at the world's origin or the nearest house-sized one within 40 m. `Views.cs` finds the cameras (`home`, `door`, `out`, `yard`, `above`) by trying standing places, so none stands in a wall, trunk or prop.
@@ -37,10 +37,32 @@ Doors are measured as built, against the finished ground 1 m in front of the sil
 | B2b | On a steep hillside house doors hang over the lane | skipped test `On_a_steep_hillside...`; Positano `bwtq3kx`: relief 8.5 m, sill 6.5 m up | `House.Massing` sets `Floor0 = max(front, hi - 0.9) + 0.15`. With a front, use `front + 0.15` whatever `hi` is, treat the back as cut into the hill, and raise the eave to at least `hi + 2.2` | House.cs |
 | B2c | Large buildings have the same fault | skipped test `On_a_slope_a_large_building...`: gate 4.3 m up on a 20% slope; Siena `bd0quog`: 4.5 m | take the floor from the ground at the gate, or terrace the wings; add a flight of steps at the gate | Civic.cs |
 | B3 | Far land faces down, so Unity would not draw it | skipped test `The_land_beyond_the_map_faces_up` | swap two indices in the `land` loop | Landscape.cs |
+| B13 | A house front cut into two or three volumes gets a door in each, so a small house shows two to four front doors; a gallery can also sit at roof level on a one-storey house | `slice <levittown> --home --at 149.6,-240`; `--at -217,120` for the gallery | one front door for a footprint under about 200 m2, on the volume nearest the middle of the front; ask for a gallery only where `Floors` is 2 | House.cs |
 | B7 | A lane that passes under a building still cuts through it | Siena 2, Chicago 3 | build a passage, or stop the ground cut at the wall | Ground.cs, Town.cs |
+| B14 | The lane's own olive can stand in the `market` view: in the new default Old Town stretch it fills half the frame (`Views.Clear` moves the camera out of the crown, but the tree still blocks the lane) | `slice samples/old-town` | plant it at least 1.5 m to the side of the line from the market camera to its target | Town.cs |
 | B11 | 2.3-7.0 M triangles and up to 2 GB of memory for one slice; two builds were killed for want of memory while other work ran | `survey` on Positano or Castle Combe | far land takes about 0.9 M, and grass up to 4 M at Castle Combe on the older stretch: thin both by distance | Landscape.cs, Growth.cs |
 
-<!-- frames -->
+### Does each place hold up as the village?
+
+Judged on flat-shaded previews drawn straight from the mesh (no materials, light or mist pass), so this covers massing, framing and layout only. Home mode was looked at the same way for five Levittown houses, one in Old Town and one in Siena; in all seven the views stand on open ground and show the home. The full look renders were still queued when this was written: **materials, light and mist have not been checked for these places.**
+
+- **An old lane (Siena): yes, for shape.** Walls close on both sides, doors, galleries and jars in reach, a bend at the end. The best of the four.
+- **A steep hillside town (Positano): not yet.** The lane itself is good, but on the uphill side the doors hang metres up behind tall plain blocks of steps (B2b). It is the first thing the eye meets.
+- **A dense city block (Chicago): no.** The street is 10 m wide and mostly bare earth, and the few large footprints give long plain walls with little to look at close by. The map has nothing smaller to offer, so the street surface has to carry it.
+- **An American suburb (Levittown): the houses hold, the ground between them does not.** A single house with its olive, gallery and jars reads well from across the lane. The rest is a flat, bare plain with separate boxes on it: nothing marks a yard, a path or a lane edge, and the wall closeness is 0.25 against 0.74-1.00 elsewhere.
+
+### What a suburban lot needs (for `Dream.cs`)
+
+The map gives a 6.5 m road, houses set back 8-10 m and 5-8 m apart, a tree or two a lot, and lots only for the large open pieces. So nothing here may be a building or a wall that could pass for one. In order of effect:
+
+1. **Narrow what the eye reads as the lane.** Keep the mapped road where it is, but wear only a 2.5-3 m track into it and let growth and loose stone take the rest up to the edge.
+2. **Fill the front lawns.** Thick bunched maquis, thyme and grass from the lane's edge to about 2 m from the house wall, densest along the line between two lots, so each house stands in its own ground.
+3. **A worn path from the lane to each door**, curved, with a few flat stones. Doors come from `TownResult.Doors`; on set-back houses the door wall is a front with `Edge.DoorSide` or a large `StreetGap`.
+4. **The gaps between houses**: low growth and tumbled field stones, below knee height, so the row reads as joined.
+5. **The yard behind** (`Slice.HomeYard` for the player's own): a trodden patch, a kitchen plot, a fig or olive only where the map has a tree. Today it is empty sand.
+6. **Drives and aisles** (`Tag` drive or aisle): grass tracks, not bare earth as wide as a road.
+7. **Mist lying low in the open ground** between houses, which hides how far apart they are.
+
 ## Survey of 2026-12-21
 
 ### How to repeat it
