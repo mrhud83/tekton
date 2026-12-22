@@ -172,6 +172,7 @@ namespace Tekton.Tests
             Assert.Equal(1, quiet);
             var again = Make(c.role, c.ring, 1, c.h).res; var far = Make(c.role, c.ring, 1, c.h, far: true).res;
             Assert.Equal(res.Anchors, again.Anchors); Assert.Equal(res.Anchors, far.Anchors); Assert.Equal(res.Variant, far.Variant);
+            int leaves = mb.Parts.TryGetValue(Mat.Leaf, out var lp) ? lp.Tri.Count / 3 : 0; Assert.True(leaves <= 60000, leaves + " leaf triangles");
             // the grand surfaces are there
             Assert.True(mb.Parts.ContainsKey(Civic.Marble));
         }
@@ -187,7 +188,7 @@ namespace Tekton.Tests
             var seen = new HashSet<string>(); for (ulong s = 1; s <= 12; s++) seen.Add(Make("house", Fix.Rect(0, 0, 64, 58), s, 12).res.Variant);
             Assert.True(seen.Count >= 3, string.Join(",", seen));
             double Top(MeshBuilder m) { double t = -1e9; foreach (var kv in m.Parts) foreach (var v in kv.Value.P) t = Math.Max(t, v.Y); return t; }
-            var small = Make("house", Fix.Rect(0, 0, 36, 34), 1, 12); var big = Make("house", Fix.Rect(0, 0, 90, 84), 1, 12);
+            var small = Make("house", Fix.Rect(0, 0, 46, 44), 1, 12); var big = Make("house", Fix.Rect(0, 0, 90, 84), 1, 12);
             Assert.Equal("palace", small.res.Kind);
             Assert.True(Top(big.mb) > Top(small.mb) + 1.5, "the larger palace is no taller");
             Assert.InRange(Top(big.mb), 14, 26); Assert.InRange(Top(small.mb), 9, 20);
@@ -201,9 +202,15 @@ namespace Tekton.Tests
         {
             var c = Case("temple-great"); var (mb, res, site) = Make(c.role, c.ring, 1, c.h);
             Assert.Contains("peripteral", res.Variant);
-            Assert.True(mb.Parts.ContainsKey(Civic.Tile), "no tiled roof");
+            Assert.InRange(res.Ruin, 0, 1);
+            if (res.Ruin <= 0.25) Assert.True(mb.Parts.ContainsKey(Civic.Tile), "no tiled roof");
+            if (!mb.Parts.ContainsKey(Civic.Tile)) return;
             // the south quarter (towards the street) holds no roof: forecourt, stair and altar
             foreach (var v in mb.Parts[Civic.Tile].P) Assert.True(v.Z > 44 * 0.2, "roof over the forecourt");
+            // some seed leaves it whole under its roof, some seed leaves a ruin without one
+            bool whole = false, ruin = false;
+            for (ulong sd = 1; sd <= 30; sd++) { var t = Make(c.role, c.ring, sd, c.h); if (t.res.Ruin < 0.25 && t.mb.Parts.ContainsKey(Civic.Tile)) whole = true; if (t.res.Ruin >= 0.55 && !t.mb.Parts.ContainsKey(Civic.Tile)) ruin = true; Assert.False(Make(c.role, c.ring, sd, c.h, far: true).mb.Parts.ContainsKey(Mat.Leaf), "leaves in the far version"); }
+            Assert.True(whole && ruin);
             Assert.Contains("prostyle", Make("sanctuary", Fix.Rect(0, 0, 18, 24), 1, 8).res.Variant);
         }
 

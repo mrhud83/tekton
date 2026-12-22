@@ -20,7 +20,7 @@ namespace Tekton.Probe
                 ("sanctuary", "sanctuary", Rect(0, 0, 8.5, 16), 5),
                 ("temple", "sanctuary", Rect(0, 0, 18, 24), 8),
                 ("temple-great", "sanctuary", Rect(0, 0, 26, 44), 12),
-                ("temple-block", "house", Rect(0, 0, 20, 30), 11),
+                ("temple-block", "house", Rect(0, 0, 26, 30), 13),
                 ("agora", "agora", Rect(0, 0, 32, 22), 5),
                 ("asclepeion", "asclepeion", Rect(0, 0, 30, 26), 6),
                 ("compound", "house", Rect(0, 0, 28, 24), 7),

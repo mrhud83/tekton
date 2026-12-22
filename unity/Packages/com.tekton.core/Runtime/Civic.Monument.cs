@@ -23,7 +23,7 @@ namespace Tekton
     {
         public const string Ashlar = "ashlar", Marble = "marble", Red = "paintred", Ochre = "paintochre", Blue = "paintblue", Band = "band", Tile = "tile";
         /// Footprints at least this large, with room for a court 20 m across, are palaces.
-        public const double PalaceArea = 1100;
+        public const double PalaceArea = 2000;
 
         // ---- repeatable noise ----
         static double H01(double x, double y, double z, ulong k)
@@ -140,8 +140,26 @@ namespace Tekton
             var mb = cx.Mb; var o = V3.Plan(at, y0); double h = y1 - y0; if (h < 0.5) return;
             var s = V3.Plan(fr.S, 0); var f = V3.Plan(fr.F, 0);
             double r = rad * (0.955 + 0.09 * H01(at.X, 0, at.Y, 7));
-            if (capital) Anchor(cx, "capital", at, y1, fr.F, r / 0.3);
-            if (paint == Marble) { Doric(cx, at, y0, y1, rad, r, fr); return; }
+            bool whole = true;
+            if (cx.Broken && H01(at.X, 5, at.Y, cx.Hk) < cx.Ruin * 0.9 - 0.2)
+            {
+                // broken off: a stump, its capital lying at its foot
+                whole = false; y1 = y0 + h * (0.1 + 0.55 * H01(at.X, 6, at.Y, cx.Hk)); h = y1 - y0;
+                if (capital) Anchor(cx, "capital", at, y0, fr.F, r / 0.3);
+            }
+            else if (capital) Anchor(cx, "capital", at, y1, fr.F, r / 0.3);
+            if (cx.Rect != null && !cx.Far && H01(at.X, 9, at.Y, cx.Hk) < 0.18 + 0.5 * cx.Ruin)
+            {
+                V2 ia = at + fr.S * (r * 0.8) + fr.F * (r * 1.02), ib = at - fr.S * (r * 0.8) + fr.F * (r * 1.02);
+                if (V2.Dot(OutOf(ia, ib), fr.F) < 0) { var t0 = ia; ia = ib; ib = t0; }
+                Ivy(cx, ia, ib, y0, y0 + h * (0.3 + 0.6 * H01(at.X, 10, at.Y, cx.Hk)), 0.02, 4);
+            }
+            if (paint == Marble) { Doric(cx, at, y0, y1, rad, r, fr, whole); return; }
+            if (!whole) { mb.Lathe(paint, o, new List<V2> { new V2(0.84 * r, 0), new V2(0.9 * r, h * 0.6), new V2(0.86 * r, h), new V2(0.02, h + 0.03) }, 12); return; }
+            // paint wears through near the foot and under the capital
+            var wsave = mb.Weights; double cy0 = y0, chh = h;
+            mb.Weights = p => { var w = wsave(p); double t = (p.Y - cy0) / chh; return new V3(w.X, w.Y, Clamp01(w.Z + Clamp01(1 - t / 0.35) * 0.9 + (t > 0.88 ? 0.4 : 0))); };
+            try {
             if (cx.Far)
             {
                 mb.Box(paint, o + Up * ((h - 0.5 * rad) / 2), s, Up, f, r * 0.85, (h - 0.5 * rad) / 2, r * 0.85, false);
@@ -150,30 +168,34 @@ namespace Tekton
             int seg = r > 0.42 ? 20 : r > 0.26 ? 16 : 12; double ph = H01(at.X, 1, at.Y, 8) * 6.28;
             mb.Lathe(Marble, o, new List<V2> { new V2(1.3 * r, 0), new V2(1.3 * r, 0.26 * r), new V2(1.16 * r, 0.42 * r), new V2(0.8 * r, 0.42 * r) }, seg, ph);
             double st = h - 1.15 * r;
-            mb.Lathe(paint, o, new List<V2> { new V2(0.84 * r, 0.42 * r), new V2(0.9 * r, 0.42 * r + (st - 0.42 * r) * 0.45), new V2(r, st) }, seg, ph);
+            mb.Lathe(paint, o, new List<V2> { new V2(0.84 * r, 0.42 * r), new V2(0.86 * r, 0.42 * r + (st - 0.42 * r) * 0.15), new V2(0.88 * r, 0.42 * r + (st - 0.42 * r) * 0.32), new V2(0.92 * r, 0.42 * r + (st - 0.42 * r) * 0.6), new V2(0.98 * r, 0.42 * r + (st - 0.42 * r) * 0.9), new V2(r, st) }, seg, ph);
             mb.Lathe(paint == Red ? Ochre : Red, o, new List<V2> { new V2(1.0 * r, st), new V2(1.08 * r, st + 0.03 * r), new V2(1.08 * r, st + 0.13 * r), new V2(1.0 * r, st + 0.16 * r) }, seg, ph);
             mb.Lathe(Blue, o, new List<V2> { new V2(1.0 * r, st + 0.16 * r), new V2(1.3 * r, st + 0.3 * r), new V2(1.5 * r, st + 0.47 * r), new V2(1.52 * r, st + 0.58 * r), new V2(1.4 * r, st + 0.66 * r), new V2(1.1 * r, st + 0.67 * r) }, seg, ph);
             var ab = new Frame { C = at, S = fr.S, F = fr.F, Hs = 1.56 * rad, Hf = 1.56 * rad };
             Blk(cx, Mat.Stone, ab, y0 + st + 0.66 * r, y1, false, 0.02);
+            } finally { mb.Weights = wsave; }
         }
 
         /// A fluted stone column of drums, swelling a little and narrowing upwards, under a spreading
         /// cushion and a square abacus; no base.
-        static void Doric(Ctx cx, V2 at, double y0, double y1, double rad, double r, Frame fr)
+        static void Doric(Ctx cx, V2 at, double y0, double y1, double rad, double r, Frame fr, bool whole)
         {
             var mb = cx.Mb; var o = V3.Plan(at, y0); double h = y1 - y0; var s = V3.Plan(fr.S, 0); var f = V3.Plan(fr.F, 0);
             if (cx.Far)
             {
+                if (!whole) { mb.Box(Marble, o + Up * (h / 2), s, Up, f, r * 0.9, h / 2, r * 0.9, false); return; }
                 mb.Box(Marble, o + Up * ((h - 0.5 * rad) / 2), s, Up, f, r * 0.9, (h - 0.5 * rad) / 2, r * 0.9, false);
                 mb.Box(Marble, o + Up * (h - 0.25 * rad), s, Up, f, rad * 1.45, 0.25 * rad, rad * 1.45); return;
             }
-            int nfl = r > 0.4 ? 16 : 12, n = 2 * nfl; double ph = H01(at.X, 1, at.Y, 8), hs = h - 0.95 * r;
+            int nfl = r > 0.4 ? 16 : 12, n = 2 * nfl; double ph = H01(at.X, 1, at.Y, 8), hs = whole ? h - 0.95 * r : h, full = whole ? hs : hs / 0.4;
+            // old columns lean a little, each its own way
+            double lean = (0.004 + 0.02 * cx.Ruin) * (cx.Rect == null ? 0 : 1), lx = (H01(at.X, 14, at.Y, cx.Hk) - 0.5) * 2 * lean, lz = (H01(at.X, 15, at.Y, cx.Hk) - 0.5) * 2 * lean;
             // drums of unequal height, each a hair off the last
             var ys = new List<double> { 0 }; var rr = cx.Det(); while (ys[ys.Count - 1] < hs - 1e-6) { double d = rr.Range(0.9, 1.6) * Math.Max(1, r / 0.4); double y = ys[ys.Count - 1] + d; if (hs - y < 0.6) y = hs; ys.Add(y); }
             for (int j = 0; j + 1 < ys.Count; j++)
             {
                 double ox = (H01(at.X, j, at.Y, 11) - 0.5) * 0.02 * r, oz = (H01(at.X, j, at.Y, 12) - 0.5) * 0.02 * r, tw = ph + (H01(at.X, j, at.Y, 13) - 0.5) * 0.03;
-                V3 P(int i, double y) { double t = y / hs, R = r * (1.12 - 0.24 * t + 0.06 * t * (1 - t)) * (i % 2 == 0 ? 1 : 0.925), a = tw + i * Math.PI / nfl; return o + new V3(Math.Cos(a) * R + ox, y, Math.Sin(a) * R + oz); }
+                V3 P(int i, double y) { double t = y / full, R = r * (1.12 - 0.24 * t + 0.06 * t * (1 - t)) * (i % 2 == 0 ? 1 : 0.925), a = tw + i * Math.PI / nfl; return o + new V3(Math.Cos(a) * R + ox + lx * y, y, Math.Sin(a) * R + oz + lz * y); }
                 double ya = ys[j] + (j > 0 ? 0.004 : 0), yb = ys[j + 1];
                 for (int i = 0; i < n; i++)
                 {
@@ -181,8 +203,10 @@ namespace Tekton
                     QuadOut(mb, Marble, a, b, c, d, new V3(mid.X, 0, mid.Z));
                 }
             }
-            mb.Lathe(Marble, o, new List<V2> { new V2(0.9 * r, hs), new V2(0.95 * r, hs + 0.05 * r), new V2(0.95 * r, hs + 0.1 * r), new V2(1.3 * r, hs + 0.4 * r), new V2(1.4 * r, hs + 0.5 * r), new V2(1.36 * r, hs + 0.56 * r) }, 16, ph);
-            Blk(cx, Marble, new Frame { C = at, S = fr.S, F = fr.F, Hs = 1.45 * rad, Hf = 1.45 * rad }, y0 + hs + 0.55 * r, y1, false, 0.02);
+            var ot = o + new V3(lx * hs, 0, lz * hs);
+            if (!whole) { mb.Lathe(Marble, ot, new List<V2> { new V2(1.0 * r, hs - 0.02), new V2(0.6 * r, hs + 0.05 * r), new V2(0.02, hs + 0.02 * r) }, 12, ph); return; }
+            mb.Lathe(Marble, ot, new List<V2> { new V2(0.9 * r, hs), new V2(0.95 * r, hs + 0.05 * r), new V2(0.95 * r, hs + 0.1 * r), new V2(1.3 * r, hs + 0.4 * r), new V2(1.4 * r, hs + 0.5 * r), new V2(1.36 * r, hs + 0.56 * r) }, 16, ph);
+            Blk(cx, Marble, new Frame { C = at + new V2(lx * hs, lz * hs), S = fr.S, F = fr.F, Hs = 1.45 * rad, Hf = 1.45 * rad }, y0 + hs + 0.55 * r, y1, false, 0.02);
         }
 
         /// Steps descending towards +F: worn hollow in the middle of each tread.
@@ -258,6 +282,13 @@ namespace Tekton
             var wf = new Frame { C = a + dir * (L / 2), S = dir * -1, F = o, Hs = L / 2, Hf = 0 };
             bool Hit(double u0, double u1, double v0, double v1) { if (ops != null) foreach (var op in ops) if (op.U0 - 0.14 < u1 && op.U1 + 0.14 > u0 && y0 + op.V0 - 0.12 < v1 && y0 + op.V1 + 0.32 > v0) return true; return false; }
             void Bx(string mat, double u0, double u1, double v0, double v1, double p, double j = 0.008) { if (u1 - u0 > 0.02) Blk(cx, mat, wf.Sub(L / 2 - u1, L / 2 - u0, -0.03, p), v0, v1, false, j); }
+            // a worn stone sill under every window, a stone threshold proud of every door
+            if (ops != null) foreach (var op in ops)
+                {
+                    if (op.U0 < 0.5 || op.U1 > L - 0.5) continue;
+                    if (!op.Door) Bx(Marble, op.U0 - 0.12, op.U1 + 0.12, y0 + op.V0 - 0.13, y0 + op.V0 - 0.005, 0.075, 0.012);
+                    else Bx(Mat.Stone, op.U0 - 0.1, op.U1 + 0.1, y0 - 0.04, y0 + 0.05, 0.16, 0.015);
+                }
             double dh = Clamp(0.3 * H, 0.85, 1.3), u = 0.03;
             if (dado)
                 while (u < L - 0.3)
@@ -297,6 +328,7 @@ namespace Tekton
                         mb.Box(Blue, c, (al + Up) * k2, (Up - al) * k2, ou, hl, hl, 0.035);
                     }
             }
+            if (r.Chance(0.3 + 0.6 * cx.Ruin)) Ivy(cx, a, b, y0, top, 0.1, 0.5 + 2.5 * cx.Ruin);
             u = 0.01;
             while (u < L - 0.1) { double len = r.Range(0.7, 1.5); if (L - 0.01 - u - len < 0.5) len = L - 0.01 - u; Bx(Marble, u + 0.005, u + len - 0.005, top - 0.13, top - r.Range(0, 0.014), 0.11, 0.014); u += len; }
         }
@@ -360,8 +392,10 @@ namespace Tekton
             }
             double py = y + h + 3 * jw;
             for (int k = 0; k < 3; k++) { double hw = (w / 2 + 2.4 * jw) * (1 - 0.3 * k); Blk(cx, k == 1 ? Blue : Band, p.Sub(-hw, hw, -0.03, 0.07 - 0.015 * k), py + k * jw * 1.3, py + (k + 1) * jw * 1.3, false, 0.012); }
-            // leaves, hung at the back of the reveal
-            double f0 = -reveal + 0.005, st = Clamp(0.09 * w, 0.1, 0.2);
+            // a dark doorway; leaves still hang only where the place is kept
+            QuadOut(cx.Mb, Mat.Dark, V3.Plan(p.P(-w / 2, -reveal + 0.012), y), V3.Plan(p.P(w / 2, -reveal + 0.012), y), V3.Plan(p.P(w / 2, -reveal + 0.012), y + h), V3.Plan(p.P(-w / 2, -reveal + 0.012), y + h), V3.Plan(o, 0));
+            if (cx.Ruin > 0.2) return;
+            double f0 = -reveal + 0.02, st = Clamp(0.09 * w, 0.1, 0.2);
             foreach (var sg in new[] { -1.0, 1.0 })
             {
                 double a = sg > 0 ? 0.012 : -w / 2 + 0.02, b = sg > 0 ? w / 2 - 0.02 : -0.012;
@@ -376,8 +410,102 @@ namespace Tekton
             }
         }
 
+        /// Ivy on the face a→b (outside to the right): strands of small leaves creeping up from y0.
+        static void Ivy(Ctx cx, V2 a, V2 b, double y0, double y1, double off, double density)
+        {
+            if (cx.Far || cx.Rect == null) return; double L = (b - a).Len; if (L < 0.3 || y1 - y0 < 0.6) return;
+            var r = cx.Det(); var mb = cx.Mb; var dir = (b - a).Norm; var o = OutOf(a, b); V3 o3 = V3.Plan(o, 0), al = V3.Plan(dir, 0);
+            int strands = Math.Max(1, (int)(L * density * r.Range(0.5, 1.2))); double u0 = r.Range(0, L), spread = r.Range(0.8, 3.5);
+            for (int sn = 0; sn < strands; sn++)
+            {
+                double u = u0 + r.Range(-spread, spread), y = y0 + r.Range(0, 0.3), top = y0 + (y1 - y0) * r.Range(0.25, 1), drift = r.Range(-0.12, 0.12);
+                while (y < top - 0.12 && cx.Leaves < 13000)
+                {
+                    y += r.Range(0.07, 0.17); u += drift + r.Range(-0.1, 0.1); if (u < 0.1 || u > L - 0.1) break;
+                    int nl = r.Chance(0.5) ? 2 : 1;
+                    for (int q = 0; q < nl; q++)
+                    {
+                        double hz = r.Range(0.05, 0.095);
+                        var c = V3.Plan(a + dir * (u + r.Range(-0.12, 0.12)) + o * (off + r.Range(0.02, 0.05)), Math.Min(y + r.Range(-0.06, 0.06), y1 - 0.15));
+                        var n = (o3 + al * r.Range(-0.45, 0.45) + Up * r.Range(-0.2, 0.45)).Norm; var t = V3.Cross(Up, n).Norm * hz; var bt = V3.Cross(n, t.Norm) * (hz * 1.25);
+                        V3 p0 = c - t - bt, p1 = c + t - bt, p2 = c + t + bt, p3 = c - t + bt;
+                        QuadOut(mb, Mat.Leaf, p0, p1, p2, p3, n); QuadOut(mb, Mat.Leaf, p0, p1, p2, p3, n * -1); cx.Leaves++;
+                    }
+                }
+            }
+        }
+
+        /// A fallen column drum lying on its side.
+        static void Drum(Ctx cx, V2 c, V2 axis, double y, double rad, double len)
+        {
+            var mb = cx.Mb; int n = cx.Far ? 6 : 14; var d = V3.Plan(axis, 0); var sd = V3.Plan(axis.Perp, 0); var o = V3.Plan(c, y + rad * 0.82);
+            V3 P(int i, double e) { double a = 2 * Math.PI * i / n; return o + d * (e * len / 2) + (sd * Math.Cos(a) + Up * Math.Sin(a)) * rad; }
+            for (int i = 0; i < n; i++)
+            {
+                var mid = (P(i, 0) + P(i + 1, 0)) * 0.5 - o;
+                QuadOut(mb, Marble, P(i, -1), P(i + 1, -1), P(i + 1, 1), P(i, 1), mid);
+                foreach (var e in new[] { -1.0, 1.0 }) { V3 q0 = o + d * (e * len / 2), q1 = P(i, e), q2 = P(i + 1, e); if (V3.Dot(V3.Cross(q1 - q0, q2 - q0), d * e) >= 0) mb.Tri(Marble, q0, q1, q2); else mb.Tri(Marble, q0, q2, q1); }
+            }
+        }
+
+        /// What is left of a room: thick walls broken off at uneven heights, open to the sky.
+        static void RuinWalls(Ctx cx, Frame w, double y0, double hmax, List<Opening> front, double frontMin, Rng r)
+        {
+            double t = Math.Min(0.6, Math.Min(w.Hs, w.Hf) * 0.4); var mb = cx.Mb;
+            void Piece(Frame f, double h, List<Opening>[] ops)
+            {
+                Shell(cx, f, cx.Base, y0, y0 + h, 0, ops, r);
+                var q = f.Corners(); for (int k = 0; k < 4; k++) if ((q[(k + 1) % 4] - q[k]).Len > 1.5) Ivy(cx, q[k], q[(k + 1) % 4], y0, y0 + h, 0.02, 1.5);
+            }
+            var fo = new List<Opening>[4]; fo[2] = front;
+            Piece(w.Sub(-w.Hs, w.Hs, w.Hf - t, w.Hf), Math.Max(frontMin, hmax * r.Range(0.35, 0.8)), fo);
+            Piece(w.Sub(-w.Hs, w.Hs, -w.Hf, -w.Hf + t), hmax * r.Range(0.45, 1.0), null);
+            foreach (var sg in new[] { -1.0, 1.0 })
+            {
+                int n = Math.Max(1, (int)Math.Round((2 * w.Hf - 2 * t) / r.Range(3, 5))); double f0 = -w.Hf + t;
+                for (int k = 0; k < n; k++)
+                {
+                    double f1 = k == n - 1 ? w.Hf - t : f0 + (2 * w.Hf - 2 * t) / n * r.Range(0.8, 1.2); f1 = Math.Min(f1, w.Hf - t);
+                    if (f1 - f0 > 0.3) Piece(sg > 0 ? w.Sub(w.Hs - t, w.Hs, f0, f1) : w.Sub(-w.Hs, -w.Hs + t, f0, f1), hmax * r.Range(0.12, 0.9), null);
+                    f0 = f1;
+                }
+            }
+            Top(cx, Mat.Ground, In(w, t), y0 + 0.01);
+        }
+
+        /// An old precinct wall on the real outline: field stone in stretches of uneven height, fallen in places.
+        static void RubbleWall(Ctx cx, List<V2> ring, double thick, double y0, double top, List<(int edge, double u0, double u1)> gaps, Rng r)
+        {
+            var mb = cx.Mb; int n = ring.Count; var inn = Inset(ring, thick);
+            if (inn == null) { RingWall(cx, ring, thick, y0, top, Mat.Wall, gaps, null, true); return; }
+            for (int i = 0; i < n; i++)
+            {
+                V2 a = ring[i], b = ring[(i + 1) % n], ia = inn[i], ib = inn[(i + 1) % n]; double L = (b - a).Len; if (L < 0.05) continue;
+                var o = V3.Plan(OutOf(a, b), 0); var al = V3.Plan((b - a).Norm, 0); double u = 0;
+                var cuts = new List<double>(); if (gaps != null) foreach (var g in gaps) if (g.edge == i) { cuts.Add(g.u0); cuts.Add(g.u1); }
+                while (u < L - 1e-6)
+                {
+                    double len = r.Range(1.6, 3.8); if (L - u - len < 1.2) len = L - u; double u1 = u + len;
+                    foreach (var c in cuts) if (c > u + 1e-6 && c < u1 - 1e-6) u1 = c;
+                    bool gap = false; if (gaps != null) foreach (var g in gaps) if (g.edge == i && (u + u1) / 2 > g.u0 && (u + u1) / 2 < g.u1) gap = true;
+                    double h = (top - cx.Floor) * (r.Chance(0.18 + 0.4 * cx.Ruin) ? r.Range(0.2, 0.55) : r.Range(0.78, 1.08)), y1 = cx.Floor + h;
+                    if (!gap && u1 - u > 0.05)
+                    {
+                        V2 A = V2.Lerp(a, b, u / L), B = V2.Lerp(a, b, u1 / L), IA = V2.Lerp(ia, ib, u / L), IB = V2.Lerp(ia, ib, u1 / L);
+                        GridOut(mb, Mat.Wall, V3.Plan(A, y0), V3.Plan(B, y0), V3.Plan(B, y1), V3.Plan(A, y1), o, cx.Cell);
+                        GridOut(mb, Mat.Wall, V3.Plan(IA, y0), V3.Plan(IB, y0), V3.Plan(IB, y1), V3.Plan(IA, y1), o * -1, cx.Cell);
+                        QuadOut(mb, Mat.Wall, V3.Plan(A, y1), V3.Plan(B, y1), V3.Plan(IB, y1), V3.Plan(IA, y1), Up);
+                        QuadOut(mb, Mat.Wall, V3.Plan(A, y0), V3.Plan(IA, y0), V3.Plan(IA, y1), V3.Plan(A, y1), al * -1);
+                        QuadOut(mb, Mat.Wall, V3.Plan(B, y0), V3.Plan(IB, y0), V3.Plan(IB, y1), V3.Plan(B, y1), al);
+                        if (u1 - u > 1.5) Ivy(cx, IB, IA, cx.Floor, y1 + 0.1, 0.02, 0.8);
+                    }
+                    u = u1;
+                }
+            }
+        }
+
         /// Living rock breaking through the paving: a lumpy mound within radius R of c.
-        static void Outcrop(Ctx cx, V2 c, double R, double h, double y0)
+        static void Outcrop(Ctx cx, V2 c, double R, double h, double y0, string mat = Mat.Stone)
         {
             var mb = cx.Mb; int nr = cx.Far ? 2 : 5, ns = cx.Far ? 8 : 16; ulong k = cx.Hk + 21;
             V3 P(int i, int j)
@@ -388,7 +516,7 @@ namespace Tekton
                 double y = i == nr ? y0 - 0.06 : y0 + h * Math.Pow(1 - t, 0.75) * (0.55 + 0.9 * Noise(q.X * 0.9, 7, q.Y * 0.9, k)) + 0.12 * h * (Noise(q.X * 3.1, 9, q.Y * 3.1, k) - 0.5);
                 return V3.Plan(q, y);
             }
-            void T(V3 a, V3 b, V3 d) { if (V3.Cross(b - a, d - a).Len < 1e-6) return; if (V3.Cross(b - a, d - a).Y >= 0) mb.Tri(Mat.Stone, a, b, d); else mb.Tri(Mat.Stone, a, d, b); }
+            void T(V3 a, V3 b, V3 d) { if (V3.Cross(b - a, d - a).Len < 1e-6) return; if (V3.Cross(b - a, d - a).Y >= 0) mb.Tri(mat, a, b, d); else mb.Tri(mat, a, d, b); }
             for (int j = 0; j < ns; j++)
             {
                 T(P(0, 0), P(1, j), P(1, j + 1));
@@ -451,7 +579,7 @@ namespace Tekton
             var court = fr.Sub(-hs + d, hs - d, -hf + d, hf - d);
             bool meg = cwd >= (lesser ? 7.5 : 12) && cd >= (lesser ? 8 : 14);
             double mw = meg ? Math.Min(Clamp(0.3 * W, lesser ? 4.6 : 9, 17), cwd - (lesser ? 2.6 : 5)) : 0, ml = meg ? Math.Min(Clamp(1.7 * mw, lesser ? 7 : 13, 30), d + 0.55 * cd) : 0;
-            int fBack = lesser ? (tall ? 2 : 1) : 2, fSide = lesser ? (tall && r.Chance(0.6) ? 2 : 1) : 2, fFront = lesser ? (tall && r.Chance(0.5) ? 2 : 1) : (wide ? 1 : 2);
+            int fBack = lesser ? (tall ? 2 : 1) : 2, fSide = lesser ? (tall && r.Chance(0.6) ? 2 : 1) : 2, fFront = lesser ? (tall && r.Chance(0.5) ? 2 : 1) : 1;
             bool rich = !lesser;
             // back wing, either side of the great hall
             double eBack, eBackR; bool lowR = r.Chance(0.45), lowSideL = r.Chance(0.4);
@@ -463,17 +591,19 @@ namespace Tekton
             else eBack = eBackR = Wing(cx, fr.Sub(-hs, hs, -hf, -hf + d), Y1, fBack, H, r, 1 << 2, 0b0101, 0b1111, rich, sc);
             // side wings; a set-back upper terrace on the palace's back corners
             double eL = Wing(cx, fr.Sub(-hs, -hs + d, -hf + d, hf - d), Y1, lowSideL ? 1 : fSide, H, r, 1 << 1, 0b1010, 0b1010, rich, sc);
-            double eR = Wing(cx, fr.Sub(hs - d, hs, -hf + d, hf - d), Y1, fSide, H, r, 1 << 3, 0b1010, 0b1010, rich, sc);
+            double eR = Y1; bool gone = cx.Ruin > 0.45;
+            if (gone) RuinWalls(cx, fr.Sub(hs - d, hs, -hf + d, hf - d), Y1, fSide * H, null, 0, r);
+            else eR = Wing(cx, fr.Sub(hs - d, hs, -hf + d, hf - d), Y1, fSide, H, r, 1 << 3, 0b1010, 0b1010, rich, sc);
             if (!lesser)
             {
                 double tw = Math.Min(d * 1.5, (W - mw) / 2 - 1.2);
                 if (tw > 4)
                 {
                     Wing(cx, fr.Sub(-hs + 1.4, -hs + 1.4 + tw, -hf + 1.4, -hf + d - 0.6), eBack, 1, H * 0.9, r, 0, 0b0101, 0b1111, true, sc);
-                    if (!lowR || r.Chance(0.5)) Wing(cx, fr.Sub(hs - 1.4 - tw * 0.8, hs - 1.4, -hf + 1.4, -hf + d - 0.6), eBackR, 1, H * 0.8, r, 0, 0b0101, 0b1111, true, sc);
+                    if ((!lowR || r.Chance(0.5)) && cx.Ruin < 0.3) Wing(cx, fr.Sub(hs - 1.4 - tw * 0.8, hs - 1.4, -hf + 1.4, -hf + d - 0.6), eBackR, 1, H * 0.8, r, 0, 0b0101, 0b1111, true, sc);
                 }
                 double wl = Clamp(0.12 * cd, 1.2, 3.2);
-                if (d > 6.5 && cd > 9) { Well(cx, fr.Sub(-hs + d * 0.3, -hs + d * 0.62, -wl, wl), eL); Well(cx, fr.Sub(hs - d * 0.62, hs - d * 0.3, -wl + 0.8, wl + 0.8), eR); }
+                if (d > 6.5 && cd > 9) { Well(cx, fr.Sub(-hs + d * 0.3, -hs + d * 0.62, -wl, wl), eL); if (!gone) Well(cx, fr.Sub(hs - d * 0.62, hs - d * 0.3, -wl + 0.8, wl + 0.8), eR); }
             }
             // front bastions
             double eF0 = 0;
@@ -548,7 +678,7 @@ namespace Tekton
             if (cwd - mw > 2 * pw + (lesser ? 2.5 : 5) && cd > 5)
             {
                 Gallery(cx, court.Sub(-court.Hs, -court.Hs + pw, -court.Hf, court.Hf), fr.S, Y1, H, lowSideL ? 1 : gl, cr, cpaint, cpaint2);
-                Gallery(cx, court.Sub(court.Hs - pw, court.Hs, -court.Hf, court.Hf), fr.S * -1, Y1, H, gl, cr, cpaint, cpaint2);
+                if (!gone) Gallery(cx, court.Sub(court.Hs - pw, court.Hs, -court.Hf, court.Hf), fr.S * -1, Y1, H, gl, cr, cpaint, cpaint2);
             }
             var rm = cx.R(40); bool lamp = rm.Chance(0.5); double rsg = rm.Chance(0.5) ? 1 : -1;
             if (meg) Megaron(cx, fr.Sub(-mw / 2, mw / 2, -hf, -hf + ml), Y1, H, lesser, paint, r, lamp);
@@ -580,7 +710,7 @@ namespace Tekton
         static void Megaron(Ctx cx, Frame M, double Y1, double H, bool lesser, string paint, Rng r, bool lamp)
         {
             var mb = cx.Mb; double mw = 2 * M.Hs, ml = 2 * M.Hf, yM = Y1 + (lesser ? 0.3 : 0.48);
-            double mh = lesser ? Clamp(1.55 * H, 4.4, 5.4) : Clamp(2.3 * H + r.Range(-0.2, 0.5), 8, 11.5), eave = yM + mh, par = lesser ? 0.45 : 0.9, top = eave + par;
+            double mh = lesser ? Clamp(1.55 * H, 4.4, 5.4) : Clamp(3.05 * H + r.Range(-0.2, 0.6), 10, 15.5), eave = yM + mh, par = lesser ? 0.45 : 0.9, top = eave + par;
             double pd = Clamp(0.24 * ml, lesser ? 1.8 : 3.2, 6), f1 = M.Hf, fd = f1 - pd, at = lesser ? 0.45 : 0.85;
             // porch floor and its steps across the front
             int ns = lesser ? 2 : 3;
@@ -654,10 +784,10 @@ namespace Tekton
                 mb.Floor(Mat.Ground, cx.Ring, fl);
                 var gate = GateEdge(cx.Site, cx.Ring, out double gu);
                 var gaps = new List<(int, double, double)>(); double gw = r.Range(1.1, 1.4);
-                if (gate >= 0) { gaps.Add((gate, gu - gw, gu + gw)); Threshold(cx, gate, gu, gw, 0.5, wallTop + 0.06, true); }
+                if (gate >= 0) { gaps.Add((gate, gu - gw, gu + gw)); Threshold(cx, gate, gu, gw, 0.5, wallTop + 0.06, cx.Ruin < 0.3); }
                 // a low wall of field stone, most of its lime long gone
                 var w0 = mb.Weights; mb.Weights = p => { var w = w0(p); return new V3(Clamp01(0.55 + 0.9 * Noise(p.X * 0.6, p.Y * 0.8, p.Z * 0.6, cx.Hk + 9) + w.X), w.Y, w.Z); };
-                RingWall(cx, cx.Ring, 0.5, cx.Base, wallTop, Mat.Wall, gaps, null, true);
+                RubbleWall(cx, cx.Ring, 0.5, cx.Base, wallTop, gaps, r);
                 mb.Weights = w0;
                 inn = In(rect, 1.0);
             }
@@ -691,6 +821,7 @@ namespace Tekton
                 AshlarRing(cx, inn.Sub(a, b2, mid, f1), cx.Base, fl + ph, Marble, 0.5); Top(cx, Marble, inn.Sub(a + 0.05, b2 - 0.05, mid + 0.05, f1 - 0.05), fl + ph - 0.01);
                 Anchor(cx, "statue", inn.P((a + b2) / 2, (mid + f1) / 2), fl + ph, inn.F, sca);
             }
+            double rsg0 = cx.R(43).Chance(0.5) ? 1 : -1;
             // the house of the god on the top step
             var B = In(T, 2 * sw + 0.12); double bw = 2 * B.Hs, bl = 2 * B.Hf;
             if (bw < 2.4 || bl < 3) return;
@@ -721,9 +852,29 @@ namespace Tekton
             // the cella and its doorway
             double dw = Clamp(0.22 * bw, 0.9, 3), dh = Clamp(0.62 * ch, 2.1, 6);
             var ops = new List<Opening>[4]; ops[2] = new List<Opening> { new Opening { U0 = cel.Hs - dw / 2, U1 = cel.Hs + dw / 2, V0 = 0, V1 = dh, Door = true } };
-            Shell(cx, cel, yB - 0.02, yB, eave - 0.02, 0, ops, r);
-            var cq = cel.Corners(); for (int k = 0; k < 4; k++) Dress(cx, cq[k], cq[(k + 1) % 4], yB, yB + ch, yB + ch, 1, ch, k == 2 ? ops[2] : null, true, false, true);
-            Portal(cx, cel.P(0, cel.Hf), B.F, yB, dw, dh);
+            bool fallen = cx.Broken, open = cx.Ruin > 0.25;
+            if (fallen) RuinWalls(cx, cel, yB, (ch + ent) * (1.25 - cx.Ruin), ops[2], cx.Ruin > 0.85 ? 0.5 : dh + 0.9, r);
+            else
+            {
+                Shell(cx, cel, yB - 0.02, yB, eave - 0.02, 0, ops, r);
+                var cq = cel.Corners(); for (int k = 0; k < 4; k++) Dress(cx, cq[k], cq[(k + 1) % 4], yB, yB + ch, yB + ch, 1, ch, k == 2 ? ops[2] : null, true, false, true);
+            }
+            if (cx.Ruin <= 0.85) Portal(cx, cel.P(0, cel.Hf), B.F, yB, dw, dh);
+            // drums lying where they fell, turf creeping over the steps
+            if (open)
+            {
+                var rd = cx.R(42); double sroom = inn.Hs - stw / 2 - ck; int nd = (int)(1 + 5 * cx.Ruin);
+                for (int k = 0; k < nd && sroom > 2.2 * rad + 1.6 && fc > 2.4 * rad + 1.4; k++)
+                {
+                    double dl = rd.Range(0.7, 1.4) * Math.Max(1, rad / 0.4), reach = Math.Sqrt(dl * dl / 4 + rad * rad) + 0.1, sg = rd.Chance(0.5) ? 1 : -1;
+                    double ss = sg * rd.Range(stw / 2 + ck + reach, Math.Max(stw / 2 + ck + reach, inn.Hs - reach)), ff = rd.Range(inn.Hf - fc + reach, Math.Max(inn.Hf - fc + reach, inn.Hf - reach)), an = rd.Range(0, Math.PI);
+                    if (Math.Abs(ss) + reach > inn.Hs || ff + reach > inn.Hf) continue;
+                    Drum(cx, inn.P(ss, ff), inn.S * Math.Cos(an) + inn.F * Math.Sin(an), fl - 0.05 * rad, rad * rd.Range(0.9, 1.05), dl);
+                }
+                double mR = Math.Min(Math.Min(2.2, (fc - run) * 0.6 + run * 0.3), stw * 0.4);
+                if (mR > 0.6 && fc > 2 * mR + 0.3) Outcrop(cx, inn.P(-rsg0 * (stw / 2 - mR * 0.2), inn.Hf - mR - 0.12), mR, Math.Min(0.9, tp * 0.5), fl, Mat.Ground);
+            }
+            if (!fallen) {
             // entablature: a timber beam on the columns, a painted frieze with beam ends, a stone cornice
             double te = Math.Max(2.5 * rad, 0.6), a0 = yB + ch, a1 = a0 + 0.4 * ent, c0 = eave - 0.14 * ent;
             var ring = new[] { B.Sub(-B.Hs, B.Hs, B.Hf - te, B.Hf), B.Sub(-B.Hs, B.Hs, -B.Hf, -B.Hf + te), B.Sub(-B.Hs, -B.Hs + te, -B.Hf + te, B.Hf - te), B.Sub(B.Hs - te, B.Hs, -B.Hf + te, B.Hf - te) };
@@ -742,18 +893,13 @@ namespace Tekton
                         if (idx % 2 == 0) foreach (var gsg in new[] { -1.0, 0.0, 1.0 }) mb.Box(Blue, c + V3.Plan(dir, 0) * (gsg * hl * 0.5), V3.Plan(dir, 0), Up, V3.Plan(o, 0), hl * 0.19, (c0 - a1) * 0.47, 0.05);
                     }
                 }
-            // porch ceiling
-            var pcq = In(B, te).Corners(); QuadOut(mb, Mat.Timber, V3.Plan(pcq[0], a1), V3.Plan(pcq[1], a1), V3.Plan(pcq[2], a1), V3.Plan(pcq[3], a1), Up * -1);
-            double hw = Clamp(0.16 * bw, 0.6, 2.2);
-            if (gable) { double rise = 0.16 * bw; Gable(cx, B, eave, rise, hw); }
-            else
-            {
-                Segs(cx, Mat.Roof, In(B, 0.3), eave, eave + 0.2, 2.2, 3.6, 0.006, 0.02, false);
-                Horns(cx, B.P(0, B.Hf - 0.3), B.S, eave, hw, Marble);
-                foreach (var sg in new[] { -1.0, 1.0 }) Horns(cx, B.P(sg * (B.Hs - 0.25), 0), B.F, eave, hw * 0.8, Marble);
+            // the roof: whole, or only its back bays left, the porch open to the sky
+            double hw = Clamp(0.16 * bw, 0.6, 2.2); var RB = open ? B.Sub(-B.Hs, B.Hs, -B.Hf, Math.Min(B.Hf, -B.Hf + 2 * B.Hf * (1.15 - 1.6 * cx.Ruin))) : B;
+            if (!open) { var pcq = In(B, te).Corners(); QuadOut(mb, Mat.Timber, V3.Plan(pcq[0], a1), V3.Plan(pcq[1], a1), V3.Plan(pcq[2], a1), V3.Plan(pcq[3], a1), Up * -1); }
+            if (gable && RB.Hf > 1.2) { double rise = 0.16 * bw; Gable(cx, RB, eave, rise, hw); }
             }
             // living rock left standing in the forecourt against the platform, on one side
-            double room = fc - run; var rm = cx.R(40); double rsg = rm.Chance(0.5) ? 1 : -1, oR = Math.Min(Math.Min(2.6, fc * 0.4), (inn.Hs - stw / 2 - ck - 0.2) / 2);
+            double room = fc - run; var rm = cx.R(40); double rsg = rsg0, oR = Math.Min(Math.Min(2.6, fc * 0.4), (inn.Hs - stw / 2 - ck - 0.2) / 2);
             if (oR > 0.7) Outcrop(cx, inn.P(rsg * (inn.Hs - oR - 0.08), inn.Hf - fc + 0.3 * oR), oR, Math.Min(tp * 1.15, oR * 0.9), fl);
             // one quiet thing: a lamp niche by the door, or an old uncarved stone kept in the forecourt
             if (rm.Chance(0.5) || room < 3 || inn.Hs - stw / 2 - ck < 2.2) Anchor(cx, "lamp", cel.P(dw / 2 + Math.Min(0.7, (cel.Hs - dw / 2) * 0.5), cel.Hf + 0.06), yB + 1.5, B.F, 1);

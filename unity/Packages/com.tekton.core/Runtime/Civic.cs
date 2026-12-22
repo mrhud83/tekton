@@ -33,6 +33,8 @@ namespace Tekton
         public List<(V3 at, V3 outward, double width)> Doors = new List<(V3, V3, double)>();
         /// Which design of its kind was built, e.g. "palace-towered", "temple-prostyle-gabled" (null for the plain kinds).
         public string Variant;
+        /// 0 weathered but whole .. 1 a few columns and a threshold (grand buildings only).
+        public double Ruin;
         /// Authored places for scanned pieces, never modelled here: kind "statue" (its feet, on a
         /// pedestal that is modelled), "plinth" (on the paving; a statue anchor floats 1 m x scale above
         /// it for the piece on top), "capital" (the head of a porch column, top of the abacus), and at
@@ -63,7 +65,7 @@ namespace Tekton
         {
             public MeshBuilder Mb; public Site Site; public List<V2> Ring; public double Base, Floor; public CivicResult Res; public ulong Seed; public bool Far;
             public double Cell => Far ? 1e9 : 1.0;
-            public Frame Rect; public ulong Hk; public int N;
+            public Frame Rect; public ulong Hk; public int N, Leaves; public double Ruin; public bool Broken;
             /// A stream for detail only (block lengths, wear): never for anything that sets a mass or a height.
             public Rng Det() => Rng.For(Site.B.Id, Seed, Purpose.Wear, 9000 + N++);
             public Rng R(int slot) => Rng.For(Site.B.Id, Seed, Purpose.Structure, 500 + slot);
@@ -111,6 +113,8 @@ namespace Tekton
             {
                 foreach (var kv in mb.Parts) marks[kv.Key] = kv.Value.P.Count;
                 cx.Rect = rect; cx.Hk = Rng.Hash(b.Id + "|" + seed + "|settle");
+                // how far the island has taken it back: most are weathered but standing, a few are nearly gone
+                double ru = cx.R(41).Next(); cx.Ruin = kind == "palace" || kind == "temple" ? ru * ru * (1.6 - 0.6 * ru) : 0.3 * ru; cx.Broken = kind == "temple" && cx.Ruin >= 0.55; cx.Res.Ruin = cx.Ruin;
                 // stained plaster: lime fallen from the wall foot and in patches, dust low down and streaks under the copings
                 mb.Weights = p =>
                 {
@@ -150,9 +154,9 @@ namespace Tekton
             if (b.Role == "agora") return area >= 60 ? "agora" : null;
             if (b.Role == "asclepeion") return court ? "asclepeion" : shrt >= 4 && lng >= 10 && area >= 120 ? "row" : null;
             if (b.Role == "stoa" && shrt >= 4 && shrt <= 16 && lng >= 12 && lng >= 2.2 * shrt) return "stoa";
-            if (b.Role != "asclepeion" && area >= PalaceArea && shrt >= 20) return "palace";
-            // a tall compact block is a temple
-            if (b.Role != "asclepeion" && area >= 450 && area < PalaceArea && shrt >= 13 && lng <= 1.9 * shrt && b.Height >= 9) return "temple";
+            // rare landmarks: only the very largest footprints are palaces, only a tall compact block is a temple
+            if (b.Role != "asclepeion" && area >= PalaceArea && shrt >= 24 && lng <= 2.6 * shrt) return "palace";
+            if (b.Role != "asclepeion" && area >= 700 && shrt >= 16 && lng <= 1.9 * shrt && b.Height >= 12) return "temple";
             if (area > BigArea) return court ? "compound" : shrt >= 4 && lng >= 10 ? "row" : null;
             return null;
         }
