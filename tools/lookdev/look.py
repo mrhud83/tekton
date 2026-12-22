@@ -172,9 +172,9 @@ def wall(mat):
     _, lime_a = g.graded("lime", uv_lime); _, lime_b = g.graded("lime", uv_fine)
     big = g.world_noise(0.45, 3.0); mid = g.world_noise(1.2, 6.0)
     lime = g.mix((big, "Fac"), (lime_a, 0), (lime_b, 0))
-    aged = g.math("MULTIPLY", (w, "Blue"), 0.6)
+    aged = g.math("MULTIPLY", (w, "Blue"), 0.35)
     lime = g.mix((aged, 0), (lime, "Result"), (0.92, 0.87, 0.79, 1), blend="MULTIPLY")
-    blotch = _ramp(g, (mid, "Fac"), 0.38, 0.8); blotch2 = g.math("MULTIPLY", (blotch, 0), 0.4)
+    blotch = _ramp(g, (mid, "Fac"), 0.38, 0.8); blotch2 = g.math("MULTIPLY", (blotch, 0), 0.3)
     lime = g.mix((blotch2, 0), (lime, "Result"), (0.80, 0.76, 0.70, 1), blend="MULTIPLY")
     streak = _obj_noise(g, 5.0, 3.0, (1, 1, 0.07)); st = _ramp(g, (streak, "Fac"), 0.5, 0.8); st2 = g.math("MULTIPLY", (st, 0), 0.4)
     lime = g.mix((st2, 0), (lime, "Result"), (0.78, 0.72, 0.64, 1), blend="MULTIPLY")
@@ -187,6 +187,18 @@ def wall(mat):
     chalk = _ramp(g, (big, "Fac"), 0.55, 0.8); chalk2 = g.math("MULTIPLY", (chalk, 0), 0.25)
     lime = g.mix((chalk2, 0), (lime, "Result"), (lin(226), lin(217), lin(202), 1))
 
+    # over its whole height the wall is blotched from cream to ochre: old washes, damp, earth blown at it
+    och_n = g.world_noise(0.7, 6.0, ); ob = _ramp(g, (och_n, "Fac"), 0.4, 0.75); ob2 = g.math("MULTIPLY", (ob, 0), 0.42)
+    lime = g.mix((ob2, 0), (lime, "Result"), (lin(210), lin(184), lin(146), 1))
+    # rust-coloured earth staining: runs below the top and around scars
+    rust_n = _obj_noise(g, 2.2, 5.0, (1, 1, 0.22), 0.65); ru = _ramp(g, (rust_n, "Fac"), 0.62, 0.8); ru2 = g.math("MULTIPLY", (ru, 0), 0.32)
+    lime = g.mix((ru2, 0), (lime, "Result"), (lin(170), lin(118), lin(78), 1))
+    # flaking at a smaller size: chips of the wash gone, paler chalk beneath
+    fl_n = g.world_noise(6.5, 5.0); flake = _ramp(g, (fl_n, "Fac"), 0.6, 0.62)
+    lime = g.mix((g.math("MULTIPLY", (flake, 0), 0.5), 0), (lime, "Result"), (lin(222), lin(210), lin(190), 1))
+    # scars: knocks and pits down to the dark undercoat
+    sc_n = g.world_noise(17.0, 4.0); scar = _ramp(g, (sc_n, "Fac"), 0.68, 0.7)
+    lime = g.mix((g.math("MULTIPLY", (scar, 0), 0.55), 0), (lime, "Result"), (0.6, 0.52, 0.42, 1), blend="MULTIPLY")
     # the last thin skim has come away in places, showing a browner undercoat with a crisp little edge
     sk_n = g.world_noise(0.9, 5.0); skim = _ramp(g, (sk_n, "Fac"), 0.56, 0.585)
     under = g.mix((skim, 0), (lime, "Result"), (0.86, 0.79, 0.68, 1), blend="MULTIPLY")
@@ -196,14 +208,14 @@ def wall(mat):
     cwv = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(cw, "Color", cwv, 0); cwv.inputs["Scale"].default_value = 0.5
     cadd = g.node("ShaderNodeVectorMath", operation="ADD"); g.link(tcc, "Object", cadd, 0); g.link(cwv, 0, cadd, 1)
     cr = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", in_Scale=1.1); g.link(cadd, 0, cr, "Vector")
-    crl = _ramp(g, (cr, "Distance"), 0.012, 0.0); where = _ramp(g, (big, "Fac"), 0.5, 0.62)
+    crl = _ramp(g, (cr, "Distance"), 0.004, 0.0); where = _ramp(g, (big, "Fac"), 0.63, 0.7)
     crack = g.math("MULTIPLY", (crl, "Result"), (where, "Result"))
-    ck = g.math("MULTIPLY", (crack, 0), 0.6)
+    ck = g.math("MULTIPLY", (crack, 0), 0.4)
     lime = g.mix((ck, 0), (lime, "Result"), (0.45, 0.4, 0.34, 1), blend="MULTIPLY")
 
     # ---- mortar bed: earthy lime mud, pitted
     grit = g.world_noise(23.0, 4.0)
-    bed = g.mix((grit, "Fac"), (lin(92), lin(78), lin(62), 1), (lin(136), lin(120), lin(98), 1))
+    bed = g.mix((grit, "Fac"), (lin(118), lin(102), lin(82), 1), (lin(160), lin(142), lin(116), 1))
 
     # ---- stones: one rock scan, each stone with its own value and warmth
     _, rock = g.graded("masonry", uv_st)
@@ -213,13 +225,19 @@ def wall(mat):
     rock_c = g.mix((warm, 0), (1.08, 1.0, 0.88, 1), (0.94, 0.97, 1.0, 1))
     rock2 = g.mix(1.0, (rock_v, 0), (rock_c, "Result"), blend="MULTIPLY")
 
-    base = g.mix((bed_m, 0), (lime, "Result"), (bed, "Result"))
-    base = g.mix((stone_m, 0), (base, "Result"), (rock2, "Result"))
+    # remains of the render cling to the masonry: thick near the broken edge (R just under 1), thin elsewhere
+    near = _ramp(g, (w, "Red"), 0.99, 0.88); rem_n = g.world_noise(9.0, 5.0)
+    thr = g.math("MULTIPLY", (near, "Result"), -0.3); thr2 = g.math("ADD", (thr, 0), 0.66)
+    rem = g.math("GREATER_THAN", (rem_n, "Fac"), (thr2, 0)); rem2 = g.math("MULTIPLY", (rem, 0), 0.85)
+    rock3 = g.mix((rem2, 0), (rock2, "Result"), (lime, "Result"))
+    bed_w = g.mix((g.math("MULTIPLY", (rem, 0), 0.5), 0), (bed, "Result"), (lime, "Result"))
+    base = g.mix((bed_m, 0), (lime, "Result"), (bed_w, "Result"))
+    base = g.mix((stone_m, 0), (base, "Result"), (rock3, "Result"))
 
     # ---- ground stain: an ochre wash that climbs the wall unevenly, and darker dust at the very foot
     climb = g.world_noise(1.1, 3.0); cl0 = g.math("MULTIPLY", (climb, "Fac"), 1.3); cl = g.math("ADD", (cl0, 0), 0.35)
     gg = g.math("POWER", (w, "Green"), 1.7); och = g.math("MULTIPLY", (gg, 0), (cl, 0)); och2 = _ramp(g, (och, 0), 0.12, 0.95)
-    less = g.math("MULTIPLY", (bed_m, 0), -0.55); less2 = g.math("ADD", (less, 0), 0.95)
+    less = g.math("MULTIPLY", (bed_m, 0), -0.55); less2 = g.math("ADD", (less, 0), 0.8)
     och3 = g.math("MULTIPLY", (och2, 0), (less2, 0))
     stained = g.mix((och3, 0), (base, "Result"), (lin(184), lin(140), lin(90), 1))
     # the deepest of it in the last metre above the ground
@@ -247,7 +265,8 @@ def wall(mat):
     b1b = g.node("ShaderNodeBump", in_Distance=0.03, invert=True); g.link(pats, "Distance", b1b, "Height"); g.link(b1, 0, b1b, "Normal")
     pvar = _ramp(g, (mid, "Fac"), 0.3, 0.7); pv2 = g.math("MULTIPLY", (pvar, 0), 0.75); pv3 = g.math("ADD", (pv2, 0), 0.15); g.link(pv3, 0, b1b, "Strength")
     b2a = g.node("ShaderNodeBump", in_Strength=0.4, in_Distance=0.015); g.link(drag, "Fac", b2a, "Height"); g.link(b1b, 0, b2a, "Normal")
-    relief = g.math("SUBTRACT", (skim, "Result"), (crack, 0))
+    relief0 = g.math("SUBTRACT", (skim, "Result"), (crack, 0)); relief1 = g.math("ADD", (relief0, 0), (flake, "Result"))
+    sc3 = g.math("MULTIPLY", (scar, "Result"), 3.0); relief = g.math("SUBTRACT", (relief1, 0), (sc3, 0))
     b2 = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.004, invert=True); g.link(relief, 0, b2, "Height"); g.link(b2a, 0, b2, "Normal")
     rock_n = g.image(SRC["masonry"], "nor_gl", uv_st, data=True); rnm = g.normal_map(rock_n, 1.4)
     b3 = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=0.01); g.link(grit, "Fac", b3, "Height"); g.link(rnm, 0, b3, "Normal")
@@ -321,7 +340,7 @@ def ground(mat):
     rotations and offsets mixed by a world noise, all relief comes from the blended heights (so a
     rotated sample still lights correctly), and value and warmth drift at 3, 14 and 40 m.
     """
-    ANCHOR.setdefault("slab", (194, 181, 160)); SRC.setdefault("slab", "rock_boulder_dry")
+    ANCHOR.setdefault("slab", (180, 160, 133)); SRC.setdefault("slab", "rock_boulder_dry")
     ANCHOR.setdefault("earth", (160, 138, 112)); SRC.setdefault("earth", "baseball_playground")
     ANCHOR.setdefault("verge2", (150, 132, 110)); SRC.setdefault("verge2", "rocks_ground_06")
     ANCHOR.setdefault("gravel", (174, 152, 128)); SRC.setdefault("gravel", "rocky_trail")
@@ -345,23 +364,25 @@ def ground(mat):
         for x in xs[1:]: r = (g.math("ADD", r, x), 0)
         return r
     def mul(a, b): return (g.math("MULTIPLY", a, b), 0)
-    def layer(key, scale, depth, k, desat=0.0):
+    def layer(key, scale, depth, k, desat=0.0, flatten=0.0):
         """Colour and height (metres) of one scan, two samples mixed in 5-10 m patches."""
         uv1 = g.uv(scale, 0.35 * k, (0.13 * k, 0.29 * k)); uv2 = g.uv(scale * 1.37, 2.2 + 0.5 * k, (0.37, 0.61 + 0.2 * k))
-        m = sm(nz(0.13 + 0.02 * k, 3.0, k + 1.0), 0.42, 0.58)
+        m = sm(nz(0.13 + 0.02 * k, 3.0, k + 1.0), 0.3, 0.7)
         _, c1 = g.graded(key, uv1); _, c2 = g.graded(key, uv2)
         col = g.mix(m, (c1, 0), (c2, 0))
         if desat:
             bw = g.node("ShaderNodeRGBToBW"); g.link(col, "Result", bw, "Color"); gk = g.gain_tint(key, bw)
             col = g.mix(desat, (col, "Result"), (gk, 0))
+        if flatten:   # pull the scan's extremes toward its mean, so pale stone does not read as paint
+            col = g.mix(flatten, (col, "Result"), tuple(lin(c) for c in ANCHOR[key]) + (1,))
         h1 = g.image(SRC[key], "disp", uv1, data=True); h2 = g.image(SRC[key], "disp", uv2, data=True)
         h = fmix(m, (h1, "Color"), (h2, "Color"))
         return (col, "Result"), h, mul((g.math("SUBTRACT", h, 0.5), 0), depth)
     dust, dust_h, dust_m = layer("lane", 3.2, 0.02, 0)
     agg, agg_h, agg_m = layer("gravel", 2.6, 0.04, 1, desat=0.35)
-    verge, verge_h, verge_m = layer("verge2", 3.0, 0.05, 2)
+    verge, verge_h, verge_m = layer("verge2", 3.0, 0.05, 2, flatten=0.35)
     scree, scree_h, scree_m = layer("earth", 4.1, 0.015, 3)
-    slab, slab_h, slab_m = layer("slab", 2.2, 0.06, 4)
+    slab, slab_h, slab_m = layer("slab", 2.2, 0.06, 4, flatten=0.2)
 
     # the lane: packed dust, stones showing on the crown and the track's edges, paler wheel paths
     crown = mul(R, (g.math("SUBTRACT", 1.0, mul(B, 0.85)), 0))
@@ -373,23 +394,33 @@ def ground(mat):
     road = g.mix(paths, (road, "Result"), (lin(206), lin(186), lin(158), 1))
     # the verges: stony dry ground in two kinds, coming in over the lane's edge by height
     cam = g.node("ShaderNodeCameraData"); dist = (cam, "View Distance")
-    vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", nz(0.045, 2.0, 14.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.52, 0.66)
+    vkind = sm(add(nz(0.22, 3.0, 6.0), mul((g.math("SUBTRACT", nz(0.045, 2.0, 14.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, verge_h), 0), 0.5)), 0.4, 0.72)
     # from far off the stony patches thin out to plain earth: their stones are too small to carry there
-    vkind = mul(vkind, (g.math("SUBTRACT", 1.0, mul(sm(dist, 45.0, 120.0), 0.75)), 0))
+    vkind = (g.math("SUBTRACT", 1.0, mul((g.math("SUBTRACT", 1.0, vkind), 0), (g.math("SUBTRACT", 1.0, mul(sm(dist, 22.0, 65.0), 0.96)), 0))), 0)
     vcol = g.mix(vkind, verge, scree); v_m = fmix(vkind, verge_m, scree_m); v_h = fmix(vkind, verge_h, scree_h)
-    vmask = sm(add(Gn, mul((g.math("SUBTRACT", nz(0.9, 3.0, 7.0), 0.5), 0), 0.9)), 0.4, 0.62)
+    vmask = sm(add(Gn, mul((g.math("SUBTRACT", nz(0.9, 4.0, 7.0), 0.5), 0), 1.3)), 0.22, 0.82)
     base = g.mix(vmask, (road, "Result"), (vcol, "Result")); base_m = fmix(vmask, road_m, v_m)
+    # no kerb: where lane and verge meet, dust and dry litter lie in drifts across the join
+    band = mul(mul(Gn, (g.math("SUBTRACT", 1.0, Gn), 0)), 4.0)
+    litter = mul(mul(band, sm(nz(1.7, 4.0, 15.0), 0.42, 0.62)), 0.45)
+    base = g.mix(litter, (base, "Result"), (lin(186), lin(164), lin(122), 1))
+    drift2 = mul(mul(band, sm(nz(0.6, 3.0, 16.0), 0.4, 0.6)), 0.6)
+    base = g.mix(drift2, (base, "Result"), dust)
     # rock set in the ground, the dust drifted over its low parts and its rim
     rock = (g.math("SUBTRACT", (g.math("SUBTRACT", 1.0, R), 0), Gn, clamp=True), 0)
-    rmask = sm(add(rock, mul((g.math("SUBTRACT", nz(2.5, 3.0, 8.0), 0.5), 0), 0.3)), 0.4, 0.55)
-    drift = sm(add(B, mul((g.math("SUBTRACT", nz(3.0, 4.0, 9.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, slab_h), 0), 0.9)), 0.56, 0.72)
-    rcol = g.mix(drift, slab, dust); r_m = fmix(drift, slab_m, dust_m)
+    rmask = sm(add(rock, mul((g.math("SUBTRACT", nz(4.0, 4.0, 8.0), 0.5), 0), 0.7)), 0.38, 0.62)
+    drift = sm(add(B, mul((g.math("SUBTRACT", nz(3.0, 4.0, 9.0), 0.5), 0), 0.9), mul((g.math("SUBTRACT", 0.5, slab_h), 0), 0.9)), 0.46, 0.68)
+    # standing faces are bare and weathered darker; flat tops are scuffed and sun-bleached
+    geo = g.node("ShaderNodeNewGeometry"); gs = g.node("ShaderNodeSeparateXYZ"); g.link(geo, "Normal", gs, "Vector")
+    lit = (g.math("ADD", mul(sm((gs, "Z"), 0.45, 0.95), 0.3), 0.7), 0)
+    slab_d = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(slab[0], slab[1], slab_d, 0); g.link(lit[0], lit[1], slab_d, "Scale")
+    rcol = g.mix(drift, (slab_d, 0), dust); r_m = fmix(drift, slab_m, dust_m)
     # fine grit over all the dirt: the same gravel heights at a third of the size
     fine_h = g.image(SRC["gravel"], "disp", g.uv(0.9, 1.1, (0.21, 0.47)), data=True)
     base_m = add(base_m, mul((g.math("SUBTRACT", (fine_h, "Color"), 0.5), 0), 0.014))
     col = g.mix(rmask, (base, "Result"), (rcol, "Result")); h_m = fmix(rmask, base_m, r_m)
     # a dark seam of damp dirt where the stone meets the ground
-    seam = mul(mul(rmask, (g.math("SUBTRACT", 1.0, rmask), 0)), 2.4)
+    seam = mul(mul(rmask, (g.math("SUBTRACT", 1.0, rmask), 0)), 1.0)
     col = g.mix(seam, (col, "Result"), (lin(120), lin(100), lin(80), 1))
     # value and warmth drift at three scales
     v1 = g.math("SUBTRACT", nz(0.3, 2.0, 10.0), 0.5); v2 = g.math("SUBTRACT", nz(0.07, 1.0, 11.0), 0.5); v3 = g.math("SUBTRACT", nz(0.025, 1.0, 12.0), 0.5)

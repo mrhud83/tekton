@@ -5,7 +5,8 @@
 //    the view, others at 15% chance;
 //  - the worn ground (Ground.cs): the carriageway cut a little, a 3-4 m track with wheel paths and a
 //    stony crown, the rest rocky verge ramping up to the wall bases;
-//  - clusters of large flush flags at thresholds and junctions, outcrops on the verges;
+//  - flat bedrock set in the dirt at thresholds and junctions and in a loose line down the track's
+//    edge; outcrops of boulders on the verges, mostly the open side;
 //  - an olive on the open side near the start of the stretch, a stall at its edge, olives where the
 //    map has trees, dry grass along wall bases and verges;
 //  - beyond the map: a generated landscape (a ridge and a walled citadel on a spur on the open side,
@@ -22,6 +23,10 @@ namespace Tekton
         public MeshBuilder Mesh = new MeshBuilder();
         public List<Camera> Cameras = new List<Camera>();
         public V3 Origin; public V2 SunPlanDir; public int Houses; public double SeaLevel;
+        /// Scanned objects to place, on the finished ground.
+        public List<Placed> Placed = new List<Placed>();
+        /// Circles where other things already stand: the olive's foot, the stall, boulders.
+        public List<(V2 at, double radius)> KeepOut = new List<(V2, double)>();
         /// The height of the finished ground (lane, ruts, verges), not the raw terrain under it.
         public Func<V2, double> Ground;
         /// Every threshold in the slice: where, facing which way, how wide, whose.
@@ -30,7 +35,7 @@ namespace Tekton
 
     public static class Town
     {
-        public static TownResult BuildSlice(Plan plan, Slice slice, ulong seed, double groundRadius = 70)
+        public static TownResult BuildSlice(Plan plan, Slice slice, ulong seed, double groundRadius = 70, double density = 1)
         {
             var res = new TownResult(); var mb = res.Mesh; var hf = plan.World.Height;
             var c = slice.Centre; double g0 = hf.At(c); var st = slice.Street; double w = st.Width;
@@ -60,7 +65,8 @@ namespace Tekton
                 bool gal = b == galleryHouse || Rng.For(b.Id, seed, Purpose.Structure, 77).Chance(0.15);
                 var r = House.Build(mb, plan, plan.Site(b), seed, gallery: gal);
                 foreach (var d in r.Doors) { doors.Add((d.at, d.outward, d.width, b)); res.Doors.Add((d.at, d.outward, d.width, b.Id)); }
-                if (b == galleryHouse) galleryAt = r.Gallery;
+                if (r.Gallery is V2 ga && Math.Abs(V2.Dot(r.GalleryOut, slice.Dir)) < 0.5 && V2.Dot(ga - c, slice.Dir.Perp) * sideSign > 0 && Geo.LineDist(ga, st.Line, out _, out _) < w / 2 + 8
+                    && (galleryAt == null || (ga - target).Len < (galleryAt.Value - target).Len)) galleryAt = ga;
                 res.Houses++;
             }
             mb.Weights = p => new V3(0, 0, 0);
@@ -89,18 +95,30 @@ namespace Tekton
                 foreach (var end in new[] { other.Line[0], other.Line[other.Line.Count - 1] })
                     if ((end - c).Len < 60 && Geo.LineDist(end, st.Line, out _, out _) < w) FlagCluster(mb, gf, end, slice.Dir, 4 + rf.Int(4), 1.5, rf, slice, flags);
             }
-            for (double s = slice.S0 - 12 + rf.Range(0, 4); s < slice.S1 + 14; s += rf.Range(4, 8))
+            // bedrock shows in a loose line down one edge of the track (the open side), in runs with
+            // gaps; a few stones on the other edge and the crown
+            var bn = new ValueNoise(seed ^ 0xB3D0);
+            for (double s = slice.S0 - 12 + rf.Range(0, 2); s < slice.S1 + 14; s += rf.Range(1.1, 2.4))
             {
-                double off = gf.TrackOffset(st, s), sgn = rf.Chance(0.5) ? 1 : -1;
-                bool crown = rf.Chance(0.25);
-                var p = OnLine(s, crown ? off + rf.Range(-0.25, 0.25) : off + sgn * rf.Range(1.3, 2.6));
-                FlagCluster(mb, gf, p, (slice.Dir + slice.Dir.Perp * rf.Range(-0.5, 0.5)).Norm, crown ? 1 + rf.Int(2) : 2 + rf.Int(4), crown ? 0.9 : 1.6, rf, slice, flags);
+                if (bn.At(s * 0.16, 3.3) < 0.36) continue;
+                double off = gf.TrackOffset(st, s);
+                var p = OnLine(s, off - sideSign * (1.9 + (bn.At(s * 0.3, 7.7) - 0.5) * 1.4 + rf.Range(-0.25, 0.25)));
+                FlagCluster(mb, gf, p, (slice.Dir + slice.Dir.Perp * rf.Range(-0.35, 0.35)).Norm, 1 + rf.Int(2), 0.6, rf, slice, flags);
+            }
+            for (double s = slice.S0 - 12 + rf.Range(0, 6); s < slice.S1 + 14; s += rf.Range(7, 13))
+            {
+                double off = gf.TrackOffset(st, s); bool crown = rf.Chance(0.35);
+                var p = OnLine(s, crown ? off + rf.Range(-0.25, 0.25) : off + sideSign * rf.Range(1.5, 2.6));
+                FlagCluster(mb, gf, p, (slice.Dir + slice.Dir.Perp * rf.Range(-0.5, 0.5)).Norm, crown ? 1 : 2 + rf.Int(2), crown ? 0.8 : 1.2, rf, slice, flags);
             }
 
             // ---- loose rock, graded: boulders on the verges, cobbles at the track's edge and the wall bases, gravel ----
             var boulders = new List<V2>();
+            // keep clear of where the olive and the stall will stand
+            var olivePre = OnLine(slice.S0 + 8, -sideSign * (hw + 1.0)); var stallPre = OnLine(slice.S0 + 13.5, -sideSign * (hw + 0.5 + Props.StallDepth / 2));
             void BoulderAt(V2 p, double size)
             {
+                if ((p - olivePre).Len < 2.0 + size * 0.5 || (p - stallPre).Len < 2.6 + size * 0.5) return;
                 foreach (var q in boulders) if ((q - p).Len < size * 0.9) return;
                 if (!Free(slice, p, 0.5 + size * 0.5) || gf.At(p).Track > 0.05) return;
                 Props.Boulder(mb, gf, p, size, rf, rf.Range(0.55, 0.9)); boulders.Add(p);
@@ -113,18 +131,18 @@ namespace Tekton
             }
             // outcrops: the rock shows through at the lane's edge every 7-11 m, on alternate sides: one
             // big block, smaller ones round it, a shelf of flat stone towards the track
-            int turn = rf.Chance(0.5) ? 1 : -1;
-            for (double s = slice.S0 + rf.Range(3, 6); s < slice.S1 + 16; s += rf.Range(7, 11), turn = -turn)
+            // mostly on the open side (the olive's), where the verge is wide
+            for (double s = slice.S0 + rf.Range(1, 4); s < slice.S1 + 16; s += rf.Range(5, 9))
             {
-                var o = OnLine(s, turn * (hw + rf.Range(0.6, 1.6)));
-                BoulderAt(o, rf.Range(0.75, 1.25));
+                int turn = rf.Chance(0.78) ? (int)-sideSign : (int)sideSign;
+                var o = OnLine(s, turn * (hw + rf.Range(0.9, 2.2)));
+                BoulderAt(o, rf.Range(1.0, 1.7));
                 int more = 2 + rf.Int(3);
-                for (int q = 0; q < more; q++) { double a = rf.Range(0, 6.28); BoulderAt(o + new V2(Math.Cos(a), Math.Sin(a)) * rf.Range(0.9, 2.2), rf.Range(0.3, 0.6)); }
+                for (int q = 0; q < more; q++) { double a = rf.Range(0, 6.28); BoulderAt(o + new V2(Math.Cos(a), Math.Sin(a)) * rf.Range(1.2, 2.6), rf.Range(0.35, 0.8)); }
                 FlagCluster(mb, gf, OnLine(s + rf.Range(-1, 1), turn * (hw - rf.Range(0.2, 1.0))), slice.Dir, 2 + rf.Int(3), 1.4, rf, slice, flags);
             }
             for (int k = 0; k < 26; k++)
                 BoulderAt(OnLine(rf.Range(slice.S0 - 20, slice.S1 + 20), (rf.Chance(0.5) ? 1 : -1) * (hw + rf.Range(0.2, 4.5))), rf.Range(0.3, 0.7));
-            LooseStones(mb, plan, slice, seed, gf);
 
             // ---- planting and the stall ----
             var rv = Rng.For(st.Id, seed, Purpose.Vegetation);
@@ -144,7 +162,8 @@ namespace Tekton
             var stallAt = OnLine(os + 5.5, -sideSign * olat);
             for (int t = 0; t < 8 && !Free(slice, stallAt, 2.0); t++) stallAt = stallAt + slice.Dir.Perp * (-sideSign * 0.6);
             Props.Stall(mb, stallAt, slice.Dir.Perp * sideSign, gf.Height, Rng.For("stall:" + st.Id, seed, Purpose.Props));
-            Grass(mb, plan, slice, seed, olive, gf, boulders, stallAt);
+            res.KeepOut.Add((olive, 1.1)); res.KeepOut.Add((stallAt, 2.4)); foreach (var q in boulders) res.KeepOut.Add((q, 0.45));
+            Growth(mb, plan, slice, seed, gf, res, density);
 
             // ---- props at doors: a jar on its own flat stone, a basket ----
             V2 jarAt = c; double jarBest = 1e9;
@@ -226,84 +245,18 @@ namespace Tekton
             }
         }
 
-        /// Cobbles where the track's edge pushes them and along the wall bases; gravel in drifts on the
-        /// crown and the shoulders, thin on the wheel paths.
-        static void LooseStones(MeshBuilder mb, Plan plan, Slice slice, ulong seed, GroundField gf)
+        /// Growth and loose stone where they would really be (docs/SCATTER.md). Grass is built here as clumps
+        /// of blades at the scatter's positions; the rest stays in Placed for the renderer's scans.
+        static void Growth(MeshBuilder mb, Plan plan, Slice slice, ulong seed, GroundField gf, TownResult res, double density)
         {
-            var r = Rng.For("stones:" + slice.Street.Id, seed, Purpose.Wear); var st = slice.Street; double hw = st.Width / 2; var c = slice.Centre;
-            var nz = new ValueNoise(seed ^ 0x57A1);
-            V3 G(V2 p, double sink) => new V3(p.X, gf.Height(p) - sink, p.Y);
-            for (int k = 0; k < 260; k++)
+            var hf = plan.World.Height; var r = Rng.For("tufts:" + slice.Street.Id, seed, Purpose.Vegetation);
+            foreach (var q in Scatter.Build(plan, slice, seed, res.Doors, density, res.KeepOut))
             {
-                double s = r.Range(slice.S0 - 15, slice.S1 + 15); var p = Geo.At(st.Line, s, out var dir);
-                var q = p + dir.Perp * (gf.TrackOffset(st, s) + (r.Chance(0.5) ? 1 : -1) * r.Range(1.6, hw + 2.5));
-                if (!Free(slice, q, 0.08) || gf.At(q).Track > 0.75) continue;
-                Props.Rock(mb, G(q, 0.01), r.Range(0.05, 0.2), r, 7, 4);
+                var p = new V2(q.At.X, q.At.Z);
+                if (q.Kind == "grass") { Plants.Tuft(mb, new V3(p.X, gf.Height(p) - 0.02, p.Y), 0.4 * q.Scale, r); continue; }
+                q.At = new V3(p.X, q.At.Y - hf.At(p) + gf.Height(p), p.Y);      // from the raw terrain to the finished ground
+                res.Placed.Add(q);
             }
-            foreach (var b in slice.Around)
-            {
-                if ((Geo.Centroid(b.Ring) - c).Len > 45) continue;
-                foreach (var e in plan.Site(b).Edges)
-                {
-                    if (e.Kind == EdgeKind.Party) continue;
-                    // fallen rubble lies in runs along the wall foot, the bigger stones nearest the wall
-                    for (double u = r.Range(0, 0.6); u < e.Length; u += r.Range(0.12, 0.7))
-                    {
-                        if (nz.At(u * 0.45 + e.A.X, e.A.Y) < 0.38) continue;
-                        double off = r.Range(0.06, 0.55); var q = e.A + e.Dir * u + e.Out * off;
-                        if (Free(slice, q, 0.03)) Props.Rock(mb, G(q, 0.01), r.Range(0.05, 0.26) * (1 - off * 0.8), r, 7, 4);
-                    }
-                }
-            }
-            for (int k = 0; k < 4200; k++)
-            {
-                double s = r.Range(slice.S0 - 10, slice.S1 + 10); var p = Geo.At(st.Line, s, out var dir);
-                var q = p + dir.Perp * r.Range(-hw - 2.2, hw + 2.2);
-                double size = r.Range(0.015, 0.06), keep = r.Next();
-                if (nz.At(q.X * 0.45, q.Y * 0.45) * nz.At(q.X * 1.7 + 3, q.Y * 1.7) < 0.2) continue;
-                var g = gf.At(q);
-                if (keep < g.Rut * 0.9 || !Free(slice, q, 0.03)) continue;
-                Props.Rock(mb, new V3(q.X, g.H + size * 0.1, q.Y), size, r, 5, 3, 0.2, 0.7);
-            }
-        }
-
-        /// Dry grass along wall bases and verges and round the boulders, never on the worn track.
-        static void Grass(MeshBuilder mb, Plan plan, Slice slice, ulong seed, V2 olive, GroundField gf, List<V2> boulders, V2 stall)
-        {
-            var r = Rng.For("grass:" + slice.Street.Id, seed, Purpose.Vegetation); var c = slice.Centre; var st = slice.Street;
-            var nz = new ValueNoise(seed ^ 0x6A55);
-            bool Ok(V2 p) => gf.At(p).Track < 0.12 && Free(slice, p, 0.05) && (p - stall).Len > 1.2;
-            void One(V2 p, double h) { if (Ok(p)) Plants.Tuft(mb, new V3(p.X, gf.Height(p) - 0.02, p.Y), h, r); }
-            // a clump: several tufts crowded together, the tallest in the middle
-            void Tuft(V2 p, double h)
-            {
-                One(p, h); int n = 1 + r.Int(3);
-                for (int q = 0; q < n; q++) { double a = r.Range(0, 6.28), d = r.Range(0.05, 0.28); One(p + new V2(Math.Cos(a), Math.Sin(a)) * d, h * r.Range(0.55, 0.95)); }
-            }
-            foreach (var b in slice.Around)
-            {
-                if ((Geo.Centroid(b.Ring) - c).Len > 45) continue;
-                var site = plan.Site(b);
-                foreach (var e in site.Edges)
-                {
-                    if (e.Kind == EdgeKind.Party) continue;
-                    for (double u = 0.2; u < e.Length; u += r.Range(0.25, 0.9))
-                    {
-                        if (r.Chance(0.35) || nz.At(u * 0.5, e.A.X) < 0.35) continue;
-                        Tuft(e.A + e.Dir * u + e.Out * r.Range(0.12, 0.45), r.Range(0.2, 0.5));
-                    }
-                }
-            }
-            for (int k = 0; k < 1500; k++)
-            {
-                var p = Geo.At(st.Line, r.Range(slice.S0 - 25, slice.S1 + 25), out var dir);
-                var q = p + dir.Perp * ((st.Width / 2 * r.Range(0.4, 1.8)) * (r.Chance(0.5) ? 1 : -1));
-                // in clumps and drifts, not evenly
-                if (nz.At(q.X * 0.3, q.Y * 0.3) + 0.5 * nz.At(q.X * 1.3, q.Y * 1.3 + 9) < r.Range(0.6, 0.95)) continue;
-                Tuft(q, r.Range(0.15, 0.55));
-            }
-            foreach (var b in boulders) { int n = 3 + r.Int(6); for (int k = 0; k < n; k++) { double a = r.Range(0, 6.28), d = r.Range(0.35, 1.0); Tuft(b + new V2(Math.Cos(a), Math.Sin(a)) * d, r.Range(0.25, 0.6)); } }
-            for (int k = 0; k < 60; k++) Tuft(olive + new V2(r.Range(-3.5, 3.5), r.Range(-3.5, 3.5)), r.Range(0.2, 0.5));
         }
 
         /// Beyond the hero ground: each mapped street as a packed-earth ribbon laid on the real ground.

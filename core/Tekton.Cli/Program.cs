@@ -1,5 +1,8 @@
 // Command line for the core, outside Unity:
-//   dotnet run --project core/Tekton.Cli -- slice <world dir> [--seed N] [--street id] [--out dir]
+//   dotnet run --project core/Tekton.Cli -- slice <world dir> [--seed N] [--street id] [--out dir] [--density x]
+//   dotnet run --project core/Tekton.Cli -- scatter <world dir> [--seed N] [--street id] [--density x] [--plot file.json] [--check-scatter]
+// `scatter` places the scanned objects only (no mesh): --plot writes the plan and every instance for
+// tools/scatter/plot.py, --check-scatter tests the placement rules and exits 1 if one is broken.
 using System;
 using System.Globalization;
 using System.IO;
@@ -7,7 +10,7 @@ using System.Threading;
 using Tekton;
 
 Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
-if (args.Length < 2 || args[0] != "slice") { Console.Error.WriteLine("usage: slice <world dir> [--seed N] [--street id] [--out dir]"); return 2; }
+if (args.Length < 2 || (args[0] != "slice" && args[0] != "scatter")) { Console.Error.WriteLine("usage: slice|scatter <world dir> [--seed N] [--street id] [--out dir] [--density x] [--plot file.json] [--check-scatter]"); return 2; }
 string Opt(string k, string d) { int i = Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : d; }
 var world = World.Load(args[1]);
 var plan = new Plan(world);
@@ -18,11 +21,13 @@ Console.WriteLine($"fronting {slice.Fronting.Count}: {string.Join(" ", slice.Fro
 Console.WriteLine($"around {slice.Around.Count} buildings, {slice.Lots.Count} lots, {slice.Trees.Count} trees");
 var outDir = Opt("--out", null);
 ulong seed = ulong.Parse(Opt("--seed", "1"));
+double density = double.Parse(Opt("--density", "1"), CultureInfo.InvariantCulture);
+if (args[0] == "scatter") return ScatterCheck.Run(plan, slice, seed, density, Opt("--plot", null), Array.IndexOf(args, "--check-scatter") >= 0);
 if (outDir != null)
 {
     Directory.CreateDirectory(outDir);
     var t0 = DateTime.Now;
-    var town = Town.BuildSlice(plan, slice, seed);
+    var town = Town.BuildSlice(plan, slice, seed, density: density);
     town.Mesh.WriteObj(Path.Combine(outDir, "slice.obj"), town.Origin);
     var ci = CultureInfo.InvariantCulture; var o = town.Origin;
     string P3(V3 v) => string.Format(ci, "[{0:0.###},{1:0.###},{2:0.###}]", v.X - o.X, v.Y - o.Y, -(v.Z - o.Z));
@@ -30,8 +35,7 @@ if (outDir != null)
     var sun = string.Format(ci, "[{0:0.####},{1:0.####}]", town.SunPlanDir.X, -town.SunPlanDir.Y);
     File.WriteAllText(Path.Combine(outDir, "frames.json"), $"{{\n \"note\": \"file axes: x east, y up, z south (OBJ). sun: plan direction light travels, elevation 46 deg\",\n \"seed\": {seed},\n \"street\": \"{slice.Street.Id}\",\n \"sunDir\": {sun},\n \"sunElevation\": 46,\n \"cameras\": [\n  {cams}\n ]\n}}\n");
     // where the scanned objects go (the renderer supplies their meshes from the private library)
-    var placed = Scatter.Build(plan, slice, seed, town.Doors);
-    foreach (var q in placed) { var at = new V2(q.At.X, q.At.Z); q.At = new V3(q.At.X, q.At.Y - plan.World.Height.At(at) + town.Ground(at), q.At.Z); }   // from raw terrain to the finished ground
+    var placed = town.Placed;
     File.WriteAllText(Path.Combine(outDir, "instances.json"), Scatter.ToJson(placed, town.Origin));
     Console.WriteLine($"placed {placed.Count} scanned objects");
     Console.WriteLine($"slice: {town.Houses} buildings, {town.Mesh.Triangles} triangles, materials {string.Join(",", town.Mesh.Parts.Keys)} ({(DateTime.Now - t0).TotalMilliseconds:0} ms) -> {outDir}");
