@@ -18,6 +18,15 @@ Scanned nature (cached outside git in `$TEKTON_ASSET_CACHE/polyhaven/<id>/2k/`, 
 | `polyhaven/boulder_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/boulder_01 | CC0 1.0 | Rico Cilliers |
 | `polyhaven/rock_moss_set_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_moss_set_01 | CC0 1.0 | Kless Gyzen |
 | `polyhaven/rock_moss_set_02` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_moss_set_02 | CC0 1.0 | Kless Gyzen |
+| `polyhaven/island_tree_01` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/island_tree_01 | CC0 1.0 | Rob Tuytel, Rico Cilliers |
+| `polyhaven/island_tree_02` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/island_tree_02 | CC0 1.0 | Rob Tuytel, Rico Cilliers |
+| `polyhaven/island_tree_03` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/island_tree_03 | CC0 1.0 | Rob Tuytel, Rico Cilliers |
+| `polyhaven/tree_small_02` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/tree_small_02 | CC0 1.0 | Rico Cilliers |
+| `polyhaven/searsia_burchellii` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/searsia_burchellii | CC0 1.0 | James Ray Cock, Jenelle van Heerden |
+| `polyhaven/searsia_lucida` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/searsia_lucida | CC0 1.0 | James Ray Cock, Jenelle van Heerden |
+| `polyhaven/pine_sapling_medium` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/pine_sapling_medium | CC0 1.0 | Rob Tuytel, Rico Cilliers |
+| `polyhaven/pine_tree_01` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/pine_tree_01 | CC0 1.0 | Rob Tuytel, Rico Cilliers |
+| `polyhaven/jacaranda_tree` (tree model, 2k) | Poly Haven, https://polyhaven.com/a/jacaranda_tree | CC0 1.0 | Rob Tuytel, Rico Cilliers |
 | `polyhaven/rock_face_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_face_01 | CC0 1.0 | Dario Barresi |
 | `polyhaven/rock_face_02` (model, 2k) | Poly Haven, https://polyhaven.com/a/rock_face_02 | CC0 1.0 | Dario Barresi, Rico Cilliers |
 | `polyhaven/namaqualand_rocks_01` (model, 2k) | Poly Haven, https://polyhaven.com/a/namaqualand_rocks_01 | CC0 1.0 | Greg Zaal, Jenelle van Heerden |

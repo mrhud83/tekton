@@ -1,6 +1,7 @@
 """Look-development renders of a generated slice in headless Blender (Cycles).
 
     python render.py <slice dir> <out dir> [--mode grey|look] [--cams street,reverse] [--samples 64] [--width 1280] [--paint 0|1]
+        [--passes-only] (small machines: run once with it, then again without; the fog's passes are kept between)
         [--only land,sea,...] [--pass sun|sky] [--light override.json] [--keep-exr]
 
 The slice dir holds slice.obj and frames.json from `dotnet run --project core/Tekton.Cli -- slice
@@ -53,9 +54,16 @@ if ONLY:
     objs = [o for o in scene.objects if o.type == "MESH"]
 # normals from the (displaced) geometry: smooth within 35 degrees, hard edges beyond
 import bmesh
+def mem(what):
+    """Hands freed memory back to the system (Linux), and with TEKTON_MEM set says how much is in use."""
+    if not sys.platform.startswith("linux"): return
+    import ctypes; ctypes.CDLL("libc.so.6").malloc_trim(0)
+    if os.environ.get("TEKTON_MEM"): print("mem", what, int(open("/proc/self/statm").read().split()[1]) * 4 // 1024, "MB", flush=True)
+mem("import")
 for o in objs:
     bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005); bm.to_mesh(o.data); bm.free()
     o.data.shade_smooth(); o.data.set_sharp_from_angle(angle=math.radians(35 if o.name.split(".")[0] not in ("leaf", "land", "ground", "grass") else 80))
+mem("normals")
 far = None   # the generator now builds the land beyond the map
 
 # ---- materials ----
@@ -131,8 +139,31 @@ nt.links.new(m2.outputs["Result"], m3.inputs["A"]); nt.links.new(tint.outputs["R
 nt.links.new(m3.outputs["Result"], bg.inputs[0]); bg.inputs[1].default_value = float(opt("--sky", L["sky_strength"])) if PASS != "sun" else 0.0
 
 # ---- cameras ----
+mem("scene")
 def to_bl(p):  # file axes (x, y up, z south) -> Blender (x, y north, z up)
     return Vector((p[0], -p[2], p[1]))
+def _hole(m):
+    """The socket that says where a material has a hole: Principled's Alpha, or the mask that mixes in a Transparent."""
+    for n in m.node_tree.nodes:
+        if n.type == "BSDF_PRINCIPLED" and n.inputs["Alpha"].is_linked: return n.inputs["Alpha"].links[0].from_socket
+        if n.type == "MIX_SHADER" and n.inputs[0].is_linked and n.inputs[1].is_linked and n.inputs[1].links[0].from_node.type == "BSDF_TRANSPARENT": return n.inputs[0].links[0].from_socket
+def _cutouts(shift):
+    """The position material for every surface with a cut-out (leaves): the holes must stay holes, or the fog
+    is worked out for a solid card and leaves a smudge round each spray."""
+    out = {}
+    for m in list(bpy.data.materials):
+        if not m.use_nodes or not m.node_tree or m.users == 0 or m.name.startswith("pos:"): continue
+        if not _hole(m): continue
+        c = bpy.data.materials.get("pos:" + m.name)
+        if not c:
+            c = m.copy(); c.name = "pos:" + m.name; t = c.node_tree
+            al = _hole(c)
+            for n in [n for n in t.nodes if n.type == "OUTPUT_MATERIAL"]: t.nodes.remove(n)
+            ge, ad, em, tr, mx, ou = (t.nodes.new("ShaderNode" + k) for k in ("NewGeometry", "VectorMath", "Emission", "BsdfTransparent", "MixShader", "OutputMaterial"))
+            ad.inputs[1].default_value = (shift,) * 3; t.links.new(ge.outputs["Position"], ad.inputs[0]); t.links.new(ad.outputs[0], em.inputs["Color"])
+            t.links.new(al, mx.inputs[0]); t.links.new(tr.outputs[0], mx.inputs[1]); t.links.new(em.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], ou.inputs["Surface"])
+        out[m.name] = c
+    return out
 def position_frame(path):
     """World position of what each pixel sees, and how much of the pixel is covered: a second, very cheap
     render with every surface showing its own position."""
@@ -150,8 +181,16 @@ def position_frame(path):
     if "Vector Math" not in mt.node_tree.nodes:
         v = mt.node_tree.nodes.new("ShaderNodeVectorMath"); v.inputs[1].default_value = (sh,) * 3
         mt.node_tree.links.new(g_.outputs["Position"], v.inputs[0]); mt.node_tree.links.new(v.outputs[0], e_.inputs["Color"])
+    # a surface with holes keeps them; everything else takes the plain position material
+    cut = _cutouts(sh); vl.material_override = None; old = []
+    for me in {o.data for o in bpy.data.objects if o.type == "MESH"}:
+        if not me.materials: me.materials.append(None)
+        for i, m in enumerate(me.materials): old.append((me, i, m)); me.materials[i] = cut.get(m.name, mt) if m else mt
+    slots = [(s, s.material) for o in bpy.data.objects if o.type == "MESH" for s in o.material_slots if s.link == "OBJECT"]
+    for s, m in slots: s.material = cut.get(m.name, mt) if m else mt
     bpy.ops.render.render(write_still=True)
-    vl.material_override = None
+    for me, i, m in old: me.materials[i] = m
+    for s, m in slots: s.material = m
     scene.cycles.samples, scene.cycles.use_denoising, scene.render.film_transparent, im.color_mode, im.color_depth, scene.render.filepath, scene.cycles.sample_clamp_direct, scene.cycles.sample_clamp_indirect = keep
     img = bpy.data.images.load(path); img.alpha_mode = "CHANNEL_PACKED"; w, h = img.size; a = np.empty(w * h * 4, dtype="float32"); img.pixels.foreach_get(a); bpy.data.images.remove(img); os.remove(path)
     a = a.reshape(h, w, 4)[::-1].astype("float64"); c = a[..., 3]
@@ -163,15 +202,15 @@ for cam in frames["cameras"]:
     co = bpy.data.objects.new(cam["name"], cd); scene.collection.objects.link(co)
     at, look = to_bl(cam["at"]), to_bl(cam["look"])
     co.location = at; co.rotation_mode = "QUATERNION"; co.rotation_quaternion = (look - at).to_track_quat("-Z", "Y")
-    scene.camera = co
+    scene.camera = co; bpy.context.view_layer.update()   # the fog needs the camera's turn before any render has run
     stem = os.path.join(OUT, f"{cam['name']}-{MODE}{'-paint' if PAINT else ''}{'' if WEATHER == 'clear' else '-' + WEATHER}" + ("" if PASS == "all" else "-" + PASS))
     scene.render.filepath = stem + ".exr"
-    t = time.time(); bpy.ops.render.render(write_still=True)
-    path = stem + ".png"
+    t = time.time(); path = stem + ".png"
     post = None
     if WEATHER != "clear":
         import mist, numpy as np
-        pos, cover = position_frame(stem + "-pos.exr")
+        kept = stem + "-passes.npz"; have = os.path.exists(kept) and "--passes-only" not in argv; saved = np.load(kept) if have else None
+        pos, cover = (saved["pos"], saved["cover"]) if have else position_frame(stem + "-pos.exr")
         h, w = cover.shape; ty = math.tan(cd.angle / 2); m = np.array(co.matrix_world.to_3x3() if co.matrix_world else None)
         xs = ((np.arange(w) + 0.5) / w * 2 - 1) * ty * w / h; ys = (1 - (np.arange(h) + 0.5) / h * 2) * ty
         r = np.stack([np.broadcast_to(xs, (h, w)), np.broadcast_to(ys[:, None], (h, w)), np.full((h, w), -1.0)], -1); r /= np.linalg.norm(r, axis=-1, keepdims=True)
@@ -179,10 +218,16 @@ for cam in frames["cameras"]:
         ts_ = -travel; mid_ = at + (look - at).normalized() * 34; sc_ = bpy.data.cameras.new("suncam"); sc_.type = "ORTHO"; sc_.ortho_scale = 130; sc_.clip_end = 3000
         cam_ = bpy.data.objects.new("suncam", sc_); scene.collection.objects.link(cam_); cam_.location = mid_ + ts_ * 400; cam_.rotation_mode = "QUATERNION"; cam_.rotation_quaternion = travel.to_track_quat("-Z", "Y")
         res_ = (scene.render.resolution_x, scene.render.resolution_y); scene.render.resolution_x = scene.render.resolution_y = 1024; scene.camera = cam_; bpy.context.view_layer.update()
-        ps_, cs_ = position_frame(stem + "-sun.exr"); b_ = np.array(cam_.matrix_world.to_3x3()); s3 = np.array(ts_, "float32")
+        ps_, cs_ = (saved["ps"], saved["cs"]) if have else position_frame(stem + "-sun.exr")
+        if have: os.remove(kept)
+        if "--passes-only" in argv: np.savez(kept, pos=pos, cover=cover, ps=ps_, cs=cs_); print("passes", cam["name"], round(time.time() - t, 1)); continue
+        b_ = np.array(cam_.matrix_world.to_3x3()); s3 = np.array(ts_, "float32")
         shadow = mist.SunShadow(np.array(mid_, "float32"), b_[:, 0].astype("float32"), b_[:, 1].astype("float32"), s3, 130.0, np.where(cs_ > 0.4, ps_ @ s3, -1e9).astype("float32"))
         scene.render.resolution_x, scene.render.resolution_y = res_; scene.camera = co; bpy.data.objects.remove(cam_)
         post = lambda lin: mist.apply(lin, pos, cover, tuple(at), r @ m.T, tuple(-travel), {**mist.MIST, **L.get("mist", {})}, gaps=GAPS, shift=SHIFT, clouds="cloud" in L, shadow=shadow, lamps=LAMPS, hearths=[tuple(to_bl(p)) for p in frames.get("hearths", [])])
+    # the frame itself comes last: before it no picture has been loaded, so the passes above cost little memory
+    bpy.ops.render.render(write_still=True)
+    for im_ in bpy.data.images: im_.buffers_free()
     grade.exr_to_png(stem + ".exr", path, L, post)   # the fixed display grade
     if PASS == "all" and "--keep-exr" not in argv: os.remove(stem + ".exr")
     results.append((cam["name"], round(time.time() - t, 1), path))

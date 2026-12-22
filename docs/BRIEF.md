@@ -58,14 +58,18 @@ blender -b --python tools/lookdev/render.py -- private/home/slice private/frames
 
 | Part | State |
 |---|---|
-| Generator, tests, any-town proof | Working. Two roof tests are failing while the new roofs are finished |
-| Home village look | Strong in fog from the doorstep; near views of thatch and walls still weak |
+| Generator, tests, any-town proof | Working. Full suite 2026-12-22: 135 passed, 0 failed, 4 skipped as known gaps |
+| Home village look | Strong in fog from `home` and `out`. Weak: ivy like flat patches, flat dark panels beside the door, eave edge without straw, far row of houses still plain boxes |
 | Island, volcano, sea stacks | Built and seen in small frames only |
-| Hearth fire, fog light | Built; the room behind the door is still a bare box |
+| Hearth fire, fog light | Built; the fire stands on a real hearth (`House.HomeHearth`) in a sparse room |
 | Hand-drawn chart | Second pass done; all names are placeholders |
 | Ink finish | Built apart, not joined to the renderer, never tested in clear light |
 | Unity | An early build that lags far behind the Blender look and draws about ten times too many triangles |
 | Zoom to the chart, moving water, wind, destruction, any play | Not started |
+
+Handover notes: trade signs still ignore `Callings.For`; piece ids for destruction are only planned
+(`docs/HOUSES.md`); a small machine (16 GB) must use `--radius 14`, `TEKTON_TREE_REACH=45`, few tree models, and render
+in two runs, first with `--passes-only`; at full size, render on the owner's Mac (they approve each command there).
 
 ## Next, in order
 

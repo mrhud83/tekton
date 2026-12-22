@@ -246,8 +246,8 @@ def wall(mat):
 
     # remains of the render cling to the masonry: thick near the broken edge (R just under 1), thin elsewhere
     near = _ramp(g, (w, "Red"), 0.99, 0.88); rem_n = g.world_noise(9.0, 5.0)
-    thr = g.math("MULTIPLY", (near, "Result"), -0.3); thr2 = g.math("ADD", (thr, 0), 0.66)
-    rem = g.math("GREATER_THAN", (rem_n, "Fac"), (thr2, 0)); rem2 = g.math("MULTIPLY", (rem, 0), 0.85)
+    thr = g.math("MULTIPLY", (near, "Result"), -0.08); thr2 = g.math("ADD", (thr, 0), 0.66)   # every stone's rim counts as near: more than this paints a pale joint round each
+    rem = g.math("GREATER_THAN", (rem_n, "Fac"), (thr2, 0)); rem2 = g.math("MULTIPLY", (rem, 0), 0.5)
     rock3 = g.mix((rem2, 0), (rock2, "Result"), (lime, "Result"))
     bed_w = g.mix((g.math("MULTIPLY", (rem, 0), 0.12), 0), (bed, "Result"), (lime, "Result"))
     base = g.mix((bed_m, 0), (lime, "Result"), (bed_w, "Result"))
