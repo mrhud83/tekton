@@ -288,3 +288,9 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
   needs to look majestic and realistic." The island's own volcano, near twice its old height, stands square in the view from
   the front door, bare rock above and green below, with cloud on its shoulders. No snow on it unless it is really snowing.
 - Far houses are real houses (roofs, doors, windows, varied walls, ricks, wood stacks, fences), not plain boxes.
+- The interface: "Way too wordy. Simplify. Make it feel real, organic." While the island is made there is "a smoky animation,
+  mythical. With a short poem or wisdom that alludes to awakening." It ends by opening on the inside of the hut.
+- The inside of the hut: `tools/lookdev/interior.py`, by the fire, looking out of the open door at the mountain.
+- "figure out how your neighborhood fits within the later picture of the island. it should look naturally set up on the island
+  at the foot of the mountain. some islands have bigger mountains or more mountains than others. make sure they're not all the
+  same mountains."

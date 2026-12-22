@@ -97,10 +97,11 @@ namespace Tekton
             var rest = new List<Building>(); foreach (var b in plan.Near(c, 450)) if (!slice.Around.Contains(b) && (Geo.Centroid(b.Ring) - c).Len < 450) rest.Add(b);
             rest.Sort((x, y) => { int k = (Geo.Centroid(x.Ring) - c).Len.CompareTo((Geo.Centroid(y.Ring) - c).Len); return k != 0 ? k : string.CompareOrdinal(x.Id, y.Id); });
             var midHp = new HouseParams { Stones = false, StoneDetail = 0, Cell = 1.0 }; var midDoors = new List<(V3 at, V3 outward, double width, string id)>(); int mids = 0;
+            int midMost = int.TryParse(Environment.GetEnvironmentVariable("TEKTON_MIDS"), out int cap) ? cap : 40;   // a small machine may ask for fewer
             foreach (var b in rest)
             {
                 if (Civic.Far(mb, plan, plan.Site(b), seed)) continue;
-                if (slice.HomeId == null || mids >= 40 || (Geo.Centroid(b.Ring) - c).Len > 140) { House.Far(mb, plan, plan.Site(b), seed); continue; }
+                if (slice.HomeId == null || mids >= midMost || (Geo.Centroid(b.Ring) - c).Len > 140) { House.Far(mb, plan, plan.Site(b), seed); continue; }
                 mids++; var r = House.Build(mb, plan, plan.Site(b), seed, midHp); foreach (var d in r.Doors) midDoors.Add((d.at, d.outward, d.width, b.Id));
             }
             FarStreets(mb, plan, c, groundRadius - 3, Landscape.Town);
