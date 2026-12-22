@@ -39,6 +39,7 @@ if (outDir != null)
     var placed = town.Placed;
     File.WriteAllText(Path.Combine(outDir, "instances.json"), Scatter.ToJson(placed, town.Origin));
     Console.WriteLine($"placed {placed.Count} scanned objects");
+    foreach (var wd in town.Wonders) Console.WriteLine($"wonder {wd.Kind} good={wd.Good} at ({wd.At.X - o.X:0.0}, {wd.At.Y - o.Y:0.0}, {-(wd.At.Z - o.Z):0.0})");
     Console.WriteLine($"slice: {town.Houses} buildings, {town.Mesh.Triangles} triangles, materials {string.Join(",", town.Mesh.Parts.Keys)} ({(DateTime.Now - t0).TotalMilliseconds:0} ms) -> {outDir}");
 }
 var svg = Opt("--svg", null);

@@ -25,6 +25,7 @@ using Tekton.Probe;
 
 Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
 string Opt(string k, string d) { int i = Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : d; }
+if (args.Length >= 2 && args[0] == "wonders") return WonderDemo.Run(args[1], ulong.Parse(Opt("--seed", "1")));
 if (args.Length >= 2 && args[0] == "civic") return CivicDemo.Run(args[1], ulong.Parse(Opt("--seed", "1")));
 if (args.Length >= 2 && args[0] == "hook") return HookPreview.Run(args[1], Opt("--out", "hook-preview"), ulong.Parse(Opt("--seed", "1")), Array.IndexOf(args, "--houses-only") >= 0);
 if (args.Length >= 2 && args[0] == "house-sweep") return HouseSweep.Run(args[1], ulong.Parse(Opt("--seed", "1")));

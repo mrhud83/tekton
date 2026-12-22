@@ -29,6 +29,7 @@ namespace Tekton
         public List<(V2 at, double radius)> KeepOut = new List<(V2, double)>();
         /// The height of the finished ground (lane, ruts, verges), not the raw terrain under it.
         public Func<V2, double> Ground;
+        public List<Wonder> Wonders = new List<Wonder>();
         /// Every threshold in the slice: where, facing which way, how wide, whose.
         public List<(V3 at, V3 outward, double width, string id)> Doors = new List<(V3, V3, double, string)>();
     }
@@ -167,6 +168,7 @@ namespace Tekton
             Props.Stall(mb, stallAt, slice.Dir.Perp * sideSign, gf.Height, Rng.For("stall:" + st.Id, seed, Purpose.Props));
             res.KeepOut.Add((olive, 1.1)); res.KeepOut.Add((stallAt, 2.4)); foreach (var q in boulders) res.KeepOut.Add((q, 0.45));
             Growth(mb, plan, slice, seed, gf, res, density);
+            res.Wonders = Wonders.Build(mb, plan, slice, seed, gf.Height, res.Doors, res.KeepOut);   // the quiet magic (Wonders.cs)
 
             // ---- props at doors: a jar on its own flat stone, a basket ----
             V2 jarAt = c; double jarBest = 1e9;
