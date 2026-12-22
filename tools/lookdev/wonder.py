@@ -9,8 +9,8 @@ ANCHOR = {"wonderstone": (124, 122, 114), "seamstone": (150, 140, 124)}
 SRC = {"wonderstone": "rock_boulder_dry", "seamstone": "rock_boulder_dry"}
 look.ANCHOR.update(ANCHOR); look.SRC.update(SRC)
 GREY = {"wonderstone": 0.4, "seamstone": 0.5, "wonderwater": 0.08, "salt": 0.8, "scorch": 0.1, "hushgreen": 0.3, "petal": 0.8}
-SEA_PALE = (0.50, 0.80, 0.86); WARM_WHITE = (1.0, 0.80, 0.56)
-STONE_LIGHT = 0.9; SEAM_LIGHT = 2.2; WATER_LIGHT = 0.05
+SEA_PALE = (0.62, 0.80, 0.84); WARM_WHITE = (1.0, 0.80, 0.56)
+STONE_LIGHT = 0.3; SEAM_LIGHT = 2.2; WATER_LIGHT = 0.05
 
 
 def _rgb(c): return (lin(c[0]), lin(c[1]), lin(c[2]), 1)
@@ -47,7 +47,7 @@ def stone(mat, key, light, strength, veins=3.0):
 def water(mat):
     """Still, dark, clear water: a mirror for the mist, with the least sea-pale light toward its middle."""
     g = look.G(mat); w = look._weights(g)
-    g.bsdf.inputs["Base Color"].default_value = (0.012, 0.035, 0.04, 1); g.bsdf.inputs["Roughness"].default_value = 0.025
+    g.bsdf.inputs["Base Color"].default_value = (0.05, 0.10, 0.11, 1); g.bsdf.inputs["Roughness"].default_value = 0.02
     g.bsdf.inputs["IOR"].default_value = 1.33; g.bsdf.inputs["Specular IOR Level"].default_value = 0.6
     g.bsdf.inputs["Transmission Weight"].default_value = 0.55
     e = g.math("MULTIPLY", (w, "Red"), WATER_LIGHT)
@@ -64,13 +64,13 @@ def salt(mat):
     tc = g.node("ShaderNodeTexCoord"); warp = g.node("ShaderNodeTexNoise", in_Scale=3.0, in_Detail=3.0)
     g.link(tc, "Object", warp, "Vector"); mixv = g.node("ShaderNodeMix", data_type="VECTOR"); mixv.inputs["Factor"].default_value = 0.06
     g.link(tc, "Object", mixv, "A"); g.link(warp, "Color", mixv, "B")
-    vo = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", in_Scale=5.5); g.link(mixv, "Result", vo, "Vector")
-    crack = look._ramp(g, (vo, "Distance"), 0.012, 0.0)   # 1 in the crack
-    c2 = g.mix((g.math("MULTIPLY", (crack, 0), 0.8), 0), (c1, "Result"), _rgb((96, 88, 78)))
+    vo = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", in_Scale=17.0); g.link(mixv, "Result", vo, "Vector")
+    crack = look._ramp(g, (vo, "Distance"), 0.035, 0.0)   # 1 in the crack
+    c2 = g.mix((g.math("MULTIPLY", (crack, 0), 0.4), 0), (c1, "Result"), _rgb((150, 140, 128)))
     c3 = g.mix((g.math("MULTIPLY", (w, "Green"), 0.5), 0), (c2, "Result"), _rgb((176, 160, 136)))
     g.link(c3, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.62
     g.bsdf.inputs["Subsurface Weight"].default_value = 0.35; g.bsdf.inputs["Subsurface Radius"].default_value = (0.03, 0.028, 0.024); g.bsdf.inputs["Subsurface Scale"].default_value = 1.0
-    grain = g.world_noise(60.0, 3.0); h0 = g.math("MULTIPLY", (grain, "Fac"), 0.25); plate = g.math("MULTIPLY", (look._ramp(g, (vo, "Distance"), 0.0, 0.05), 0), 1.0)
+    grain = g.world_noise(60.0, 3.0); h0 = g.math("MULTIPLY", (grain, "Fac"), 0.25); plate = g.math("MULTIPLY", (look._ramp(g, (vo, "Distance"), 0.0, 0.12), 0), 0.6)
     h = g.math("ADD", (h0, 0), (plate, 0)); bump = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=0.02)
     g.link(h, 0, bump, "Height"); g.link(bump, 0, g.bsdf, "Normal")
     return g
@@ -89,14 +89,14 @@ def scorch(mat):
 def green(mat):
     """Spring growth: a wet, living green the dry island does not have in summer. R cover, G tone, B tip."""
     g = look.G(mat); w = look._weights(g)
-    c0 = g.mix((w, "Green"), _rgb((58, 104, 44)), _rgb((104, 138, 56)))
-    c1 = g.mix((g.math("MULTIPLY", (w, "Blue"), 0.55), 0), (c0, "Result"), _rgb((150, 176, 84)))
+    c0 = g.mix((w, "Green"), _rgb((74, 104, 52)), _rgb((122, 138, 70)))
+    c1 = g.mix((g.math("MULTIPLY", (w, "Blue"), 0.55), 0), (c0, "Result"), _rgb((158, 170, 96)))
     leafy = g.world_noise(90.0, 2.0); c2 = g.mix((g.math("MULTIPLY", (leafy, "Fac"), 0.45), 0), (c1, "Result"), _rgb((40, 78, 36)))
     g.link(c2, "Result", g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.5; g.bsdf.inputs["Specular IOR Level"].default_value = 0.3
     look._translucent(g, (c2, "Result"), 0.3)
     # the carpet breaks into leaf at its rim instead of ending in a drawn line
     br = g.world_noise(55.0, 2.0); b = g.math("ADD", (w, "Red"), (g.math("MULTIPLY", (g.math("SUBTRACT", (br, "Fac"), 0.5), 0), 0.9), 0))
-    a = look._ramp(g, (b, 0), 0.42, 0.58)
+    a = look._ramp(g, (b, 0), 0.5, 0.66)
     _clear(g, (a, 0)); return g
 
 
