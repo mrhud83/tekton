@@ -336,23 +336,26 @@ namespace Tekton
                         double drift = S(0.36, 0.6, 0.7 * nz.At(p.X / 70 + 31, p.Y / 70) + 0.3 * nz.At(p.X / 22, p.Y / 22 + 13)) * 0.9 + 0.08;
                         var nrm = Normal(p, h); double steep = 1 - nrm.Y;
                         drift *= S(0.42, 0.2, steep);
+                        if (dist > 900) drift *= 900 / dist * (900 / dist);   // a map that reaches far leaves a wide band: thin it, the count stays bounded
                         if (u > drift) continue;
                         Bush(part, new V3(p.X, h, p.Y), size * (full ? 1.5 : 2.3), tone, turn, full, rb);
                         // a clump: one to three smaller bushes grown into the first
-                        if (full) for (int q = rb.Int(4); q > 0; q--)
+                        // (near the street's eye a bush is a heap of five to eight such lumps, so it never reads as one dome)
+                        bool near = full && (p - Eye).Len < 320;
+                        if (full) for (int q = near ? 5 + rb.Int(4) : rb.Int(4); q > 0; q--)
                             {
                                 var p2 = p + new V2(rb.Range(-2.6, 2.6), rb.Range(-2.6, 2.6));
                                 Bush(part, new V3(p2.X, Height(p2), p2.Y), size * rb.Range(0.7, 1.5), Math.Max(0, Math.Min(1, tone + rb.Range(-0.2, 0.2))), rb.Range(0, 6.28), true, rb);
                             }
                     }
             }
-            Ring(6, 420, 5.5, true, Math.Min(rimMax + 420, 1000));
-            Ring(420, 1000, 10, false, Math.Min(rimMax + 1000, 1500));
+            Ring(6, 420, 5.5, true, Math.Min(rimMax + 420, 2600));
+            Ring(420, 1000, 10, false, Math.Min(rimMax + 1000, 3000));
         }
         static void Bush(Part part, V3 at, double s, double tone, double turn, bool full, Rng rs)
         {
-            int n = full ? 6 : 4, i0 = part.P.Count; var w = new V3(0, 1, tone);
-            double wide = s * 1.25, tall = s * 0.95;
+            int n = full ? 6 : 5, i0 = part.P.Count; var w = new V3(0, 1, tone);
+            double wide = s * 1.25, tall = s * (full ? 0.95 : 0.55);   // the far ones are low mounds: a tall one reads as a tent on a skyline
             void Add(V3 p) { part.P.Add(p); part.N.Add((p - at).Norm); part.UV.Add(new V2(p.X, p.Z)); part.W.Add(w); }
             for (int i = 0; i < n; i++) { double a = turn + 2 * Math.PI * i / n, k = full ? rs.Range(0.8, 1.15) : 1; Add(at + new V3(Math.Cos(a) * wide * k, -0.3, Math.Sin(a) * wide * k)); }
             if (full) for (int i = 0; i < n; i++) { double a = turn + 2 * Math.PI * (i + 0.5) / n, k = rs.Range(0.6, 0.85); Add(at + new V3(Math.Cos(a) * wide * k, tall * rs.Range(0.5, 0.75), Math.Sin(a) * wide * k)); }

@@ -33,11 +33,11 @@ Bearings are measured at the street camera's position (the near end of the stret
 ## Terrain
 - **Mesh:** rings round the slice centre, 600 segments, 5.5 m apart at the map's nearest edge and growing 3.2% with distance, out to 12.5 km. The crag has its own mesh in rings round the platform, about 1 m across the cliff. The sea is one sheet to 60 km.
 - **Forms:** ridged noise in five octaves, each weighted by the one before, so detail gathers on crests. Old field terraces in patches on the lower slopes. The cliff has buttresses, gullies and ledges along its beds.
-- **Scrub:** bush geometry in clumps within 420 m of the map's edge (about 30 triangles a clump member), four-sided blobs to 1 km, then the material's own mottling.
+- **Scrub:** bush geometry in clumps within 420 m of the map's edge (18 triangles a lump, five to eight lumps a bush within 320 m of the street camera), low five-sided mounds to 1 km past the edge, then the material's own mottling. Beyond 900 m from the slice the density falls with the square of distance, so a large map does not multiply the count.
 - **Boulders:** squared blocks, most on steep ground and under the crag.
 - **Weights** on the `land` mesh (one material): x rock, y bush, z tone.
 
-Cost on the sample: about 960,000 triangles for land, scrub, boulders and citadel. This is look-development geometry; Unity needs LOD bands and instanced scrub.
+Cost on the sample: about 1.2 million triangles for land, scrub, boulders and citadel (the whole slice is 1.9 million). This is look-development geometry; Unity needs LOD bands and instanced scrub.
 
 ## Citadel
 An original layout in the Late Bronze Age Aegean manner; no real site and no game or film was used as a plan. All measures come from the seed.

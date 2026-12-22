@@ -276,7 +276,9 @@ def land(mat):
     b = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=1.5); g.link(fine, "Fac", b, "Height")
     rh = g.math("MULTIPLY", (rt, "Color"), (rmask, 0)); rh2 = g.math("MULTIPLY", (beds, "Fac"), (rmask, 0)); rh3 = g.math("ADD", (rh, 0), (rh2, 0))
     b2 = g.node("ShaderNodeBump", in_Strength=0.9, in_Distance=1.2); g.link(rh3, 0, b2, "Height"); g.link(b, 0, b2, "Normal")
-    g.link(b2, 0, g.bsdf, "Normal")
+    # leaf relief on the bushes only
+    lh = g.math("MULTIPLY", (leaff, "Fac"), (bm, 0)); b3 = g.node("ShaderNodeBump", in_Strength=0.8, in_Distance=0.25); g.link(lh, 0, b3, "Height"); g.link(b2, 0, b3, "Normal")
+    g.link(b3, 0, g.bsdf, "Normal")
 
 def ashlar(mat):
     """Cyclopean masonry seen from far off: great irregular blocks (1-1.6 m), their joints held back so the
