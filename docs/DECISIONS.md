@@ -367,3 +367,8 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 
 - "the map that you are automatically pulling shouldn't be a square but a section that makes sense for the island (which itself is procedurally shaped and terrained). Need to build an engine for this alone."
 - "on the outskirts should be ancient temples, and other mysterious structures you can explore at some point". They are invented ruins beyond the last real houses, so they may stand where the map has nothing.
+
+## The map grows as you do (owner, 2026-12-22)
+
+- "maybe when you first start the game only a few islands are known to you, but as you grow in the game, the map gets bigger".
+- How: the chart starts with the home isle and a few neighbours, and "all the way out" shows the whole of what is known, with the title. New isles are inked in when you sail to them or hear of them from a teacher or traveller; the sheet then reaches further. What is unknown is bare paper, never fog or a lock.
