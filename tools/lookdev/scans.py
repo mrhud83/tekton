@@ -62,7 +62,8 @@ def _material(lib, item, kind, finish):
     rough = tex("roughness", True) or tex("rough", True)
     if rough: nt.links.new(rough.outputs["Color"], bsdf.inputs["Roughness"])
     else: bsdf.inputs["Roughness"].default_value = 0.85
-    nor = tex("normal", True)
+    plant = bool(item.get("files", {}).get("opacity"))
+    nor = None if plant else tex("normal", True)      # thin blades have no usable tangent frame
     if nor:
         nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(nor.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs[0], bsdf.inputs["Normal"])
     op = tex("opacity", True)
