@@ -192,12 +192,12 @@
   if (q.has('hour')) window.TEKTON_LIGHT.set(+q.get('hour'));
   if (staff && (q.get('staff') === '1' || q.has('rays'))) { staff.raise(true); staff.up = staff.heat = 1; if (q.has('rays')) staff.send(+q.get('rays') || .01); }
   if (q.has('still')) { window.READY = true; return; }
-  const meter = q.has('stats') || q.has('meter'); if (meter) stats.style.display = 'block'; let last = performance.now(), slow = 0, quick = 0;
+  const meter = q.has('stats') || q.has('meter') || window.TEKTON_METER; if (meter) stats.style.display = 'block'; const fps = []; let last = performance.now(), slow = 0, quick = 0;
   const loop = now => { const real = now - last, dt = Math.min(0.1, real / 1000); last = now; if (street && street.ready) street.fade = Math.min(1, street.fade + dt * 1.2);
     if (q.has('play')) hands.set(Zoom.Street + (1 - Zoom.Street) * (0.5 - 0.5 * Math.cos(now / 9000))); hands.step(dt, now); if (staff) staff.step(dt, hands.afoot); const z = hands.z; free = hands.free;
     const blind = window.TEKTON_ZOOM.blind, v = blind ? see(z, hands.pan, free) : draw(z, now / 1000, hands.pan); if (!blind) over.write(v, dt); over.quiet(v, staff);
     // if the frames come late the picture is drawn a little smaller; it is never stopped to wait
     if (!q.has('dpr') && !document.hidden) { if (real > 19.5) slow++; else if (slow > 0) slow -= 0.5; if (slow > 45 && ratio > 1) { ratio = Math.max(1, ratio * 0.86); slow = 0; fit(); } }
-    if (meter) { fps.push(real); if (fps.length > 90) fps.shift(); const s = [...fps].sort((a, b) => a - b); stats.textContent = `${(fps.reduce((a, b) => a + b) / fps.length).toFixed(1)} ms a frame, slowest ${s[s.length - 1].toFixed(0)}\n${(tris / 1000).toFixed(0)}k triangles  ${calls} calls  ${(bytes / 1e6).toFixed(0)} MB\n${ink.w}x${ink.h}  zoom ${z.toFixed(3)}  ${v.across < 2000 ? v.across.toFixed(0) + ' m' : (v.across / 1000).toFixed(1) + ' km'}`; } requestAnimationFrame(loop); };
+    if (meter) { fps.push(real); if (fps.length > 90) fps.shift(); const s = [...fps].sort((a, b) => a - b); const mean = fps.reduce((a, b) => a + b) / fps.length; stats.textContent = `${(1000 / mean).toFixed(0)} frames a second, ${mean.toFixed(1)} ms, slowest ${s[s.length - 1].toFixed(0)}\n${(tris / 1000).toFixed(0)}k triangles  ${calls} calls  ${(bytes / 1e6).toFixed(0)} MB\n${ink.w}x${ink.h}  zoom ${z.toFixed(3)}  ${v.across < 2000 ? v.across.toFixed(0) + ' m' : (v.across / 1000).toFixed(1) + ' km'}`; } requestAnimationFrame(loop); };
   requestAnimationFrame(loop); window.READY = true; { const m = document.getElementById('smoke'); if (m) requestAnimationFrame(() => setTimeout(() => { m.classList.add('gone'); setTimeout(() => m.remove(), 2400); }, Math.max(0, 2600 - performance.now()))); }
 })().catch(e => { window.FAILED = String(e && e.stack || e); console.error(e); });

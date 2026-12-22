@@ -343,3 +343,7 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 
 - "While you are exploring the ultra realistic, can you show me what the inside and outside view from our hut would look like in a few different procedurally illustrated styles? I just want to see if there is something stylized that would bring out performance way up and allow for far more interaction and depth."
 - "Make sure the style matches the genre perfectly while also being incredibly artistic and stunning, full of atmosphere, power, clarity, and force." The realistic look stays the direction until the owner chooses.
+
+## The live look must meet the stills (owner, 2026-12-22)
+
+- On the first live frames: "those images look extremely fake" and "why is there such a huge gap in quality?" The live street is judged beside a still of the same view until the two are close; light and fine detail are worked out ahead of time.
