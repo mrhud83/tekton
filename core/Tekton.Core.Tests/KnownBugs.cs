@@ -14,6 +14,8 @@ namespace Tekton.Tests
     {
         const string B1 = "B1 House.Split/ClipBand: a concave footprint gets walls and roof across its notch",
             B2 = "B2 House.Build: floor at the highest corner leaves doors metres above the lane on a slope",
+            B2b = "B2b House.Massing: Floor0 = max(front, hi - 0.9) lifts the door off the lane where the ground rises more than about 1.6 m under one volume",
+            B2c = "B2c Civic: the floor is level with the highest ground under the footprint, so the gate hangs above the lane on a slope",
             B3 = "B3 Landscape.Build: every 'land' triangle is wound facing down",
             B4 = "B4 Landscape: the citadel can land on the mapped square when the slice is near the map's edge",
             B5 = "B5 Slice.Pick: a street of detached houses is never picked";
@@ -35,6 +37,23 @@ namespace Tekton.Tests
             var w = Fix.Terrace(3); w.Height = CivicTests.Slope(0.15, north: true);   // the lane runs along the hill, the houses stand above it
             var plan = new Plan(w);
             foreach (var b in w.Buildings) { var r = Checks.Building(plan, b, 1); Assert.True(r.DoorDrop <= 0.9, $"{b.Id}: door sill {r.DoorDrop:0.0} m above the lane"); }
+        }
+
+        [Fact(Skip = B2b)]
+        public void On_a_steep_hillside_a_house_door_is_still_within_a_step_of_the_lane()
+        {
+            // three houses 9 m deep on a 40% hillside, the lane along its foot (Positano bwtq3kx, Alfama bok8ust)
+            var w = Fix.Terrace(3); w.Height = CivicTests.Slope(0.40, north: true); var plan = new Plan(w);
+            foreach (var b in w.Buildings) { var r = Checks.Building(plan, b, 1); Assert.True(r.DoorDrop <= 0.9, $"{b.Id}: door sill {r.DoorDrop:0.0} m above the lane"); }
+        }
+
+        [Fact(Skip = B2c)]
+        public void On_a_slope_a_large_building_has_its_gate_within_a_step_of_the_lane()
+        {
+            // a 26 x 20 m block above a lane, the ground rising 20% behind it (Siena bd0quog, Alfama bja9qlb)
+            var w = Fix.Flat(Fix.B("block", Fix.Rect(-13, 4, 26, 20))); w.Streets.Add(Fix.St("lane", 0)); w.Height = CivicTests.Slope(0.20, north: true);
+            var plan = new Plan(w); var cv = Civic.Make(new MeshBuilder(), plan, plan.Site(w.Buildings[0]), 1); Assert.NotNull(cv);
+            foreach (var d in cv.Doors) { double up = d.at.Y - w.Height.At(new V2(d.at.X + d.outward.X, d.at.Z + d.outward.Z)); Assert.True(up <= 0.9, $"gate {up:0.0} m above the lane"); }
         }
 
         [Fact(Skip = B3)]
