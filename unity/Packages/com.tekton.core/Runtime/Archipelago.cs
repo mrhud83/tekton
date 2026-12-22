@@ -77,6 +77,14 @@ namespace Tekton
             Add(IsleKind.Stack, mid - wid * ri.Range(0.0, 0.5), edge + ri.Range(1400, 1600));
             Add(IsleKind.Terraced, mid + wid * ri.Range(0.1, 0.7), edge + ri.Range(2800, 3200));
             Add(IsleKind.Dome, mid - wid * ri.Range(0.2, 0.8), edge + ri.Range(5600, 6400));
+            // beside the cove, just outside the street's own view: a family of small stacks and reefs close in,
+            // so the beach is a place among them
+            foreach (var (off, d0, d1) in new[] { (wid + 9 * Deg, 150.0, 200.0), (-wid - 12 * Deg, 220.0, 290.0), (wid + 21 * Deg, 330.0, 420.0), (-wid - 24 * Deg, 400.0, 520.0) })
+            {
+                int had = isles.Count; Add(IsleKind.Stack, mid + off, edge + ri.Range(d0, d1), 110);
+                if (isles.Count > had) { var st = isles[had]; st.R = ri.Range(22, 40); st.H = ri.Range(34, 78); st.Long = ri.Range(1, 1.5); }
+            }
+            Add(IsleKind.Skerry, mid - wid - 5 * Deg, edge + ri.Range(120, 160), 90);
             // the rest of the sea, in the same five bands
             double[] bands = { 300, 800, 1500, 3000, 6000 };
             for (int i = 0; i < 60; i++)
@@ -137,6 +145,7 @@ namespace Tekton
             var part = mb.Of("land");
             foreach (var s in isles)
             {
+                if (s.Kind == IsleKind.Stack) { BuildStack(part, s); continue; }   // true rock faces: LandStacks.cs
                 int ns = s.Kind == IsleKind.Peak ? 120 : s.Kind == IsleKind.Stack ? 44 : s.Kind == IsleKind.Skerry ? 56 : 64;
                 int nr = s.Kind == IsleKind.Peak ? 46 : s.Kind == IsleKind.Stack ? 26 : s.Kind == IsleKind.Skerry ? 12 : 24;
                 int i0 = part.P.Count; double ct = Math.Cos(s.Turn), st = Math.Sin(s.Turn), e = s.R * 0.03;

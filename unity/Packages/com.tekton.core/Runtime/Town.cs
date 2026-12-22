@@ -271,6 +271,7 @@ namespace Tekton
             res.Cameras.Add(new Camera { Name = "60m", At = Cam(slice.S0 - 40, -sideSign * 30, 38), Look = Cam((slice.S0 + slice.S1) / 2, 0, 2), Fov = 40 });
             res.Cameras.Add(new Camera { Name = "overhead", At = new V3(c.X + 0.01, g0 + 110, c.Y), Look = new V3(c.X, g0, c.Y), Fov = 40 });
             res.Cameras.Add(new Camera { Name = "coast", At = Cam(slice.S0 - 120, -sideSign * 60, 70), Look = Cam(slice.S1 + 250, sideSign * 40, 0), Fov = 50 });
+            res.Cameras.RemoveAll(q => q.Name == "coast"); res.Cameras.AddRange(land.Cameras());   // the land's own frames: island, inland, shore, coast
             return res;
         }
 

@@ -28,7 +28,7 @@ ANCHOR["bark"] = (96, 86, 74); ANCHOR["hill"] = (170, 150, 118); ANCHOR["cliff"]
 # horizon colour a shade deeper, which is what the concept's far ridge measures. Clear for the first
 # HAZE_CLEAR metres, then surface * T + HAZE * (1 - T) with T = exp(-(d - clear) / HAZE_LENGTH).
 HAZE = (0.447, 0.502, 0.665)   # sRGB (177, 186, 211)
-HAZE_LENGTH = 4200.0; HAZE_LENGTH_SEA = 4000.0; HAZE_CLEAR = 30.0
+HAZE_LENGTH = 4200.0; HAZE_LENGTH_SEA = 9000.0; HAZE_LENGTH_LAND = 12000.0; HAZE_CLEAR = 30.0   # the island is 20 km long: its far capes must still show
 ANCHOR["door"] = (92, 78, 66)
 
 def lin(c):
@@ -719,22 +719,102 @@ def land(mat):
     sp = g.world_noise(0.55, 2.0); sp1 = g.math("SUBTRACT", (sp, "Fac"), 0.56); sp2 = g.math("MULTIPLY", (sp1, 0), 9.0, clamp=True)
     sp3 = g.math("MULTIPLY", (sp2, 0), (scrub, "Fac")); sp4 = g.math("MULTIPLY", (sp3, 0), 1.3, clamp=True)
     c1 = g.mix((sp4, 0), (c0, "Result"), (lin(88), lin(92), lin(62), 1))
-    # rock: the scan box-projected so cliffs are not smeared, darker and lighter beds across it
-    tc = g.node("ShaderNodeTexCoord"); mp = g.node("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / 16.0, 1 / 16.0, 1 / 16.0); g.link(tc, "Object", mp, "Vector")
-    rt, rock = g.graded("cliff", mp); rt.projection = "BOX"; rt.projection_blend = 0.25
-    beds = g.node("ShaderNodeTexWave", wave_type="BANDS", bands_direction="Z", in_Scale=0.055, in_Distortion=7.0, in_Detail=4.0); beds.inputs["Detail Scale"].default_value = 1.4
-    g.link(tc, "Object", beds, "Vector")
-    # fissures: tall narrow shadows down the face
-    fm = g.node("ShaderNodeMapping"); fm.inputs["Scale"].default_value = (0.30, 0.30, 0.035); g.link(tc, "Object", fm, "Vector")
-    fis = g.node("ShaderNodeTexNoise", in_Scale=1.0, in_Detail=4.0); g.link(fm, 0, fis, "Vector")
-    f1 = g.math("SUBTRACT", 0.47, (fis, "Fac")); f2 = g.math("MULTIPLY", (f1, 0), 9.0, clamp=True); f3 = g.math("MULTIPLY", (f2, 0), -0.45); f4 = g.math("ADD", (f3, 0), 1.0)
-    bk = g.math("MULTIPLY", (beds, "Fac"), 0.34); bk1 = g.math("ADD", (bk, 0), 0.80); bk2 = g.math("MULTIPLY", (bk1, 0), (f4, 0))
-    # warm staining in broad patches over the grey limestone
-    stain = g.world_noise(0.03, 3.0); rockw = g.mix((stain, "Fac"), (rock, 0), (lin(205), lin(170), lin(124), 1), blend="MULTIPLY")
-    rockw.inputs["B"].default_value = (1.12, 0.96, 0.78, 1)
-    rockc = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(rockw, "Result", rockc, 0); g.link(bk2, 0, rockc, "Scale")
+    # ---- rock. Two cliff scans box-projected at different sizes and traded in broad patches, so neither
+    # repeats; strata as beds of uneven thickness, each with its own value and warmth; no drawn fissures
+    # (the faces themselves carry joints and scars); pale and dark streaks from the generator's weight
+    # (B: above 0.5 guano and dried salt, below it lichen and running water), broken along the fall line;
+    # lichen in patches; turf and moss wherever the rock lies back far enough to hold soil.
+    ANCHOR["cliff"] = (84, 80, 78); ANCHOR["cliff2"] = (66, 63, 62); SRC.setdefault("cliff2", "cliff_side")   # basalt: the island is a volcano
+    ANCHOR.setdefault("lichen", (150, 146, 118)); SRC.setdefault("lichen", "lichen_rock")
+    ANCHOR.setdefault("mossrock", (96, 110, 66)); SRC.setdefault("mossrock", "mossy_rock")
+    tc = g.node("ShaderNodeTexCoord")
+    def boxed(key, size):
+        mp = g.node("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / size, 1 / size, 1 / size); g.link(tc, "Object", mp, "Vector")
+        t, col = g.graded(key, mp); t.projection = "BOX"; t.projection_blend = 0.3; return t, col
+    def stretched(sx, sz, detail=3.0, rough=0.55):
+        mp = g.node("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (sx, sx, sz); g.link(tc, "Object", mp, "Vector")
+        nzz = g.node("ShaderNodeTexNoise", in_Scale=1.0, in_Detail=detail, in_Roughness=rough); g.link(mp, 0, nzz, "Vector"); return nzz
+    def ramp(v, lo, hi):
+        r = g.node("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP"); r.inputs["From Min"].default_value = lo; r.inputs["From Max"].default_value = hi
+        g.link(v[0], v[1], r, "Value"); return (r, 0)
+    rt, rockA = boxed("cliff", 16.0); rt2, rockB = boxed("cliff2", 43.0); _, lich = boxed("lichen", 9.0); _, mossc = boxed("mossrock", 6.0)
+    trade = g.world_noise(0.006, 3.0); rock = g.mix(ramp((trade, "Fac"), 0.4, 0.6), (rockA, 0), (rockB, 0))
+    # beds: wide in plan, thin in height, bent a little so they are not ruled lines
+    bedn = stretched(0.004, 0.23, 4.0, 0.6); bedf = stretched(0.011, 1.3, 2.0)
+    bv = g.math("MULTIPLY", (g.math("SUBTRACT", (bedn, "Fac"), 0.5), 0), 1.15); bv2 = g.math("MULTIPLY", (g.math("SUBTRACT", (bedf, "Fac"), 0.5), 0), 0.30)
+    beds = g.math("ADD", (g.math("ADD", (bv, 0), (bv2, 0)), 0), 1.0)
+    warm = g.mix(ramp((bedn, "Fac"), 0.35, 0.7), (0.94, 0.97, 1.03, 1), (1.08, 1.0, 0.90, 1))
+    rockw = g.mix(1.0, (rock, "Result"), (warm, "Result"), blend="MULTIPLY")
+    rockv0 = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(rockw, "Result", rockv0, 0); g.link(beds, 0, rockv0, "Scale")
+    # between the flows lie beds of red-brown ash and rubble: thin, uneven, pinching out
+    ashn = stretched(0.0055, 0.31, 3.0); ashm = g.math("MULTIPLY", ramp((ashn, "Fac"), 0.60, 0.66), ramp((trade, "Fac"), 0.25, 0.6))
+    rocka = g.mix((g.math("MULTIPLY", (ashm, 0), 0.85), 0), (rockv0, 0), (lin(128), lin(74), lin(54), 1))
+    # columnar jointing: where a thick flow cooled slowly it split into six-sided columns. Cells of a
+    # Voronoi pattern drawn out along the fall line and leaning a few degrees, in tiers that stop at the
+    # ash beds, only on faces steep enough to show them; elsewhere the flow is massive or rubbly.
+    cmap = g.node("ShaderNodeMapping"); cmap.inputs["Scale"].default_value = (0.42, 0.42, 0.022); cmap.inputs["Rotation"].default_value = (0.07, -0.05, 0.6); g.link(tc, "Object", cmap, "Vector")
+    cwarp = g.world_noise(0.05, 2.0); cvec = g.node("ShaderNodeVectorMath", operation="ADD"); g.link(cmap, 0, cvec, 0); g.link(cwarp, "Color", cvec, 1)
+    colv = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", in_Scale=1.0); g.link(cvec, 0, colv, "Vector")
+    colc = g.node("ShaderNodeTexVoronoi", feature="F1", in_Scale=1.0); g.link(cvec, 0, colc, "Vector")
+    geo0 = g.node("ShaderNodeNewGeometry"); sep0 = g.node("ShaderNodeSeparateXYZ"); g.link(geo0, "True Normal", sep0, 0)
+    tier = g.math("MULTIPLY", (g.math("MULTIPLY", ramp((stretched(0.003, 0.11, 2.0), "Fac"), 0.44, 0.52), (g.math("SUBTRACT", 1.0, (ashm, 0)), 0)), 0), ramp((g.math("ABSOLUTE", (sep0, "Z")), 0), 0.72, 0.5))
+    joint = g.math("MULTIPLY", (g.math("SUBTRACT", 1.0, ramp((colv, "Distance"), 0.0, 0.085)), 0), (tier, 0))
+    cellv = g.math("ADD", (g.math("MULTIPLY", (g.math("MULTIPLY", (g.math("SUBTRACT", (colc, "Color"), 0.5), 0), 0.5), 0), (tier, 0)), 0), 1.0)   # each column its own value
+    rockcol = g.node("ShaderNodeVectorMath", operation="SCALE"); g.link(rocka, "Result", rockcol, 0); g.link(cellv, 0, rockcol, "Scale")
+    rockv = g.mix((g.math("MULTIPLY", (joint, 0), 0.8), 0), (rockcol, 0), (lin(18), lin(18), lin(20), 1))
+    # streaks down the fall line: narrow, long, ragged
+    run = stretched(0.42, 0.028, 4.0, 0.65); runm = ramp((run, "Fac"), 0.38, 0.62)
+    pale = g.math("MULTIPLY", (g.math("MULTIPLY", (g.math("SUBTRACT", (w, "Blue"), 0.54), 0), 2.6, clamp=True), 0), runm)
+    dark = g.math("MULTIPLY", (g.math("MULTIPLY", (g.math("SUBTRACT", 0.46, (w, "Blue")), 0), 2.6, clamp=True), 0), (g.math("SUBTRACT", 1.15, runm), 0), clamp=True)
+    r1 = g.mix((g.math("MULTIPLY", (pale, 0), 0.5), 0), (rockv, "Result"), (lin(206), lin(202), lin(188), 1))
+    r2 = g.mix((g.math("MULTIPLY", (dark, 0), 0.6), 0), (r1, "Result"), (lin(30), lin(34), lin(30), 1))
+    lpatch = g.world_noise(0.035, 4.0); r3 = g.mix((g.math("MULTIPLY", ramp((lpatch, "Fac"), 0.56, 0.68), 0.4), 0), (r2, "Result"), (lich, 0))
+    # turf on the ledges: where the true surface faces the sky
+    geo = g.node("ShaderNodeNewGeometry"); sepn = g.node("ShaderNodeSeparateXYZ"); g.link(geo, "True Normal", sepn, 0)
+    ledge = g.math("MULTIPLY", ramp((g.math("ADD", (sepn, "Z"), (g.math("MULTIPLY", (g.math("SUBTRACT", (fine, "Fac"), 0.5), 0), 0.35), 0)), 0), 0.60, 0.80), ramp((scrub, "Fac"), 0.36, 0.5))
+    turfc = g.mix((fine, "Fac"), (mossc, 0), (lin(132), lin(128), lin(82), 1))
+    rockc = g.mix((ledge, 0), (r3, "Result"), (turfc, "Result"))
     rm = g.math("MULTIPLY", (fine, "Fac"), 0.5); rm2 = g.math("ADD", (w, "Red"), (rm, 0)); rm3 = g.math("SUBTRACT", (rm2, 0), 0.62); rmask = g.math("MULTIPLY", (rm3, 0), 4.0, clamp=True)
-    c2 = g.mix((rmask, 0), (c1, "Result"), (rockc, 0))
+    # Rich volcanic soil (G on the ground itself): 0 to 0.12 how green the grass is; 0.14 to 0.2 worked
+    # land; 0.25 to 0.45 woodland. B above 0.6 off the rock is black sand and bare ash.
+    notbush = (g.math("LESS_THAN", (w, "Green"), 0.6), 0)
+    lushm = g.math("MULTIPLY", (g.math("MULTIPLY", ramp((w, "Green"), 0.01, 0.11), (g.math("ADD", ramp((grassn, "Fac"), 0.2, 0.6), 0.75, clamp=True), 0)), 0), notbush)
+    ANCHOR.setdefault("soil", (104, 112, 66)); SRC.setdefault("soil", "brown_mud_03")
+    _, soil = g.graded("soil", g.uv(9.0, 0.4)); greenc0 = g.mix((scrub, "Fac"), (lin(96), lin(124), lin(62), 1), (lin(136), lin(140), lin(78), 1))
+    greenc = g.mix(0.4, (greenc0, "Result"), (soil, 0))
+    c1b = g.mix((g.math("MULTIPLY", (lushm, 0), 0.94), 0), (c1, "Result"), (greenc, "Result"))
+    # worked land: terraces following the contours where the ground slopes (a wall every 3.4 m of height,
+    # wavering), and irregular plots where it lies level; each strip and plot its own crop, green, gold
+    # or turned dark earth; the walls are the island's own dark stone
+    sepz = g.node("ShaderNodeSeparateXYZ"); g.link(tc, "Object", sepz, 0)
+    tz = g.math("ADD", (g.math("MULTIPLY", (sepz, "Z"), 1 / 3.4), 0), (g.math("MULTIPLY", (scrub, "Fac"), 0.9), 0))
+    tfr = g.math("FRACT", (tz, 0)); tline = g.math("SUBTRACT", 1.0, ramp((tfr, 0), 0.06, 0.2))
+    pmap = g.node("ShaderNodeMapping"); pmap.inputs["Scale"].default_value = (1 / 46.0, 1 / 46.0, 1 / 400.0); g.link(tc, "Object", pmap, "Vector")
+    pwarp = g.world_noise(0.02, 2.0); pvec = g.node("ShaderNodeVectorMath", operation="ADD"); g.link(pmap, 0, pvec, 0); g.link(pwarp, "Color", pvec, 1)
+    plot = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", in_Scale=1.0); g.link(pvec, 0, plot, "Vector")
+    plotc = g.node("ShaderNodeTexVoronoi", feature="F1", in_Scale=1.0); g.link(pvec, 0, plotc, "Vector")
+    pline = g.math("SUBTRACT", 1.0, ramp((plot, "Distance"), 0.012, 0.04))
+    wallm = g.math("MAXIMUM", (tline, 0), (pline, 0))
+    crop_i = g.node("ShaderNodeTexWhiteNoise", noise_dimensions="1D"); g.link(g.math("FLOOR", (tz, 0)), 0, crop_i, "W")
+    crop = g.math("FRACT", (g.math("ADD", (crop_i, "Value"), (plotc, "Color")), 0))
+    cropa = g.mix(ramp((crop, 0), 0.30, 0.36), (lin(98), lin(128), lin(58), 1), (lin(170), lin(156), lin(92), 1))
+    cropb = g.mix(ramp((crop, 0), 0.62, 0.68), (cropa, "Result"), (lin(74), lin(58), lin(46), 1))
+    cropc = g.mix(ramp((crop, 0), 0.86, 0.9), (cropb, "Result"), (lin(70), lin(98), lin(52), 1))
+    cropv = g.mix((g.math("MULTIPLY", (fine, "Fac"), 0.5), 0), (cropc, "Result"), (c1b, "Result"))
+    fieldc = g.mix((g.math("MULTIPLY", (wallm, 0), 0.85), 0), (cropv, "Result"), (lin(46), lin(44), lin(44), 1))
+    workm = g.math("MULTIPLY", ramp((g.math("ADD", (w, "Green"), (g.math("MULTIPLY", (g.math("SUBTRACT", (fine, "Fac"), 0.5), 0), 0.02), 0)), 0), 0.13, 0.15), (g.math("LESS_THAN", (w, "Green"), 0.23), 0))
+    c1w = g.mix((workm, 0), (c1b, "Result"), (fieldc, "Result"))
+    # black sand and ash
+    ashg = g.math("MULTIPLY", ramp((g.math("ADD", (w, "Blue"), (g.math("MULTIPLY", (g.math("SUBTRACT", (fine, "Fac"), 0.5), 0), 0.2), 0)), 0), 0.62, 0.85), notbush)
+    ashc = g.mix((grassn, "Fac"), (lin(44), lin(42), lin(44), 1), (lin(82), lin(70), lin(64), 1))
+    c1a = g.mix((ashg, 0), (c1w, "Result"), (ashc, "Result"))
+    # the woods: crowns in clumps, each clump its own green, the wood's edge ragged
+    crown = g.world_noise(0.085, 3.0); stand = g.world_noise(0.012, 2.0)
+    wedge = g.math("ADD", (w, "Green"), (g.math("MULTIPLY", (g.math("SUBTRACT", (crown, "Fac"), 0.5), 0), 0.16), 0)); wm = (g.math("MULTIPLY", ramp((wedge, 0), 0.27, 0.36), notbush), 0)
+    woodc0 = g.mix(ramp((stand, "Fac"), 0.35, 0.65), (lin(44), lin(66), lin(40), 1), (lin(78), lin(98), lin(52), 1))
+    woodc = g.mix(ramp((crown, "Fac"), 0.3, 0.7), (lin(26), lin(38), lin(26), 1), (woodc0, "Result"))
+    c1c = g.mix(wm, (c1a, "Result"), (woodc, "Result"))
+    c2 = g.mix((rmask, 0), (c1c, "Result"), (rockc, "Result"))
     # maquis: dusty grey-greens, a tone to each bush, darker in its own hollows
     # three tones by the bush's own weight: deep lentisk green, grey sage, sun-dried broom
     b01 = g.math("MULTIPLY", (w, "Blue"), 1.7, clamp=True); b12 = g.math("SUBTRACT", (w, "Blue"), 0.68); b12b = g.math("MULTIPLY", (b12, 0), 3.2, clamp=True)
@@ -748,9 +828,12 @@ def land(mat):
     col = macro(g, (c3, "Result"), 0.1)
     g.link(col, 0, g.bsdf, "Base Color"); g.bsdf.inputs["Roughness"].default_value = 0.95
     g.bsdf.inputs["Specular IOR Level"].default_value = 0.15
+    mat["aerial_length"] = HAZE_LENGTH_LAND
     b = g.node("ShaderNodeBump", in_Strength=0.5, in_Distance=1.5); g.link(fine, "Fac", b, "Height")
-    rh = g.math("MULTIPLY", (rt, "Color"), (rmask, 0)); rh2 = g.math("MULTIPLY", (beds, "Fac"), (rmask, 0)); rh3 = g.math("ADD", (rh, 0), (rh2, 0))
+    rh = g.math("MULTIPLY", (rt, "Color"), (rmask, 0)); rh2 = g.math("MULTIPLY", (bedn, "Fac"), (rmask, 0)); rh3 = g.math("ADD", (rh, 0), (g.math("MULTIPLY", (rh2, 0), 1.6), 0))
     b2 = g.node("ShaderNodeBump", in_Strength=0.9, in_Distance=1.2); g.link(rh3, 0, b2, "Height"); g.link(b, 0, b2, "Normal")
+    # the woods' canopy: rounded crowns catching the light
+    ch = g.math("MULTIPLY", (crown, "Fac"), wm); bw = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=7.0); g.link(ch, 0, bw, "Height"); g.link(b2, 0, bw, "Normal"); b2 = bw
     # leaf relief on the bushes only
     lh = g.math("MULTIPLY", (leaff, "Fac"), (bm, 0)); b3 = g.node("ShaderNodeBump", in_Strength=0.8, in_Distance=0.25); g.link(lh, 0, b3, "Height"); g.link(b2, 0, b3, "Normal")
     g.link(b3, 0, g.bsdf, "Normal")
@@ -771,22 +854,33 @@ def ashlar(mat):
     n = g.image(SRC["ashlar"], "nor_gl", uv, data=True); nm = g.normal_map(n, 1.6); g.link(nm, 0, g.bsdf, "Normal")
 
 def sea(mat):
-    """Deep water under a hazy sky: the water's own blue seen from above, the sky mirrored toward the
-    horizon (Fresnel for water, held to SEA_MIRROR because a real sea's wave slopes never mirror fully),
-    two scales of wave relief."""
-    g = G(mat); n = g.n; n.remove(g.bsdf)
-    body = g.node("ShaderNodeBsdfDiffuse"); body.inputs["Color"].default_value = (*SEA_BODY, 1)
-    gl = g.node("ShaderNodeBsdfGlossy"); gl.inputs["Roughness"].default_value = 0.10
-    swell = g.world_noise(0.18, 3.0); chop = g.world_noise(1.4, 3.0)
-    b1 = g.node("ShaderNodeBump", in_Strength=0.35, in_Distance=0.5); g.link(swell, "Fac", b1, "Height")
-    b2 = g.node("ShaderNodeBump", in_Strength=0.25, in_Distance=0.08); g.link(chop, "Fac", b2, "Height"); g.link(b1, 0, b2, "Normal")
-    g.link(b2, 0, body, "Normal"); g.link(b2, 0, gl, "Normal")
-    fr = g.node("ShaderNodeFresnel"); fr.inputs["IOR"].default_value = 1.33
-    k = g.math("MULTIPLY", (fr, 0), SEA_MIRROR, clamp=True)
-    mix = g.node("ShaderNodeMixShader"); g.link(k, 0, mix, 0); g.link(body, 0, mix, 1); g.link(gl, 0, mix, 2)
+    """Deep, dark, still water. A long swell from one quarter and a lesser one crossing it (wave bands
+    bent by noise, 70 m and 31 m from crest to crest, relief only), no small chop at all, so the surface
+    takes the sky in long soft lights instead of sparkling. Fresnel mirror held to SEA_MIRROR. Foam only
+    where the generator's weight (R) says rock stands in the water, torn by noise; rivers share this."""
+    g = G(mat); n = g.n; n.remove(g.bsdf); w = g.attr()
+    foamn = g.world_noise(0.55, 5.0); fedge = g.math("ADD", (w, "Red"), (g.math("MULTIPLY", (g.math("SUBTRACT", (foamn, "Fac"), 0.5), 0), 0.9), 0))
+    fr_ = g.node("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP"); fr_.inputs["From Min"].default_value = 0.42; fr_.inputs["From Max"].default_value = 0.72; g.link(fedge, 0, fr_, "Value")
+    foam = g.math("MULTIPLY", (fr_, 0), (g.math("GREATER_THAN", (w, "Red"), 0.02), 0))
+    bodyc = g.mix((g.math("MULTIPLY", (foam, 0), 0.8), 0), (*SEA_BODY, 1), (0.62, 0.66, 0.64, 1))
+    body = g.node("ShaderNodeBsdfDiffuse"); g.link(bodyc, "Result", body, "Color")
+    gl = g.node("ShaderNodeBsdfGlossy"); gl.inputs["Roughness"].default_value = 0.16
+    tc = g.node("ShaderNodeTexCoord")
+    def swell(length, turn, dist, strength):
+        mp = g.node("ShaderNodeMapping"); mp.inputs["Rotation"].default_value = (0, 0, turn); g.link(tc, "Object", mp, "Vector")
+        wv = g.node("ShaderNodeTexWave", wave_type="BANDS", bands_direction="X", wave_profile="SIN", in_Scale=0.314 / length, in_Distortion=dist, in_Detail=2.0)   # sin(20 * scale * x)
+        wv.inputs["Detail Scale"].default_value = 0.4
+        g.link(mp, 0, wv, "Vector"); return wv, strength
+    s1, k1 = swell(70.0, 0.6, 2.2, 1.0); s2, k2 = swell(31.0, 1.9, 3.0, 0.4)
+    hsum = g.math("ADD", (s1, "Fac"), (g.math("MULTIPLY", (s2, "Fac"), k2), 0))
+    b1 = g.node("ShaderNodeBump", in_Strength=1.0, in_Distance=0.9); g.link(hsum, 0, b1, "Height")
+    g.link(b1, 0, body, "Normal"); g.link(b1, 0, gl, "Normal")
+    fr = g.node("ShaderNodeFresnel"); fr.inputs["IOR"].default_value = 1.33; g.link(b1, 0, fr, "Normal")
+    k = g.math("MULTIPLY", (g.math("ADD", (fr, 0), 0.02), 0), SEA_MIRROR, clamp=True); k2_ = g.math("MULTIPLY", (k, 0), (g.math("SUBTRACT", 1.0, (foam, 0)), 0))
+    mix = g.node("ShaderNodeMixShader"); g.link(k2_, 0, mix, 0); g.link(body, 0, mix, 1); g.link(gl, 0, mix, 2)
     g.link(mix, 0, g.out, "Surface")
     mat["aerial_length"] = HAZE_LENGTH_SEA
-SEA_BODY = (0.012, 0.032, 0.042); SEA_MIRROR = 0.30   # dark, still water: about sRGB (34, 58, 66) seen from above
+SEA_BODY = (0.010, 0.026, 0.034); SEA_MIRROR = 0.55   # dark, still water: about sRGB (34, 58, 66) seen from above
 
 def aerial(mat, length=None, amount=1.0):
     """Aerial perspective in the shader: clear near, then toward the far air's colour with view distance."""
