@@ -290,17 +290,17 @@ namespace Tekton
             var r = Rng.For("bed:" + st.Id, x.Seed, Purpose.Wear); var rv = Rng.For("bed:" + st.Id, x.Seed, Purpose.Vegetation);
             double len = Geo.Length(st.Line), hw = st.Width / 2, key = Rng.Hash(st.Id) % 4096 * 0.47; var c = x.Slice.Centre;
             int bedSide = Rng.Hash("bedside" + st.Id) % 2 == 0 ? 1 : -1;
-            for (double s = 0; s < len; s += r.Range(0.07, 0.15))
+            for (double s = 0; s < len; s += r.Range(0.04, 0.09))
             {
                 var p = Geo.At(st.Line, s, out var d); if ((p - c).Len > x.Reach || x.Spent) continue;
                 double half = 0.9 + 0.9 * x.N.At(s * 0.08, key + 20), mid = bedSide * Math.Max(0.9 + half, hw - 2.0 + (x.N.At(s * 0.04, key) - 0.5) * 2.4);
-                double u = r.Range(-1, 1) * Math.Abs(r.Range(-1, 1));                              // thick in the middle
+                double u = r.Range(-1, 1) * Math.Pow(r.Next(), 0.35);                              // a little thicker in the middle
                 var q = p + d.Perp * (mid + u * half);
                 if (Math.Abs(mid + u * half) > hw - 0.2 || x.BuildingDist(q, 2) < 0.6 || x.DoorWay(q, 0.5) || x.OnStreet(q, st, 0.2)) continue;
                 double big = 1 - Math.Abs(u);
                 if (r.Chance(0.05) && big > 0.3) Slab(x, q, (d + d.Perp * r.Range(-0.5, 0.5)).Norm, r.Range(0.6, 1.1), r.Range(0.45, 0.7), r, r.Range(0.02, 0.05));
-                else if (r.Chance(0.035) && big > 0.45) Props.Rock(x.Mb, x.On(q, 0.04), r.Range(0.34, 0.6), r, 10, 6, 0.4, r.Range(0.5, 0.7));   // a boulder the water left
-                else Props.Rock(x.Mb, x.On(q, 0.01), 0.04 + 0.3 * big * Math.Pow(r.Next(), 1.6), r, 6, 3, 0.35, r.Range(0.45, 0.72));
+                else if (r.Chance(0.012) && big > 0.3) Props.Rock(x.Mb, x.On(q, 0.02), r.Range(0.3, 0.55), r, 10, 6, 0.45, r.Range(0.45, 0.65));   // a boulder the water left
+                else Props.Rock(x.Mb, x.On(q), 0.04 + 0.2 * (0.35 + 0.65 * big) * Math.Pow(r.Next(), 2.2), r, 6, 3, 0.42, r.Range(0.4, 0.62));
                 if (Math.Abs(u) > 0.8 && rv.Chance(0.05) && x.N.At(s * 0.12, key + 77) > 0.5) Plants.Tuft(x.Mb, x.On(q, -0.02), rv.Range(0.18, 0.4), rv, 0.28, x.G);
             }
         }
