@@ -31,9 +31,9 @@ namespace Tekton
         /// `size` is the height for pine and cypress and the crown span for fig and oak. `wind` is the plan
         /// direction the wind blows toward (the pine leans that way). `wall`, for a fig, is the plan direction
         /// pointing away from the wall it grows against.
-        public static void Build(MeshBuilder mb, TreeKind kind, V3 at, double size, Rng r, double detail = 1.0, V2? wind = null, V2? wall = null)
+        public static void Build(MeshBuilder mb, TreeKind kind, V3 at, double size, Rng r, double detail = 1.0, V2? wind = null, V2? wall = null, bool great = false)
         {
-            new Builder(mb, kind, at, size, r, Math.Max(0.06, Math.Min(1.0, detail)), wind ?? new V2(1, 0), wall).Run();
+            new Builder(mb, kind, at, size, r, Math.Max(0.06, Math.Min(1.0, detail)), wind ?? new V2(1, 0), wall) { great = great }.Run();
         }
 
         sealed class Limb { public List<V3> P = new List<V3>(); public List<double> R = new List<double>(); public int Level; }
@@ -44,7 +44,7 @@ namespace Tekton
             readonly MeshBuilder mb; readonly TreeKind kind; readonly V3 at; readonly double size, detail; readonly Rng r;
             readonly V3 wind; readonly V3? wallOut; readonly ValueNoise nz;
             readonly List<Limb> limbs = new List<Limb>(); readonly List<Tip> tips = new List<Tip>();
-            double phase;
+            double phase; public bool great;
 
             public Builder(MeshBuilder mb, TreeKind kind, V3 at, double size, Rng r, double detail, V2 wind, V2? wall)
             {
@@ -111,27 +111,37 @@ namespace Tekton
             // ---------------------------------------------------------------- pine
             void Pine()
             {
-                double h = size, R0 = 0.034 * h * r.Range(0.85, 1.15);
+                double h = size, R0 = 0.034 * h * r.Range(0.85, 1.15) * (great ? 1.3 : 1);
                 double lean = r.Range(0.28, 0.5);
                 var d0 = (Up + wind * r.Range(0.02, 0.12) + Rand() * 0.05).Norm; var d1 = (Up + wind * lean * 2.0).Norm;
                 // the bole kinks once or twice, where old leaders were lost to a gale
                 var trunk = Grow(at - Up * 0.35, d0, d1, h * 0.92, R0, R0 * 0.3, 0.16, 0.065, wind * 0.012 + Up * 0.01, 0.75, 0, 0);
                 int n = trunk.P.Count; double golden = r.Range(0, 6.28);
-                int tiers = 5 + r.Int(4);
+                int tiers = great ? 11 : 5 + r.Int(4);
                 for (int i = 0; i < tiers; i++)
                 {
-                    double t = 0.5 + 0.5 * (i + r.Range(0.1, 0.9)) / tiers;                 // the lower half is bare
+                    double t0 = great ? 0.3 : 0.5, t = t0 + (1 - t0) * (i + r.Range(0.1, 0.9)) / tiers;                 // the lower half is bare
                     int k = Math.Min(n - 2, (int)(t * n));
                     golden += 2.4 + r.Range(-0.5, 0.5);
                     var outd = new V3(Math.Cos(golden), 0, Math.Sin(golden));
                     double lee = V3.Dot(outd, wind);                                         // -1 windward .. 1 leeward
                     if (lee < -0.3 && r.Chance(0.6)) { outd = (outd + wind * 1.2).Norm; lee = V3.Dot(outd, wind); }
-                    double len = h * (0.24 + 0.2 * (1 - t)) * (0.6 + 0.55 * (lee + 1) / 2) * r.Range(0.8, 1.2);
+                    double len = h * (0.24 + 0.2 * (1 - t)) * (0.6 + 0.55 * (lee + 1) / 2) * r.Range(0.8, 1.2) * (great ? 1.45 : 1);
                     double rb = trunk.R[k] * r.Range(0.45, 0.62);
-                    var b = Grow(trunk.P[k], (outd + Up * 0.5).Norm, (outd + wind * 0.7 + Up * 0.08).Norm, len, rb, rb * 0.25, 0.14, 0.05, wind * 0.02 - Up * 0.004, 0.4, 1, trunk.R[k] * 0.6);
+                    var b = Grow(trunk.P[k], (outd + Up * 0.5).Norm, (outd + wind * 0.7 + Up * 0.08).Norm, len, rb, rb * 0.25, 0.14, great ? 0.075 : 0.05, wind * 0.02 - Up * (great ? 0.014 : 0.004), 0.4, 1, trunk.R[k] * 0.6);
                     PinePlate(b, 2);
                 }
                 PinePlate(trunk, 2, 0.8);
+                if (great)
+                {
+                    // a great old tree: roots like knuckles, running out over the ground and down between the stones
+                    int roots = 7; double ra = r.Range(0, 6.28);
+                    for (int i = 0; i < roots; i++)
+                    {
+                        ra += 6.283 / roots + r.Range(-0.3, 0.3); var od = new V3(Math.Cos(ra), 0, Math.Sin(ra));
+                        Grow(at + od * (R0 * 0.55) + Up * r.Range(0.25, 0.5), (od - Up * 0.25).Norm, (od - Up * 0.42).Norm, r.Range(1.5, 3.0), R0 * r.Range(0.3, 0.45), 0.03, 0.12, 0.13, new V3(0, 0, 0), 0.7, 1, R0 * 0.3);
+                    }
+                }
                 // one dead snag low on the bole
                 if (r.Chance(0.7)) { int k = (int)(n * r.Range(0.3, 0.45)); var a = r.Range(0, 6.28); Grow(trunk.P[k], Az(a, 0.5), Az(a, 0.1), h * 0.07, trunk.R[k] * 0.3, 0.01, 0.1, 0.1, new V3(0, 0, 0), 0.5, 1, trunk.R[k] * 0.6); }
             }
