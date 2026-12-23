@@ -76,3 +76,4 @@ days from home. Without `--places` the chart invents every name; `--write-places
 - `python3 tools/chart/village.py plan.json out --scale 3 --isle outline.png` draws the home isle at the great chart's own place and scale (36 sheet units to one chart unit). `plan.json` comes from `tools/street/plan.py`; `outline.png` is the isle's shape traced from the finished chart. `--scale 1` is the quick look. Needs numba, scipy and scikit-image.
 - `isle.py` shapes the volcano and draws it with downhill strokes. `village.py` bends the real ground onto the plain and draws houses, trees and sea. Everything that stands is cut out as a card, so `village.js` can lean the sheet back and let it rise.
 - The sheet shows a real neighbourhood: a player's own must stay out of the repo.
+- `python3 tools/chart/pack.py out packed` bundles the pictures into a few files for the web page.
