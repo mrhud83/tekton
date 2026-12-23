@@ -2,6 +2,9 @@
 
 The owner's own order: "All I wanted was an impressive street and SkyView", and "we are making an appealing game but must make it engaging". Nothing below the first three groups starts before those are loved.
 
+## 0. First: a game (owner, 2026-12-23)
+"Let's pause this work. The 'game' lacks real game play and a strong hook." Look and world work is paused until there is one.
+
 ## 1. The street
 - Houses that feel mythical, almost haunted, full of secrets. Now: generic, blotchy walls.
 - Roofs that look real, thatch and wood, none alike.
