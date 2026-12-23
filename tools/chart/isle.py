@@ -7,7 +7,7 @@ from chart import seeded, fbm
 
 G = 8
 MOUTH = (400, 165)                # the crater's half width, and its half depth as we see it
-TALL = 1330                       # how high its lip stands
+TALL = 740                       # how high its lip stands
 
 
 def spine(pts, n=60):

@@ -409,6 +409,7 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - "Let's go. Follow your advice." The flight over the village is replaced by a drawn, living map of the player's own neighbourhood. Press a chosen house and it lights; press again and you stand out front. Only the chosen houses are built in full. "That way we can really focus on the areas outside those places."
 - "The map should translate from real maps", "match every house on the map". Every real house of the tile is placed; some stand hidden behind the nine chosen ones. The special nine are drawn larger than life.
 - The map is in the style of the great chart, so that "when you zoom in this naturally appears". Things are shown by small solid ink marks on open paper ("Like this when it comes to representing things"). Few trees, paths and no streets, nothing random. The marks stand up as one leans in ("2.5d").
+- "No text" on the map: a press lights a house, a second press goes there, and nothing is written. The volcano stays broad, "less tall".
 - No names on the map. The key is closed until pressed, and lists the places; the chosen one lights up.
 - "Fantasy, remember. Mystery fantasy epic. Earthsea." The home isle: a drowned crater with a huge volcano in it, bigger than anything else, with a wide open mouth. No bridge to it, no fire, no smoke, no door.
 - No wall. One was tried round the town and then round the caldera; the owner: "Nevermind, no wall".

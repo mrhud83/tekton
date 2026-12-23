@@ -601,7 +601,7 @@ class Village(C.Chart):
             for a in range(8): pen([(258 + a * 7, -44), (260 + a * 7, -35)], 1.4, taper=(0, .7))
         T.append((by + 30, bones))
         g = seeded(self.seed, 'peak'); X, Y = self.mouth[0], self.mouth[1] - 14                # breath from the mountain, and cloud about its shoulders
-        for x, y, w in ((X - 430, Y + 900, 180), (X + 400, Y + 640, 190), (X + 60, Y + 1130, 130)):
+        for x, y, w in ((X - 450, Y + 560, 150), (X + 430, Y + 400, 160)):
             q = []; n = 9
             for i in range(n): a = math.pi * (1 - i / (n - 1)); cx_, cy_ = x + w * .8 * math.cos(a), y - w * .15 * math.sin(a) * (1 + .4 * g.randn()); R_ = w * (.11 + .06 * math.sin(a) + .03 * g.rand()); q += [(cx_ + R_ * math.cos(t), cy_ - R_ * .8 * math.sin(t)) for t in np.linspace(math.pi * .95, .05 * math.pi, 7)]
             self.erase(q + [(x + w, y + 9), (x - w, y + 9)]); [self.pen(q[i * 7:i * 7 + 7], 1.7, rng=g, wob=.3, taper=(.2, .35), pool=0, faded=False) for i in range(n)]
