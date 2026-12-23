@@ -1,0 +1,1 @@
+{"name":"yard","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"cannon-es":"0.20.0","three":"0.180.0"},"devDependencies":{"esbuild":"0.25.10"}}
