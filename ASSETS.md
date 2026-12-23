@@ -97,3 +97,12 @@ Scanned nature (cached outside git in `$TEKTON_ASSET_CACHE/polyhaven/<id>/2k/`, 
 | `tools/ui/` (pages, scripts, the pen, the smoke shader in `js/smoke.js`, the lines said in the smoke, the placeholder doorway, village painting, figure shape and chart stand-in, and all wording) | original; drawn and written for this project, in code. No picture, name, wording, noise texture or layout taken from elsewhere | project's own | this project |
 | `tools/ui/img/hut.jpg` (and `img/hut.js`, the same picture packed by `tools/ui/make-sample.mjs`) | original render of the generic hut interior, made with `tools/lookdev/interior.py`; shows no real place | project's own; the surface scans in it are Poly Haven, CC0 (listed above) | this project |
 | `docs/ui/*.jpg`, `docs/ui/loading.webm` | pictures and a film of `tools/ui/` made by `tools/ui/shots.mjs` (the film frame by frame, encoded with Playwright's ffmpeg); the village is derived from `samples/old-town` | ODbL 1.0 for the map data shown (© OpenStreetMap contributors); the rest is the project's own | this project |
+
+## Street kit (`tools/street/`)
+
+No picture is in the repo; `get.py` fetches the scans and `paint.py` repaints them.
+
+| Used for | Source | Licence | Author |
+|---|---|---|---|
+| painted surfaces: `stone_wall`, `rock_wall_04`, `old_stone_wall`, `grey_plaster_02`, `patterned_clay_plaster`, `riet_01`, `weathered_planks`, `wood_trunk_wall`, `leafy_grass`, `brown_mud_03`, `rock_face_03`, `rocky_trail` | Poly Haven, https://polyhaven.com | CC0 | Poly Haven authors |
+| star positions on the live page (not in the repo) | Yale Bright Star Catalogue, via https://github.com/brettonw/YaleBrightStarCatalog | catalogue data; the repository's licence is still to be checked before release | Yale University Observatory |

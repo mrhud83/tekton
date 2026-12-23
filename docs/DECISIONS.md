@@ -397,3 +397,10 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - Check every direction (up, level, down, and close to the walls) at full size before showing the owner the hut.
 - Two drawn versions asked for as stills: the real room with a very subtle touch of paint and ink; and one that is nearly all line, with minimal paint and shade. Strokes follow the actual pieces (outline, facing, grain, light), never a filter over the picture.
 - Proposed, not yet decided: move the hut into Unity as the first finished piece once its look holds.
+
+## One kit, painted, from door to chart (owner, 2026-12-23)
+- "Need to create a procedural system! With modular items and real paint": the village is raised live from the map by one kit (`tools/street`). Nothing is modelled by hand for one place.
+- "Real is probably too heavy. Need to compress using paint": Paint is the main look, with "shadow and depth as dark as real". The Real button is gone; Drawing and Pencil stay.
+- The climb is one unbroken move: street, rooftops, village, the whole island (the drowned ring), the pen chart. The chart shows the same island in the same place.
+- Ways: "don't look so uniform, more variation, not necessarily roads. Dirt, rocks, etc".
+- The fire round the island on the chart: "a thin fire that burns on the edges. As if a laser went around it. Very thin, incredible animation, subtle".
