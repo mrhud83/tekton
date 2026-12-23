@@ -77,3 +77,22 @@ in two runs, first with `--passes-only`; at full size, render on the owner's Mac
 2. The Unity build catches up: scanned models, materials, fog, detail levels, frame rate on a real phone.
 3. The continuous zoom, with the chart's home island taken from the true shore.
 4. One playable thing: carry a coal from your hearth to a cold lamp through the wet village (`docs/GAMES.md`).
+
+## Handoff, 2026-12-23: start here
+**Done:** the neighbourhood map (`tools/chart/village.py`, `isle.py`, `village.js`), photographed skies (`tools/sky`), the choosing of the nine places (`tools/street/chosen.py`). See the last section of `docs/DECISIONS.md`.
+
+**Next: the assets and the system,** in this order:
+1. The street's light, matched beside the misty dawn still in every weather. The mountain is still too pale in cloud and storm, and the ground too dark.
+2. The nine places as finished 3D pieces from one kit (`tools/street`): real thatch and weathered wood roofs, worn stone, front yards, secrets. One place finished and approved first, then the rest from the same parts.
+3. The ground between them: dirt, rock, puddles, plants in bunches. No visible patterns.
+4. The volcano seen from the street, matching the map.
+5. A steady 60 frames a second on the owner's phone, measured there.
+6. Then decide on the move into Unity.
+
+**Proposed way to build bigger and better (2026-12-23, not yet agreed by the owner):**
+- Move the walkable world into Unity now. The web page stays only for the map and quick looks.
+- Real pieces, not shapes made by code. Walls, roofs, doors, rocks and trees come from scans (the owner's Fab library, Poly Haven), painted over once and cut into a kit of about 40 parts.
+- The map drives the rules. Footprint, slope, water and neighbours pick the parts, so any address works.
+- Rings: full pieces nearby, cheap copies further off, a painted backdrop beyond. This is what lets the world grow without slowing down.
+- One gold corner first: the healer's house, yard and lane, until the owner loves it. Then the other eight, then the wilds outside.
+- Needs from the owner: their Mac on and connected (Unity, the Fab files) and the Xcode licence accepted.

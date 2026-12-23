@@ -106,3 +106,10 @@ No picture is in the repo; `get.py` fetches the scans and `paint.py` repaints th
 |---|---|---|---|
 | painted surfaces: `stone_wall`, `rock_wall_04`, `old_stone_wall`, `grey_plaster_02`, `patterned_clay_plaster`, `riet_01`, `weathered_planks`, `wood_trunk_wall`, `leafy_grass`, `brown_mud_03`, `rock_face_03`, `rocky_trail` | Poly Haven, https://polyhaven.com | CC0 | Poly Haven authors |
 | star positions on the live page (not in the repo) | Yale Bright Star Catalogue, via https://github.com/brettonw/YaleBrightStarCatalog | catalogue data; the repository's licence is still to be checked before release | Yale University Observatory |
+
+## Skies (`tools/sky/`)
+| What | Source | Licence |
+|---|---|---|
+| kloppenheim_06_puresky (blue), kloofendal_overcast_puresky (cloudy), table_mountain_2_puresky (stormy), kloppenheim_07_puresky (monster storm) | Poly Haven | CC0 |
+
+The pictures are fetched when building and are not in the repo. The neighbourhood sheet (`tools/chart/village.py`) is drawn wholly by our own code.

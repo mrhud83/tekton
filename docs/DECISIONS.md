@@ -404,3 +404,15 @@ variety." "And remember, everything can be destroyed as well as magically rebuil
 - The climb is one unbroken move: street, rooftops, village, the whole island (the drowned ring), the pen chart. The chart shows the same island in the same place.
 - Ways: "don't look so uniform, more variation, not necessarily roads. Dirt, rocks, etc".
 - The fire round the island on the chart: "a thin fire that burns on the edges. As if a laser went around it. Very thin, incredible animation, subtle".
+
+## A new direction: one small place, and a map to it (owner, 2026-12-23)
+- "Let's go. Follow your advice." The flight over the village is replaced by a drawn, living map of the player's own neighbourhood. Press a chosen house and it lights; press again and you stand out front. Only the chosen houses are built in full. "That way we can really focus on the areas outside those places."
+- "The map should translate from real maps", "match every house on the map". Every real house of the tile is placed; some stand hidden behind the nine chosen ones. The special nine are drawn larger than life.
+- The map is in the style of the great chart, so that "when you zoom in this naturally appears". Things are shown by small solid ink marks on open paper ("Like this when it comes to representing things"). Few trees, paths and no streets, nothing random. The marks stand up as one leans in ("2.5d").
+- No names on the map. The key is closed until pressed, and lists the places; the chosen one lights up.
+- "Fantasy, remember. Mystery fantasy epic. Earthsea." The home isle: a drowned crater with a huge volcano in it, bigger than anything else, with a wide open mouth. No bridge to it, no fire, no smoke, no door.
+- No wall. One was tried round the town and then round the caldera; the owner: "Nevermind, no wall".
+- Invented, not on any real map: the volcano, the isle's outline, the oldest tree and its stones, the bones on the shore. They hold no houses.
+- Skies: "Just make the sky look real". Photographed skies, graded only, no lines: blue, cloudy, stormy, monster storm.
+- Light: "accurate to this kind of place. You had it right before." The misty dawn still is the measure: soft overcast light, warm fire only in doorways, mountain darker than the sky.
+- "I hope in the meantime you are building the assets and system we need!" And of the map: "way less important than the works we need to build". Next is the kit itself, not more map.
